@@ -188,3 +188,94 @@ jobs:
           git push origin "$TAG"
 
           gh workflow run release-curseforge.yml --ref "$TAG" -f tag="$TAG"
+
+  verify-issue-resolution:
+    needs: verify
+    concurrency:
+      group: pluribus-issue-resolution-check
+      cancel-in-progress: false
+    # Runs on non-bot pushes to `main` (even if CI failed, so claimed fixes get a "why not closed" comment)
+    if: >-
+      always() &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      !contains(github.event.head_commit.message, '[skip release]') &&
+      !contains(github.event.head_commit.message, '[skip db-release]') &&
+      !contains(github.event.head_commit.message, '[skip ci]') &&
+      github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository with full history
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
+      - name: Zero-token pre-check for issue-resolution intent in commit message(s)
+        id: intent
+        env:
+          REPO_ROOT: ${{ github.workspace }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: node scripts/gemini-agent/verify-issue-resolution.mjs --check-intent
+
+      - name: Install Gemini automation dependencies
+        if: steps.intent.outputs.has_intent == 'true'
+        run: npm install --prefix scripts/gemini-agent --no-audit --no-fund
+
+      - name: Load persistent Gemini budget ledger
+        if: steps.intent.outputs.has_intent == 'true'
+        run: |
+          mkdir -p .ai-state
+          if git ls-remote --exit-code --heads origin pluribus-ai-state >/dev/null 2>&1; then
+            git fetch origin pluribus-ai-state:refs/remotes/origin/pluribus-ai-state --depth=1
+            git show "origin/pluribus-ai-state:budget.json" > ".ai-state/budget.json" 2>/dev/null || rm -f ".ai-state/budget.json"
+          fi
+
+      - name: Verify claimed issue resolutions (close if solved, comment why not if unsolved)
+        if: steps.intent.outputs.has_intent == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          REPO_ROOT: ${{ github.workspace }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+          CI_PASSED: ${{ needs.verify.result == 'success' }}
+          BUDGET_STATE_FILE: ${{ github.workspace }}/.ai-state/budget.json
+          GEMINI_LITE_MODEL: ${{ vars.GEMINI_LITE_MODEL || '' }}
+          GEMINI_STD_MODEL: ${{ vars.GEMINI_STD_MODEL || '' }}
+          GEMINI_MODEL_TIERS_JSON: ${{ vars.GEMINI_MODEL_TIERS_JSON || '' }}
+        run: node scripts/gemini-agent/verify-issue-resolution.mjs
+
+      - name: Persist updated Gemini budget ledger
+        if: always() && steps.intent.outputs.has_intent == 'true' && hashFiles('.ai-state/budget.json') != ''
+        run: |
+          git config user.name "pluribus-gemini-bot[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          STATE_DIR=$(mktemp -d)
+          cp ".ai-state/budget.json" "$STATE_DIR/budget.json"
+          if git ls-remote --exit-code --heads origin pluribus-ai-state >/dev/null 2>&1; then
+            git fetch origin pluribus-ai-state --depth=1
+            git worktree add "$STATE_DIR/wt" origin/pluribus-ai-state --detach
+          else
+            git worktree add --orphan -b pluribus-ai-state "$STATE_DIR/wt"
+          fi
+          cp "$STATE_DIR/budget.json" "$STATE_DIR/wt/budget.json"
+          cd "$STATE_DIR/wt"
+          git add budget.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(ai-state): update Gemini budget ledger after push issue verification"
+            git push origin HEAD:refs/heads/pluribus-ai-state || (git fetch origin pluribus-ai-state --depth=1 && git push --force-with-lease origin HEAD:refs/heads/pluribus-ai-state)
+          fi
+          cd "${{ github.workspace }}"
+          git worktree remove --force "$STATE_DIR/wt" || true
+

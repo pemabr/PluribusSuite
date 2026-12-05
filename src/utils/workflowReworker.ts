@@ -346,10 +346,10 @@ export function assessWorkflowOrScript(
   if (norm.startsWith('.github/workflows/')) {
     // Already-reworked Pluribus free-tier workflows (verified free of auto-fix/paid tokens above)
     if (
-      /scripts\/gemini-agent\/(triage|continuous-audit|report-ci-failure|curseforge-upload|version)\.mjs/i.test(
+      /scripts\/gemini-agent\/(triage|continuous-audit|report-ci-failure|verify-issue-resolution|curseforge-upload|version)\.mjs/i.test(
         content
       ) ||
-      /Gemini Issue Triage & Info Gathering|Pluribus CI Quality Gate|Pluribus DB Update|Pluribus Continuous Bug|Pluribus Release & CurseForge/i.test(
+      /Gemini Issue Triage & Info Gathering|Pluribus CI Quality Gate|Pluribus DB Update|Pluribus Continuous Bug|Pluribus Release & CurseForge|Publish Stable Release/i.test(
         content
       )
     ) {

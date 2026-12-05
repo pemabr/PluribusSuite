@@ -1,0 +1,175 @@
+name: Publish Stable Release (CurseForge + Version Broadcast ON)
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump_type:
+        description: "Version bump type (patch graduates current X.Y.Z-beta.N -> X.Y.Z; minor -> X.(Y+1).0; major -> (X+1).0.0)"
+        required: true
+        type: choice
+        default: patch
+        options:
+          - patch
+          - minor
+          - major
+      explicit_version:
+        description: "Optional explicit stable SemVer (e.g. 2.3.0 — no -alpha/-beta suffix allowed). Leave blank to auto-compute."
+        required: false
+        type: string
+        default: ""
+      dry_run:
+        description: "Preview computed stable version and run all checks without committing, tagging, or uploading"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+# Shared release-bump lock with ci-quality-gate.yml and db-update-release.yml so workflows never race on main/tags
+concurrency:
+  group: pluribus-main-release-bump
+  cancel-in-progress: false
+
+jobs:
+  publish-stable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository with full history and tags
+        uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
+      - name: Install simulator dependencies
+        run: npm install --omit=dev --legacy-peer-deps --no-audit --no-fund
+
+      - name: Validate explicit version format (if provided)
+        env:
+          EXPLICIT_VERSION: ${{ inputs.explicit_version }}
+        run: |
+          if [ -n "$EXPLICIT_VERSION" ]; then
+            if ! echo "$EXPLICIT_VERSION" | grep -Eq '^v?[0-9]+\.[0-9]+\.[0-9]+$'; then
+              echo "::error::explicit_version must be a stable SemVer like 2.3.0 (no -alpha/-beta suffix)."
+              exit 1
+            fi
+          fi
+
+      - name: Sync latest origin/main and remote tags
+        run: |
+          git fetch origin main --tags --force
+          git checkout -B main origin/main
+
+      - name: Bump all 11 TOCs & enable in-game version broadcasting (PLURIBUS_RELEASE_CHANNEL = "release")
+        id: bump
+        env:
+          BUMP_TYPE: ${{ inputs.bump_type }}
+          EXPLICIT_VERSION: ${{ inputs.explicit_version }}
+        run: |
+          RESULT=$(node --input-type=module -e '
+            import fs from "node:fs";
+            import { validateAllAddonTocs } from "./scripts/gemini-agent/lua-validator.mjs";
+            import { bumpAllAddonVersions, readCurrentReleaseChannel } from "./scripts/gemini-agent/version.mjs";
+
+            const preCheck = validateAllAddonTocs(process.cwd());
+            if (!preCheck.ok) {
+              console.error(preCheck.errors.join("\n"));
+              process.exit(1);
+            }
+
+            const explicit = (process.env.EXPLICIT_VERSION || "").trim().replace(/^v/i, "");
+            const info = bumpAllAddonVersions(process.cwd(), {
+              bumpType: process.env.BUMP_TYPE || "patch",
+              channel: "release",
+              explicitVersion: explicit || undefined,
+            });
+
+            if (info.channel !== "release" || !info.isRelease || /-(alpha|beta)/i.test(info.next)) {
+              console.error(`Expected stable release version, got ${info.next} (${info.channel})`);
+              process.exit(1);
+            }
+
+            const constantsRaw = fs.readFileSync("PluribusCore/Core/Constants.lua", "utf8");
+            if (readCurrentReleaseChannel(process.cwd()) !== "release" || !constantsRaw.includes("PLURIBUS_IS_RELEASE = (PLURIBUS_RELEASE_CHANNEL == \"release\")")) {
+              console.error("Failed to verify PLURIBUS_RELEASE_CHANNEL = \"release\" and PLURIBUS_IS_RELEASE in PluribusCore/Core/Constants.lua");
+              process.exit(1);
+            }
+
+            const postCheck = validateAllAddonTocs(process.cwd());
+            if (!postCheck.ok) {
+              console.error(postCheck.errors.join("\n"));
+              process.exit(1);
+            }
+
+            console.log(JSON.stringify(info));
+          ')
+          echo "Release bump info: $RESULT"
+          TAG=$(echo "$RESULT" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(d.tag);')
+          VERSION=$(echo "$RESULT" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(d.next);')
+          PREVIOUS=$(echo "$RESULT" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(d.previous);')
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "previous=${PREVIOUS}" >> "$GITHUB_OUTPUT"
+
+      - name: Run CurseForge Policy & Moderation Compliance Audit (post-bump)
+        run: npm run test:curseforge
+
+      - name: Run Headless WoW 1.60.1 API Simulator, Combat Lockdown & Version Broadcast Check (post-bump)
+        run: npm run test:wow
+
+      - name: Run Full Unit & Integration Test Suite (post-bump)
+        run: npm test
+
+      - name: Commit stable version, tag main & trigger CurseForge Release deployment
+        if: inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.bump.outputs.tag }}
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            echo "::error::Tag ${TAG} already exists! Choose a higher bump_type or explicit_version."
+            exit 1
+          fi
+
+          git config user.name "pluribus-release-bot[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add Pluribus*
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(release): publish stable ${TAG} with version broadcast enabled [skip release] [skip db-release]"
+          fi
+
+          git push origin main
+          git tag -a "$TAG" -m "Official stable release ${TAG} (CurseForge release channel, PLURIBUS_IS_RELEASE=true)"
+          git push origin "$TAG"
+
+          # Hand off packaging, GitHub Release (--latest), and CurseForge stable `release` upload to release-curseforge.yml
+          gh workflow run release-curseforge.yml --ref "$TAG" -f tag="$TAG" -f upload_all=true
+
+      - name: Write stable release summary
+        run: |
+          {
+            if [ "${{ inputs.dry_run }}" = "true" ]; then
+              echo "### Dry Run: Stable Release \`${{ steps.bump.outputs.tag }}\`"
+              echo "- **Previous version**: \`${{ steps.bump.outputs.previous }}\`"
+              echo "- **Computed stable version**: \`${{ steps.bump.outputs.version }}\` (\`release\` channel)"
+              echo "- **In-game version broadcasting (`PLURIBUS_IS_RELEASE`)**: Enabled (\`true\`)"
+              echo "- **Status**: All CI checks passed; no commit, tag, or upload was performed (dry run)."
+            else
+              echo "### Stable Release Published: \`${{ steps.bump.outputs.tag }}\`"
+              echo "- **Previous version**: \`${{ steps.bump.outputs.previous }}\`"
+              echo "- **New stable version**: \`${{ steps.bump.outputs.version }}\` (\`release\` channel)"
+              echo "- **In-game version broadcasting (`PLURIBUS_IS_RELEASE`)**: Enabled (\`true\`)"
+              echo "- **Next step**: \`release-curseforge.yml\` has been triggered for \`${{ steps.bump.outputs.tag }}\` to package all 11 addons, upload as CurseForge \`release\`, and create the official GitHub Release (if you configured required reviewers on the \`curseforge-release\` environment, approve it in Actions)."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

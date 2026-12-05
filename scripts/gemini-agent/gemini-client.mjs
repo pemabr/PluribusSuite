@@ -72,6 +72,7 @@ export function getMaxOutputTokensForTask(task = "triage") {
     case "classify":
     case "info_check":
     case "changelog":
+    case "verify_resolution":
       return 4096;
     case "file_locate":
     case "proactive_scan":

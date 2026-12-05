@@ -66,6 +66,21 @@ export function selectModelRoute(
         },
       ];
     }
+  } else if (task === "verify_resolution") {
+    candidates = [
+      {
+        tier: 1,
+        model: liteModel,
+        thinkingLevel: THINKING_LEVELS.MEDIUM,
+        reason: "Push issue-resolution check routed to high-quota Flash-Lite MEDIUM",
+      },
+      {
+        tier: 2,
+        model: stdModel,
+        thinkingLevel: THINKING_LEVELS.LOW,
+        reason: "Push issue-resolution fallback to Hydrogen LOW",
+      },
+    ];
   } else if (task === "proactive_scan") {
     candidates = [
       {

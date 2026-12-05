@@ -38,6 +38,15 @@ import {
   detectChannelFromTag,
   bumpAllAddonVersions,
 } from "./version.mjs";
+import {
+  extractExplicitIssueNumbers,
+  detectResolutionIntent,
+  selectCandidateIssues,
+  decideIssueActions,
+  formatResolutionMarker,
+  isRecentlyClosed,
+  parseGitLogRecords,
+} from "./verify-issue-resolution.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "../..");
@@ -630,3 +639,178 @@ test("Policy guard: workflows and scripts contain zero automated solver or paid-
     }
   }
 });
+
+test("Push issue-resolution check: extracts explicit issue numbers and detects resolution intent strictly", () => {
+  assert.deepEqual(extractExplicitIssueNumbers("Fix #1, #2, #3, #4"), [1, 2, 3, 4]);
+  assert.deepEqual(extractExplicitIssueNumbers("Resolve auto-audit issues #1-#4"), [1, 2, 3, 4]);
+  assert.deepEqual(extractExplicitIssueNumbers("Closes issue 7 and #12 (WoW 1.60.1 / 16001)"), [7, 12]);
+  assert.deepEqual(extractExplicitIssueNumbers("Update CSS color #112233 and version 2.2.1"), []);
+
+  // Positive resolution intents
+  const explicitIntent = detectResolutionIntent(["Fix #1-#4 auto-audit issues in PluribusCore"]);
+  assert.equal(explicitIntent.hasIntent, true);
+  assert.deepEqual(explicitIntent.explicitIssueNumbers, [1, 2, 3, 4]);
+  assert.equal(explicitIntent.hasBroadScope, true);
+
+  const proseIntent = detectResolutionIntent(["Fix CharacterManager nil guard on cold start"]);
+  assert.equal(proseIntent.hasIntent, true);
+  assert.deepEqual(proseIntent.explicitIssueNumbers, []);
+
+  const germanIntent = detectResolutionIntent(["Behebt Problem #9 im EventRouter"]);
+  assert.equal(germanIntent.hasIntent, true);
+  assert.deepEqual(germanIntent.explicitIssueNumbers, [9]);
+
+  // Negative cases: commit does NOT describe resolving an issue
+  assert.equal(detectResolutionIntent(["Update README.md"]).hasIntent, false);
+  assert.equal(detectResolutionIntent(["Refactor tooltip helper"]).hasIntent, false);
+  assert.equal(detectResolutionIntent(["See #5 for context"]).hasIntent, false);
+  assert.equal(detectResolutionIntent(["Related to #5, WIP"]).hasIntent, false);
+  assert.equal(detectResolutionIntent(["WIP: does not fix #5 yet"]).hasIntent, false);
+  assert.equal(
+    detectResolutionIntent(["chore(release): bump to v2.2.1-beta.5 after passing CI gate [skip release] [skip db-release]"]).hasIntent,
+    false
+  );
+
+  // Multi-commit git log parser
+  const parsedLog = parseGitLogRecords("aaa1111\x1fFix #2\x1ebbb2222\x1fUpdate docs\x1e");
+  assert.equal(parsedLog.length, 2);
+  assert.equal(parsedLog[0].sha, "aaa1111");
+  assert.equal(parsedLog[0].message, "Fix #2");
+});
+
+test("Push issue-resolution check: candidate selection, verdict decisions, dedup, and workflow wiring", () => {
+  const issues = [
+    { number: 1, state: "open", title: "CharacterManager nil error", body: "PluribusCore/CharacterManager.lua", labels: [{ name: "source:auto-audit" }] },
+    { number: 2, state: "open", title: "Storage debounce timer leak", body: "PluribusCore/Storage.lua", labels: [{ name: "source:auto-audit" }] },
+    { number: 3, state: "open", title: "Unrelated tooltip color tweak", body: "PluribusTooltips/Core.lua", labels: [] },
+    { number: 4, state: "open", title: "Pull request masquerading as issue", body: "", pull_request: { url: "https://example.test" } },
+    { number: 5, state: "closed", closed_at: "2026-12-05T12:00:00Z", title: "Recently auto-closed issue", body: "PluribusCore/EventRouter.lua", labels: [] },
+  ];
+
+  // Explicit #1 without broad scope sticks strictly to #1
+  const explicitCands = selectCandidateIssues(issues, {
+    commitMessages: ["Fix #1"],
+    changedFiles: ["PluribusCore/CharacterManager.lua", "PluribusCore/Storage.lua"],
+    explicitIssueNumbers: [1],
+    hasBroadScope: false,
+  });
+  assert.deepEqual(explicitCands.map((i) => i.number), [1]);
+
+  // Prose resolution without explicit #N matches relevant open issues and ignores PRs & closed issues
+  const proseCands = selectCandidateIssues(issues, {
+    commitMessages: ["Fix CharacterManager nil error"],
+    changedFiles: ["PluribusCore/CharacterManager.lua"],
+    explicitIssueNumbers: [],
+    hasBroadScope: false,
+  });
+  assert.equal(proseCands[0].number, 1);
+  assert.equal(proseCands.some((i) => i.number === 4 || i.number === 5), false);
+
+  assert.equal(isRecentlyClosed(issues[4], Date.parse("2026-12-05T12:05:00Z"), 15), true);
+  assert.equal(isRecentlyClosed(issues[4], Date.parse("2026-12-05T13:00:00Z"), 15), false);
+
+  const byNum = new Map(issues.map((i) => [i.number, i]));
+  const sha = "abcdef1234567890";
+  const marker = formatResolutionMarker(sha);
+
+  // Case A: CI passed -> close #1 (claimed+resolved), comment #2 (claimed+not resolved), ignore #3 (not claimed)
+  const actionsPass = decideIssueActions(
+    [
+      { issueNumber: 1, claimedByCommit: true, resolved: true, confidence: 92, summary: "Added nil guard in CharacterManager.", missingReason: "" },
+      { issueNumber: 2, claimedByCommit: true, resolved: false, confidence: 85, summary: "Timer still leaks on logout.", missingReason: "PLAYER_LOGOUT handler does not cancel pending timer." },
+      { issueNumber: 3, claimedByCommit: false, resolved: false, confidence: 95, summary: "Not mentioned.", missingReason: "Untouched." },
+      { issueNumber: 5, claimedByCommit: true, resolved: true, confidence: 90, summary: "Already auto-closed and verified.", missingReason: "" },
+    ],
+    { issuesByNumber: byNum, ciPassed: true, commitSha: sha, model: "gemini-3.1-flash-lite" }
+  );
+  assert.equal(actionsPass.length, 2);
+  assert.equal(actionsPass[0].action, "close");
+  assert.equal(actionsPass[0].issueNumber, 1);
+  assert.match(actionsPass[0].commentBody, new RegExp(marker));
+  assert.equal(actionsPass[1].action, "comment_unresolved");
+  assert.equal(actionsPass[1].issueNumber, 2);
+  assert.match(actionsPass[1].commentBody, /PLAYER_LOGOUT/);
+
+  // Case B: CI failed -> even high-confidence resolved #1 must NOT be closed; comment explains CI failure
+  const actionsCiFail = decideIssueActions(
+    [
+      { issueNumber: 1, claimedByCommit: true, resolved: true, confidence: 95, summary: "Nil guard added.", missingReason: "" },
+    ],
+    { issuesByNumber: byNum, ciPassed: false, commitSha: sha, model: "gemini-3.1-flash-lite" }
+  );
+  assert.equal(actionsCiFail.length, 1);
+  assert.equal(actionsCiFail[0].action, "comment_unresolved");
+  assert.match(actionsCiFail[0].commentBody, /CI quality gate checks \*\*failed\*\*/);
+
+  // Case C: Dedup marker skips duplicate comments on workflow reruns
+  const actionsDedup = decideIssueActions(
+    [
+      { issueNumber: 2, claimedByCommit: true, resolved: false, confidence: 80, summary: "Incomplete.", missingReason: "Missing guard." },
+    ],
+    {
+      issuesByNumber: byNum,
+      ciPassed: true,
+      commitSha: sha,
+      existingCommentsByIssue: { 2: [{ body: `Previous check\n${marker}` }] },
+    }
+  );
+  assert.equal(actionsDedup.length, 0);
+
+  // Router & token cap integration
+  const st = createEmptyBudgetState(new Date("2026-12-05T12:00:00Z"), DEFAULT_MODEL_CATALOG);
+  const route = selectModelRoute(st, { task: "verify_resolution" }, DEFAULT_MODEL_CATALOG);
+  assert.equal(route[0].model, "gemini-3.1-flash-lite");
+  assert.equal(route[0].thinkingLevel, THINKING_LEVELS.MEDIUM);
+  assert.equal(getMaxOutputTokensForTask("verify_resolution"), 4096);
+
+  // Workflow wiring check in ci-quality-gate.yml
+  const ciWf = fs.readFileSync(path.join(REPO_ROOT, ".github", "workflows", "ci-quality-gate.yml"), "utf8");
+  assert.match(ciWf, /verify-issue-resolution:/);
+  assert.match(ciWf, /verify-issue-resolution\.mjs --check-intent/);
+  assert.match(ciWf, /CI_PASSED:\s*\$\{\{\s*needs\.verify\.result == 'success'\s*\}\}/);
+});
+
+test("Stable release publisher: graduates beta to release, enables PLURIBUS_IS_RELEASE, and wires workflow cleanly", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pluribus-stable-rel-"));
+  fs.mkdirSync(path.join(tmp, "PluribusCore", "Core"), { recursive: true });
+  fs.writeFileSync(
+    path.join(tmp, "PluribusCore", "PluribusCore.toc"),
+    "## Interface: 16001\n## Title: PluribusCore\n## Version: 2.2.1-beta.4\nCore/Constants.lua\n",
+    "utf8"
+  );
+  fs.writeFileSync(
+    path.join(tmp, "PluribusCore", "Core", "Constants.lua"),
+    'PLURIBUS_SUITE_VERSION = "2.2.1-beta.4"\nPLURIBUS_RELEASE_CHANNEL = "beta" -- "alpha" | "beta" | "release"\nPLURIBUS_IS_RELEASE = (PLURIBUS_RELEASE_CHANNEL == "release")\n',
+    "utf8"
+  );
+
+  const info = bumpAllAddonVersions(tmp, {
+    bumpType: "patch",
+    channel: "release",
+    existingTags: ["v2.2.1-beta.1", "v2.2.1-beta.4"],
+  });
+  assert.equal(info.next, "2.2.1");
+  assert.equal(info.tag, "v2.2.1");
+  assert.equal(info.channel, "release");
+  assert.equal(info.isRelease, true);
+
+  const updatedToc = fs.readFileSync(path.join(tmp, "PluribusCore", "PluribusCore.toc"), "utf8");
+  const updatedConst = fs.readFileSync(path.join(tmp, "PluribusCore", "Core", "Constants.lua"), "utf8");
+  assert.match(updatedToc, /^## Version: 2\.2\.1$/m);
+  assert.match(updatedConst, /^PLURIBUS_SUITE_VERSION = "2\.2\.1"$/m);
+  assert.match(updatedConst, /^PLURIBUS_RELEASE_CHANNEL = "release"/m);
+  assert.match(updatedConst, /PLURIBUS_IS_RELEASE = \(PLURIBUS_RELEASE_CHANNEL == "release"\)/);
+  fs.rmSync(tmp, { recursive: true, force: true });
+
+  const stableWfPath = path.join(REPO_ROOT, ".github", "workflows", "publish-stable-release.yml");
+  assert.equal(fs.existsSync(stableWfPath), true);
+  const stableWf = fs.readFileSync(stableWfPath, "utf8");
+  assert.match(stableWf, /group:\s*pluribus-main-release-bump/);
+  assert.match(stableWf, /channel:\s*"release"/);
+  assert.match(stableWf, /npm run test:curseforge/);
+  assert.match(stableWf, /npm run test:wow/);
+  assert.match(stableWf, /npm test/);
+  assert.match(stableWf, /gh workflow run release-curseforge\.yml --ref "\$TAG" -f tag="\$TAG" -f upload_all=true/);
+});
+
+
