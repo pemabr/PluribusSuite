@@ -2,7 +2,7 @@
 ## Title: |cff00ccffPluribus|r Inventory & Provisions
 ## Notes: Unified Bags & Alt Bank Viewer (/bags), Guild Mail (/mail), Pluribus Provisions smart food/drink bar & Auto Restocker (/restocker).
 ## Author: Pluribus Suite Team
-## Version: 2.2.2-beta.1
+## Version: 2.2.2-beta.2
 ## Dependencies: PluribusCore
 ## X-Category: Inventory
 ## X-License: GPLv3
