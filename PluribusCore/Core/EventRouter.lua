@@ -9,6 +9,10 @@ PluribusEventRouter = {
 
 -- Register to listen for a WoW event
 function PluribusEventRouter:RegisterEvent(eventName, callback, priority)
+	if not eventName or type(callback) ~= "function" then
+		return function() end
+	end
+
 	if not self.listeners[eventName] then
 		self.listeners[eventName] = {}
 		self.eventFrame:RegisterEvent(eventName)
@@ -30,7 +34,9 @@ function PluribusEventRouter:RegisterEvent(eventName, callback, priority)
 		return a.priority > b.priority
 	end)
 	
-	PluribusUtils:Debug("WoW event registered: " .. eventName, "EventRouter")
+	if PluribusUtils and PluribusUtils.Debug then
+		PluribusUtils:Debug("WoW event registered: " .. eventName, "EventRouter")
+	end
 	
 	-- Return unregister function
 	return function()
@@ -44,7 +50,9 @@ function PluribusEventRouter:UnregisterEvent(eventName)
 		self.eventFrame:UnregisterEvent(eventName)
 		self.registeredEvents[eventName] = nil
 		self.listeners[eventName] = nil
-		PluribusUtils:Debug("WoW event unregistered: " .. eventName, "EventRouter")
+		if PluribusUtils and PluribusUtils.Debug then
+			PluribusUtils:Debug("WoW event unregistered: " .. eventName, "EventRouter")
+		end
 		return true
 	end
 	return false
@@ -52,13 +60,21 @@ end
 
 -- Main event handler
 function PluribusEventRouter:HandleEvent(eventName, ...)
-	if not self.listeners[eventName] then
+	local list = self.listeners[eventName]
+	if not list or #list == 0 then
 		return
 	end
 	
-	-- Call all active listeners
-	for _, listener in ipairs(self.listeners[eventName]) do
-		if listener.active then
+	-- Snapshot listeners before dispatch so re-entrant RegisterEvent / UnregisterEvent
+	-- cannot mutate or reorder the array mid-iteration and skip/duplicate callbacks.
+	local snapshot = {}
+	for i = 1, #list do
+		snapshot[i] = list[i]
+	end
+	
+	for i = 1, #snapshot do
+		local listener = snapshot[i]
+		if listener and listener.active then
 			pcall(listener.callback, eventName, ...)
 		end
 	end
@@ -70,7 +86,9 @@ function PluribusEventRouter:Initialize()
 		PluribusEventRouter:HandleEvent(eventName, ...)
 	end)
 	
-	PluribusUtils:Info("Event Router initialized", "EventRouter")
+	if PluribusUtils and PluribusUtils.Info then
+		PluribusUtils:Info("Event Router initialized", "EventRouter")
+	end
 end
 
 -- Get listener statistics

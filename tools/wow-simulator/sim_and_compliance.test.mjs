@@ -335,3 +335,122 @@ test("Issue #5: CompatibilityMatrix tracks all 11 addons, avoids false positives
   assert.equal(res.out, "11|true|0|true|false|1|PluribusRogueLeak");
 });
 
+test("Auto-Audit #1: CharacterManager safely handles nil globals, nil class, and nil realm/name keys", () => {
+  const res = runWithAddonFiles(
+    ["PluribusCore/Core/CharacterManager.lua"],
+    `
+      local CM = _G.PluribusCharacterManager
+      _G.PluribusStorageManager = nil
+      _G.PluribusDataManager = nil
+      _G.PluribusMessaging = nil
+      local origRealm = _G.GetRealmName
+      _G.GetRealmName = function() return nil end
+
+      local fallbackKey = CM:GetCharacterKey(nil, nil)
+      CM.characters = {
+        ["TestChar-Forever"] = { name = "TestChar", realm = "Forever", level = 60, class = nil, isMain = false },
+        ["AltChar-Forever"] = { name = "AltChar", realm = "Forever", level = 20, class = "MAGE", isMain = true },
+      }
+      CM:SaveCharacters()
+      local marked = CM:MarkAsMain("TestChar")
+      local linked = CM:LinkCharacterToMain("AltChar", "TestChar")
+      local stats = CM:GetCharacterStats()
+      _G.GetRealmName = origRealm
+
+      __TEST_OUT = table.concat({
+        fallbackKey,
+        tostring(marked ~= nil and marked.isMain),
+        tostring(linked ~= nil and linked.linkedTo == "TestChar"),
+        tostring(stats.totalCharacters),
+        tostring(stats.classesCounted.UNKNOWN),
+        tostring(stats.classesCounted.MAGE),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "-Forever|true|true|2|1|1");
+});
+
+test("Auto-Audit #2 & #3: Storage guards pre-Initialize calls and ResetAll mutates SavedVariables table in-place", () => {
+  const res = runWithAddonFiles(
+    ["PluribusCore/Core/Constants.lua", "PluribusCore/Core/Utilities.lua", "PluribusCore/Core/Storage.lua"],
+    `
+      local SM = _G.PluribusStorageManager
+      -- Issue #3: Pre-Initialize getters/setters must never throw on nil self.db
+      SM.db = nil
+      local preGlobal = SM:GetGlobal("missing", "fallback")
+      local preFeat = SM:GetFeatureSetting("Nav", "scale", 1.5)
+      local preEnabled = SM:IsFeatureEnabled("Nav")
+      local preProfile = SM:GetProfile("theme", "fallback")
+      local preStats = SM:GetStatistics()
+      SM:SetKeybind("OPEN_MENU", "F9")
+      local preBind = SM:GetKeybind("OPEN_MENU")
+
+      -- Issue #2: ResetAll must preserve the original SavedVariables table reference
+      local savedVarsRef = {}
+      SM:Initialize(savedVarsRef)
+      SM:SetGlobal("customFlag", true)
+      SM:SetFeatureSetting("Nav", "scale", 2.0)
+      SM:SetCharacter("notes", "hello")
+      local beforeResetStats = SM:GetStatistics()
+
+      SM:ResetAll()
+      local sameTableRef = (SM:GetDB() == savedVarsRef)
+      local wipedCustom = (savedVarsRef.global.customFlag == nil)
+      SM:SetGlobal("afterReset", "persisted")
+      local persistsInSavedVars = (savedVarsRef.global.afterReset == "persisted")
+
+      __TEST_OUT = table.concat({
+        tostring(preGlobal),
+        tostring(preFeat),
+        tostring(preEnabled),
+        tostring(preProfile),
+        tostring(preStats.featureCount),
+        tostring(preBind),
+        tostring(beforeResetStats.featureCount),
+        tostring(beforeResetStats.characterCount),
+        tostring(sameTableRef),
+        tostring(wipedCustom),
+        tostring(persistsInSavedVars),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "fallback|1.5|false|default|0|F9|1|1|true|true|true");
+});
+
+test("Auto-Audit #4: EventRouter snapshots listeners during HandleEvent so re-entrant RegisterEvent never skips or duplicates", () => {
+  const res = runWithAddonFiles(
+    ["PluribusCore/Core/Constants.lua", "PluribusCore/Core/Utilities.lua", "PluribusCore/Core/EventRouter.lua"],
+    `
+      local ER = _G.PluribusEventRouter
+      local order = {}
+
+      -- High-priority listener registers an even higher-priority listener mid-dispatch
+      ER:RegisterEvent("TEST_REENTRANT_EVT", function()
+        table.insert(order, "A")
+        ER:RegisterEvent("TEST_REENTRANT_EVT", function()
+          table.insert(order, "NEW_HIGH")
+        end, 100)
+      end, 50)
+
+      ER:RegisterEvent("TEST_REENTRANT_EVT", function()
+        table.insert(order, "B")
+      end, 10)
+
+      ER:HandleEvent("TEST_REENTRANT_EVT")
+      local firstPass = table.concat(order, ",")
+
+      -- Second dispatch should now include NEW_HIGH first in priority order
+      order = {}
+      ER:HandleEvent("TEST_REENTRANT_EVT")
+      local secondPass = table.concat(order, ",")
+
+      __TEST_OUT = firstPass .. "|" .. secondPass
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "A,B|NEW_HIGH,A,B");
+});
+
+

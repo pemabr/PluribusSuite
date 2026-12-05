@@ -306,7 +306,9 @@ function PluribusCharacterManager:GetCurrentCharacter()
 end
 
 function PluribusCharacterManager:GetCharacterKey(charName, realmName)
-	return charName .. "-" .. (realmName or GetRealmName())
+	local safeName = tostring(charName or "")
+	local safeRealm = realmName or (GetRealmName and GetRealmName()) or "Forever"
+	return safeName .. "-" .. tostring(safeRealm)
 end
 
 function PluribusCharacterManager:GetAllCharacters()
@@ -371,13 +373,13 @@ function PluribusCharacterManager:GetCharacterFamily(mainName)
 end
 
 function PluribusCharacterManager:MarkAsMain(charName)
-	local charKey = self.GetCharacterKey(self, charName)
+	local charKey = self:GetCharacterKey(charName)
 	
 	if not self.characters[charKey] then return nil end
 	
 	-- Unmark any existing main on this account
 	for key, char in pairs(self.characters) do
-		if char.isMain then
+		if type(char) == "table" and char.isMain then
 			char.isMain = false
 			char.linkedTo = charName -- Link old main as twink to new main
 		end
@@ -388,7 +390,9 @@ function PluribusCharacterManager:MarkAsMain(charName)
 	self.characters[charKey].linkedTo = nil
 	
 	self:SaveCharacters()
-	PluribusMessaging:Publish("character_marked_main", { character = charName })
+	if PluribusMessaging and PluribusMessaging.Publish then
+		pcall(PluribusMessaging.Publish, PluribusMessaging, "character_marked_main", { character = charName })
+	end
 	
 	return self.characters[charKey]
 end
@@ -402,10 +406,12 @@ function PluribusCharacterManager:LinkCharacterToMain(charName, mainName)
 	self.characters[charKey].linkedTo = mainName
 	
 	self:SaveCharacters()
-	PluribusMessaging:Publish("character_linked", { 
-		character = charName,
-		linkedTo = mainName 
-	})
+	if PluribusMessaging and PluribusMessaging.Publish then
+		pcall(PluribusMessaging.Publish, PluribusMessaging, "character_linked", {
+			character = charName,
+			linkedTo = mainName,
+		})
+	end
 	
 	return self.characters[charKey]
 end
@@ -418,19 +424,22 @@ function PluribusCharacterManager:GetCharacterStats()
 	local classes = {}
 	
 	for key, char in pairs(self.characters) do
-		totalChars = totalChars + 1
-		totalLevel = totalLevel + (char.level or 1)
-		
-		if char.isMain then
-			mains = mains + 1
-		else
-			twinks = twinks + 1
+		if type(char) == "table" then
+			totalChars = totalChars + 1
+			totalLevel = totalLevel + (char.level or 1)
+			
+			if char.isMain then
+				mains = mains + 1
+			else
+				twinks = twinks + 1
+			end
+			
+			local cls = char.class or "UNKNOWN"
+			if not classes[cls] then
+				classes[cls] = 0
+			end
+			classes[cls] = classes[cls] + 1
 		end
-		
-		if not classes[char.class] then
-			classes[char.class] = 0
-		end
-		classes[char.class] = classes[char.class] + 1
 	end
 	
 	return {
@@ -447,25 +456,31 @@ function PluribusCharacterManager:ExportCharacterData()
 	local exported = {}
 	
 	for key, char in pairs(self.characters) do
-		table.insert(exported, {
-			name = char.name,
-			realm = char.realm,
-			level = char.level,
-			class = char.class,
-			race = char.race,
-			isMain = char.isMain,
-			linkedTo = char.linkedTo,
-			firstSeen = char.firstSeen,
-			lastSeen = char.lastSeen,
-		})
+		if type(char) == "table" then
+			table.insert(exported, {
+				name = char.name,
+				realm = char.realm,
+				level = char.level,
+				class = char.class,
+				race = char.race,
+				isMain = char.isMain,
+				linkedTo = char.linkedTo,
+				firstSeen = char.firstSeen,
+				lastSeen = char.lastSeen,
+			})
+		end
 	end
 	
 	return exported
 end
 
 function PluribusCharacterManager:SaveCharacters()
-	PluribusStorageManager:SetGlobal("characters", self.characters)
-	PluribusDataManager:UpdateSourceData("PluribusCore", "characters", self.characters)
+	if PluribusStorageManager and PluribusStorageManager.SetGlobal then
+		PluribusStorageManager:SetGlobal("characters", self.characters)
+	end
+	if PluribusDataManager and PluribusDataManager.UpdateSourceData then
+		PluribusDataManager:UpdateSourceData("PluribusCore", "characters", self.characters)
+	end
 end
 
 return PluribusCharacterManager
