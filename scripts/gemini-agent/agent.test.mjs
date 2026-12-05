@@ -242,13 +242,37 @@ test("bumpAllAddonVersions updates TOCs and Constants.lua release channel in syn
   assert.match(constAlpha, /PLURIBUS_SUITE_VERSION = "2\.3\.0-alpha\.1"/);
   assert.match(constAlpha, /PLURIBUS_RELEASE_CHANNEL = "alpha"/);
 
-  const relRes = bumpAllAddonVersions(tmp, { bumpType: "patch", channel: "release" });
+  const relRes = bumpAllAddonVersions(tmp, { bumpType: "patch", channel: "release", existingTags: [] });
   assert.equal(relRes.next, "2.3.0");
   assert.equal(relRes.channel, "release");
   assert.equal(relRes.isRelease, true);
   const constRel = fs.readFileSync(path.join(tmp, "PluribusCore", "Core", "Constants.lua"), "utf8");
   assert.match(constRel, /PLURIBUS_SUITE_VERSION = "2\.3\.0"/);
   assert.match(constRel, /PLURIBUS_RELEASE_CHANNEL = "release"/);
+
+  // Tag-aware bump never collides with existing remote tags even if TOC lags behind
+  fs.writeFileSync(
+    path.join(tmp, "PluribusCore", "PluribusCore.toc"),
+    "## Interface: 16001\n## Version: 2.2.1-beta.3\nCore/Constants.lua\n",
+    "utf8"
+  );
+  const tagSafeRes = bumpAllAddonVersions(tmp, {
+    bumpType: "patch",
+    channel: "beta",
+    existingTags: ["v2.2.1-beta.3", "v2.2.1-beta.4"],
+  });
+  assert.equal(tagSafeRes.next, "2.2.1-beta.5");
+  assert.equal(tagSafeRes.tag, "v2.2.1-beta.5");
+
+  // Both release-bumping workflows share the same concurrency lock and check for existing tags
+  const ciWf = fs.readFileSync(path.join(REPO_ROOT, ".github/workflows/ci-quality-gate.yml"), "utf8");
+  const dbWf = fs.readFileSync(path.join(REPO_ROOT, ".github/workflows/db-update-release.yml"), "utf8");
+  assert.match(ciWf, /group:\s*pluribus-main-release-bump/);
+  assert.match(dbWf, /group:\s*pluribus-main-release-bump/);
+  assert.match(ciWf, /git tag --contains/);
+  assert.match(dbWf, /git tag --contains/);
+  assert.doesNotMatch(ciWf, /git tag -fa/);
+  assert.doesNotMatch(dbWf, /git tag -fa/);
 
   fs.rmSync(tmp, { recursive: true, force: true });
 });

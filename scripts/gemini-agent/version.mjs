@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { ADDON_DIRS } from "./lua-validator.mjs";
@@ -142,6 +143,51 @@ export function computeNextVersion(currentVerStr, { bumpType = "patch", channel 
   return formatSemver({ ...nextBase, channel: "alpha", prerelease: 1 });
 }
 
+export function readExistingReleaseTags(repoRoot) {
+  try {
+    const out = execFileSync("git", ["tag", "-l", "v*"], {
+      cwd: repoRoot,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    return out
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Compute the next strictly monotonic version that does not collide with any existing git tag.
+ */
+export function computeNextUnusedVersion(
+  currentVerStr,
+  { bumpType = "patch", channel = "beta", existingTags = [] } = {}
+) {
+  const taken = new Set(
+    (existingTags || [])
+      .map((t) => String(t || "").trim().replace(/^v/i, ""))
+      .filter(Boolean)
+  );
+  let base = currentVerStr;
+  for (const tagVer of taken) {
+    if (
+      /^\d+\.\d+\.\d+(?:-(?:alpha|beta)\.\d+)?$/i.test(tagVer) &&
+      compareSemver(tagVer, base) > 0
+    ) {
+      base = tagVer;
+    }
+  }
+
+  let candidate = computeNextVersion(base, { bumpType, channel });
+  for (let i = 0; i < 500 && taken.has(candidate); i++) {
+    candidate = computeNextVersion(candidate, { bumpType: "patch", channel });
+  }
+  return candidate;
+}
+
 export function chooseBumpTypeFromLabels(labels = [], { recommendedBump = "", breakingChange = false } = {}) {
   const names = new Set(labels.map((l) => (typeof l === "string" ? l : l.name).toLowerCase()));
   if (breakingChange || names.has("breaking") || names.has("bump:major") || recommendedBump === "major") {
@@ -249,11 +295,15 @@ export function bumpAllAddonVersions(repoRoot, options = "patch") {
   const opts = typeof options === "string" ? { bumpType: options, channel: "release" } : options || {};
   const current = readCurrentSuiteVersion(repoRoot);
   const targetChannel = normalizeChannel(opts.channel || detectChannelFromTag(opts.explicitVersion || ""), "beta");
+  const existingTags = Array.isArray(opts.existingTags)
+    ? opts.existingTags
+    : readExistingReleaseTags(repoRoot);
   const next = opts.explicitVersion
     ? String(opts.explicitVersion).replace(/^v/i, "")
-    : computeNextVersion(current, {
+    : computeNextUnusedVersion(current, {
         bumpType: opts.bumpType || "patch",
         channel: targetChannel,
+        existingTags,
       });
   const finalChannel = detectChannelFromTag(next);
   const updatedFiles = [];

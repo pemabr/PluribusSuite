@@ -14,12 +14,11 @@ permissions:
   issues: write
   actions: write
 
-concurrency:
-  group: pluribus-ci-quality-gate-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   verify:
+    concurrency:
+      group: pluribus-ci-verify-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -100,6 +99,10 @@ jobs:
 
   deploy-on-pass:
     needs: verify
+    # Shared release-bump lock with db-update-release.yml so two workflows never race on main/tags
+    concurrency:
+      group: pluribus-main-release-bump
+      cancel-in-progress: false
     # Deploy to CurseForge automatically when tests pass on `main` (skipping bot version-bump commits so it never loops)
     if: >-
       github.event_name == 'push' &&
@@ -149,9 +152,22 @@ jobs:
         if: steps.diff.outputs.should_deploy == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TRIGGER_SHA: ${{ github.sha }}
         run: |
           git config user.name "pluribus-release-bot[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Sync latest origin/main and all remote tags before checking or bumping
+          git fetch origin main --tags --force
+
+          # If db-update-release.yml (or an earlier run) already tagged this commit, skip duplicate release
+          EXISTING_TAG=$(git tag --contains "$TRIGGER_SHA" --list 'v*' --sort=-v:refname | head -n 1)
+          if [ -n "$EXISTING_TAG" ]; then
+            echo "Commit ${TRIGGER_SHA} is already included in release tag ${EXISTING_TAG}; skipping duplicate release."
+            exit 0
+          fi
+
+          git checkout -B main origin/main
 
           TAG=$(node --input-type=module -e '
             import { validateAllAddonTocs } from "./scripts/gemini-agent/lua-validator.mjs";
@@ -167,8 +183,8 @@ jobs:
             git commit -m "chore(release): bump to ${TAG} after passing CI gate [skip release] [skip db-release]"
           fi
 
-          git push origin main || (git pull --rebase origin main && git push origin main)
-          git tag -fa "$TAG" -m "Automated CI-verified release ${TAG} (beta)"
+          git push origin main
+          git tag -a "$TAG" -m "Automated CI-verified release ${TAG} (beta)"
           git push origin "$TAG"
 
           gh workflow run release-curseforge.yml --ref "$TAG" -f tag="$TAG"

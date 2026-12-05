@@ -15,7 +15,7 @@ permissions:
   actions: write
 
 concurrency:
-  group: pluribus-db-update-release
+  group: pluribus-main-release-bump
   cancel-in-progress: false
 
 jobs:
@@ -77,9 +77,22 @@ jobs:
       - name: Validate TOCs, smart-bump beta version, tag & trigger per-addon CurseForge upload
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TRIGGER_SHA: ${{ github.sha }}
         run: |
           git config user.name "pluribus-gemini-bot[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Sync latest origin/main and all remote tags before checking or bumping
+          git fetch origin main --tags --force
+
+          # If ci-quality-gate.yml (or an earlier run) already tagged this commit, skip duplicate release
+          EXISTING_TAG=$(git tag --contains "$TRIGGER_SHA" --list 'v*' --sort=-v:refname | head -n 1)
+          if [ -n "$EXISTING_TAG" ]; then
+            echo "Commit ${TRIGGER_SHA} is already included in release tag ${EXISTING_TAG}; skipping duplicate DB release."
+            exit 0
+          fi
+
+          git checkout -B main origin/main
 
           TAG=$(node --input-type=module -e '
             import { validateAllAddonTocs } from "./scripts/gemini-agent/lua-validator.mjs";
@@ -92,11 +105,11 @@ jobs:
 
           git add Pluribus*
           if ! git diff --cached --quiet; then
-            git commit -m "chore(db): bump to ${TAG} after local DB/NavMesh update [skip db-release]"
+            git commit -m "chore(db): bump to ${TAG} after local DB/NavMesh update [skip db-release] [skip release]"
           fi
 
-          git push origin main || (git pull --rebase origin main && git push origin main)
-          git tag -fa "$TAG" -m "Local DB/NavMesh update ${TAG} (beta)"
+          git push origin main
+          git tag -a "$TAG" -m "Local DB/NavMesh update ${TAG} (beta)"
           git push origin "$TAG"
 
           # Automatically package & upload ONLY the changed addons (PluribusDB and/or PluribusNavigation) as beta
