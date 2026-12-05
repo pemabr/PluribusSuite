@@ -2759,43 +2759,44 @@ function PluribusMainFrame:ShowHealBotTab(frame, host)
 	title:SetPoint("TOPLEFT", 14, -8)
 	title:SetText("|cff38bdf8Pluribus HealBot + Decursive|r")
 
+	local dispMode = (hd.GetDisplayMode and hd:GetDisplayMode()) or (cfg.enabled == false and "off" or (cfg.showSolo and "always" or "group"))
 	local stateStr = (hd.testBarCount and hd.testBarCount > 0)
 		and ("|cfffbbf24Test-Balken (" .. hd.testBarCount .. ")|r")
-		or (cfg.enabled and (gridVisible and "|cff4ade80Live-Grid aktiv|r" or "|cfffbbf24Bereit|r") or "|cfff87171Deaktiviert|r")
+		or (dispMode == "always" and "|cff4ade80Immer an|r"
+			or (dispMode == "group" and (gridVisible and "|cff4ade80Nur Gruppe/Raid (aktiv)|r" or "|cfffbbf24Nur Gruppe/Raid (Solo aus)|r")
+			or "|cfff87171Immer aus|r"))
 	local modeStr = cfg.compactMUF and "Kompakt-MUF" or ("Skin: " .. tostring(cfg.activeSkin or "Standard"))
 	local sub = banner:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	sub:SetPoint("TOPLEFT", 14, -30)
 	sub:SetText(string.format("Status: %s  ·  %s  ·  Klasse: |cfffbbf24%s|r  ·  Heilungen: |cff4ade80%d|r  ·  Cleanse: |cff38bdf8%d|r",
 		stateStr, modeStr, cls, (hd.sessionStats and hd.sessionStats.casts) or 0, (hd.sessionStats and hd.sessionStats.cleanses) or 0))
 
-	local toggleGridBtn = UI:CreateButton(banner, (cfg.enabled and gridVisible) and "Grid ausblenden" or "Live-Grid zeigen", 124, 24, function()
-		if hd.testBarCount and hd.testBarCount > 0 then
-			hd:SetTestBars(0)
-		elseif cfg.enabled and gridVisible then
-			cfg.enabled = false
-			hd:SaveConfig()
-			hd:RequestRebuild()
-		else
-			cfg.enabled = true
-			if not (IsInGroup and IsInGroup()) and not (IsInRaid and IsInRaid()) then cfg.showSolo = true end
-			hd:SaveConfig()
-			hd:RequestRebuild()
-		end
+	local offBtn = UI:CreateButton(banner, "Aus", 48, 24, function()
+		if hd.testBarCount and hd.testBarCount > 0 then hd:SetTestBars(0) end
+		hd:SetDisplayMode("off")
 		PluribusMainFrame:ShowTab(frame, "Raid & Heal")
-	end, cfg.enabled and gridVisible)
-	toggleGridBtn:SetPoint("RIGHT", -10, 0)
+	end, dispMode == "off")
+	offBtn:SetPoint("RIGHT", -10, 0)
 
-	local mufBtn = UI:CreateButton(banner, cfg.compactMUF and "Modus: MUF" or "Modus: HealBot", 104, 24, function()
+	local grpBtn = UI:CreateButton(banner, "Gruppe/Raid", 94, 24, function()
+		if hd.testBarCount and hd.testBarCount > 0 then hd:SetTestBars(0) end
+		hd:SetDisplayMode("group")
+		PluribusMainFrame:ShowTab(frame, "Raid & Heal")
+	end, dispMode == "group")
+	grpBtn:SetPoint("RIGHT", offBtn, "LEFT", -4, 0)
+
+	local alwaysBtn = UI:CreateButton(banner, "Immer an", 74, 24, function()
+		if hd.testBarCount and hd.testBarCount > 0 then hd:SetTestBars(0) end
+		hd:SetDisplayMode("always")
+		PluribusMainFrame:ShowTab(frame, "Raid & Heal")
+	end, dispMode == "always")
+	alwaysBtn:SetPoint("RIGHT", grpBtn, "LEFT", -4, 0)
+
+	local mufBtn = UI:CreateButton(banner, cfg.compactMUF and "MUF" or "Grid", 52, 24, function()
 		hd:ToggleCompactMUF()
 		PluribusMainFrame:ShowTab(frame, "HealBot")
 	end)
-	mufBtn:SetPoint("RIGHT", toggleGridBtn, "LEFT", -5, 0)
-
-	local soloBtn = UI:CreateButton(banner, cfg.showSolo and "Solo: AN" or "Solo: AUS", 82, 24, function()
-		hd:SetAlwaysShow(not cfg.showSolo)
-		PluribusMainFrame:ShowTab(frame, "HealBot")
-	end, cfg.showSolo == true)
-	soloBtn:SetPoint("RIGHT", mufBtn, "LEFT", -5, 0)
+	mufBtn:SetPoint("RIGHT", alwaysBtn, "LEFT", -6, 0)
 
 	-- 4 Core Sub-tabs (Test-Balken, Reset & Stats via /hb test, /hb reset, /hb stats)
 	local subTabs = {
@@ -2982,8 +2983,27 @@ function PluribusMainFrame:ShowHealBotTab(frame, host)
 		hdr:SetPoint("TOPLEFT", 8, -6)
 
 		local y = -32
+		local visLbl = UI:CreateLabel(body, "|cff38bdf8Sichtbarkeit des HealBot-Grids:|r", 1, 1, 1, "GameFontHighlightSmall")
+		visLbl:SetPoint("TOPLEFT", 10, y)
+		y = y - 22
+		local visModes = {
+			{ k = "always", l = "Immer an (auch Solo)" },
+			{ k = "group",  l = "Nur in Gruppe / Raid" },
+			{ k = "off",    l = "Immer aus" },
+		}
+		local vx = 10
+		local curVis = (hd.GetDisplayMode and hd:GetDisplayMode()) or "group"
+		for _, vm in ipairs(visModes) do
+			local vb = UI:CreateButton(body, vm.l, 168, 22, function()
+				hd:SetDisplayMode(vm.k)
+				PluribusMainFrame:ShowTab(frame, "HealBot")
+			end, curVis == vm.k)
+			vb:SetPoint("TOPLEFT", vx, y)
+			vx = vx + 174
+		end
+		y = y - 32
+
 		local grpToggles = {
-			{ key = "showSolo",      label = "Immer anzeigen (Solo / Selbstheilung)" },
 			{ key = "showMainTanks", label = "Main Tanks & Private Tanks immer ganz oben anpinnen" },
 			{ key = "showPets",      label = "Begleiter (Pets) von Gruppe/Raid im Grid anzeigen" },
 			{ key = "showTarget",    label = "Aktuelles Ziel (Target) als eigene HealBot-Kachel anzeigen (für NPCs/Eskorten)" },
@@ -3149,12 +3169,14 @@ function PluribusMainFrame:ShowHealBotTab(frame, host)
 			y = y - 30
 		end
 
-		local centerBtn = UI:CreateButton(body, "Position zurücksetzen (Mitte)", 210, 26, function()
-			cfg.point = { "CENTER", 0, -140 }
-			cfg.enabled = true
-			if not (IsInGroup and IsInGroup()) and not (IsInRaid and IsInRaid()) then cfg.showSolo = true end
+		local centerBtn = UI:CreateButton(body, "Standard-Position (Unten links)", 224, 26, function()
+			cfg.point = { "BOTTOMLEFT", 24, 210 }
+			if hd.gridFrame then
+				hd.gridFrame:ClearAllPoints()
+				hd.gridFrame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 24, 210)
+			end
 			hd:SaveConfig(); hd:RequestRebuild()
-			UI:ShowNotification("HealBot-Grid in der Bildschirmmitte positioniert.", 2.0)
+			UI:ShowNotification("HealBot-Grid auf Standardposition (Unten links) zurückgesetzt.", 2.0)
 			PluribusMainFrame:ShowTab(frame, "HealBot")
 		end)
 		centerBtn:SetPoint("TOPLEFT", 10, y - 6)

@@ -48,5 +48,6 @@ UI\MainFrame.lua
 UI\SettingsPanel.lua
 UI\AddonManager.lua
 UI\UIIntegration.lua
+UI\OnboardingWizard.lua
 
 Init.lua

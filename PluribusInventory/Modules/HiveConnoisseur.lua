@@ -474,7 +474,7 @@ function PluribusHiveConnoisseur:CreateQuickBar()
 	-- Outer decorative container (normal Frame, safe for BackdropTemplate)
 	local bar = CreateFrame("Frame", "PluribusConnoisseurBar", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
 	bar:SetSize(272, 46)
-	bar:SetPoint("CENTER", UIParent, "CENTER", 0, -180)
+	bar:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 168)
 	bar:SetFrameStrata("MEDIUM")
 	bar:SetClampedToScreen(true)
 	bar:SetMovable(true)
@@ -494,7 +494,7 @@ function PluribusHiveConnoisseur:CreateQuickBar()
 		selfBar:StopMovingOrSizing()
 		local db = PluribusHiveConnoisseur:GetDB()
 		local pt, _, relPt, x, y = selfBar:GetPoint(1)
-		db.quickBarPos = { pt or "CENTER", relPt or "CENTER", math.floor(x or 0), math.floor(y or -180) }
+		db.quickBarPos = { pt or "BOTTOM", relPt or "BOTTOM", math.floor(x or 0), math.floor(y or 168) }
 	end)
 
 	local slotDefs = {
@@ -558,7 +558,7 @@ function PluribusHiveConnoisseur:CreateQuickBar()
 	local db = self:GetDB()
 	if type(db.quickBarPos) == "table" and db.quickBarPos[1] then
 		bar:ClearAllPoints()
-		bar:SetPoint(db.quickBarPos[1], UIParent, db.quickBarPos[2] or "CENTER", db.quickBarPos[3] or 0, db.quickBarPos[4] or -180)
+		bar:SetPoint(db.quickBarPos[1], UIParent, db.quickBarPos[2] or "BOTTOM", db.quickBarPos[3] or 0, db.quickBarPos[4] or 168)
 	end
 	if UI and UI.MakeResizable then
 		UI:MakeResizable(bar, {

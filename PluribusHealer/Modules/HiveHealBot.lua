@@ -21,7 +21,8 @@ PluribusHealDecursive = {
 	losWhisperCooldown = {},   -- [lowerName] = lastSentAt
 	config = {
 		enabled = true,
-		showSolo = true,
+		showSolo = false,
+		displayMode = "group",     -- always | group | off
 		locked = false,
 		compactMUF = false,
 		frameWidth = 118,
@@ -57,7 +58,7 @@ PluribusHealDecursive = {
 		alertSound = true,
 		customDebuffs = {},        -- user-added priority debuffs (lowercase)
 		ignoredDebuffs = {},       -- user-added ignored debuffs (lowercase)
-		point = { "CENTER", 0, -140 },
+		point = { "BOTTOMLEFT", 24, 210 },
 		activeSkin = "Standard",
 		bindings = nil,            -- 20-slot click-cast matrix
 		cleansePrimary = nil,
@@ -430,6 +431,21 @@ function PluribusHealDecursive:LoadConfig()
 	if type(self.config.privateTanks) ~= "table" then self.config.privateTanks = {} end
 	if type(self.config.customDebuffs) ~= "table" then self.config.customDebuffs = {} end
 	if type(self.config.ignoredDebuffs) ~= "table" then self.config.ignoredDebuffs = {} end
+
+	-- Normalize 3-state displayMode (always | group | off) and keep legacy enabled/showSolo synced
+	local dm = self.config.displayMode
+	if dm ~= "always" and dm ~= "group" and dm ~= "off" then
+		if self.config.enabled == false then
+			dm = "off"
+		elseif self.config.showSolo == true then
+			dm = "always"
+		else
+			dm = "group"
+		end
+	end
+	self.config.displayMode = dm
+	self.config.enabled = (dm ~= "off")
+	self.config.showSolo = (dm == "always")
 end
 
 function PluribusHealDecursive:ResetClassDefaults()
@@ -1072,8 +1088,8 @@ function PluribusHealDecursive:CreateGridFrame()
 
 	local f = CreateFrame("Frame", "PluribusHealDecursiveGrid", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
 	f:SetSize(240, 80)
-	local pt = self.config.point or { "CENTER", 0, -140 }
-	f:SetPoint(pt[1] or "CENTER", UIParent, pt[1] or "CENTER", pt[2] or 0, pt[3] or -140)
+	local pt = self.config.point or { "BOTTOMLEFT", 24, 210 }
+	f:SetPoint(pt[1] or "BOTTOMLEFT", UIParent, pt[1] or "BOTTOMLEFT", pt[2] or 24, pt[3] or 210)
 	f:SetMovable(true)
 	f:EnableMouse(true)
 	f:SetClampedToScreen(true)
@@ -1106,9 +1122,7 @@ function PluribusHealDecursive:CreateGridFrame()
 			PluribusHealDecursive:SetTestBars(0)
 			return
 		end
-		PluribusHealDecursive.config.enabled = false
-		PluribusHealDecursive:SaveConfig()
-		f:Hide()
+		PluribusHealDecursive:SetDisplayMode("off")
 	end)
 	closeBtn:SetPoint("TOPRIGHT", f, "TOPRIGHT", -4, -3)
 
@@ -1300,9 +1314,16 @@ function PluribusHealDecursive:RebuildLayout()
 	end
 	self.pendingRebuild = false
 	local f = self:CreateGridFrame()
-	if not self.config.enabled and self.testBarCount <= 0 then
-		f:Hide()
-		return
+	local mode = self:GetDisplayMode()
+	if self.testBarCount <= 0 then
+		if mode == "off" then
+			f:Hide()
+			return
+		end
+		if mode == "group" and not self:IsInGroupOrRaid() then
+			f:Hide()
+			return
+		end
 	end
 
 	local entries = {}
@@ -1740,11 +1761,44 @@ function PluribusHealDecursive:UpdateAllTilesVisuals()
 	end
 end
 
-function PluribusHealDecursive:SetAlwaysShow(val)
-	self.config.showSolo = (val == true)
-	if self.config.showSolo then self.config.enabled = true end
+function PluribusHealDecursive:IsInGroupOrRaid()
+	local inRaid = (IsInRaid and IsInRaid()) or (GetNumRaidMembers and (GetNumRaidMembers() or 0) > 0)
+	local inParty = (IsInGroup and IsInGroup()) or (GetNumPartyMembers and (GetNumPartyMembers() or 0) > 0)
+	return (inRaid == true) or (inParty == true)
+end
+
+function PluribusHealDecursive:GetDisplayMode()
+	local dm = self.config and self.config.displayMode
+	if dm == "always" or dm == "group" or dm == "off" then
+		return dm
+	end
+	if self.config and self.config.enabled == false then
+		return "off"
+	end
+	if self.config and self.config.showSolo == true then
+		return "always"
+	end
+	return "group"
+end
+
+function PluribusHealDecursive:SetDisplayMode(mode)
+	local norm = (type(mode) == "string") and string.lower(mode) or "group"
+	if norm == "on" or norm == "solo" then norm = "always" end
+	if norm == "raid" or norm == "party" or norm == "auto" then norm = "group" end
+	if norm == "hide" or norm == "disabled" or norm == "none" then norm = "off" end
+	if norm ~= "always" and norm ~= "group" and norm ~= "off" then
+		norm = "group"
+	end
+	self.config.displayMode = norm
+	self.config.enabled = (norm ~= "off")
+	self.config.showSolo = (norm == "always")
 	self:SaveConfig()
 	self:RequestRebuild()
+	return norm
+end
+
+function PluribusHealDecursive:SetAlwaysShow(val)
+	return self:SetDisplayMode((val == true) and "always" or "group")
 end
 
 function PluribusHealDecursive:ToggleGrid()
@@ -1754,12 +1808,12 @@ function PluribusHealDecursive:ToggleGrid()
 		end
 		return
 	end
-	self.config.enabled = not self.config.enabled
-	if self.config.enabled and not (IsInGroup and IsInGroup()) and not (IsInRaid and IsInRaid()) then
-		self.config.showSolo = true
+	local cur = self:GetDisplayMode()
+	if cur == "off" then
+		self:SetDisplayMode("always")
+	else
+		self:SetDisplayMode("off")
 	end
-	self:SaveConfig()
-	self:RequestRebuild()
 end
 
 function PluribusHealDecursive:ToggleCompactMUF()
@@ -1773,12 +1827,12 @@ function PluribusHealDecursive:ToggleCompactMUF()
 		return
 	end
 	self.config.compactMUF = not self.config.compactMUF
-	self.config.enabled = true
-	if not (IsInGroup and IsInGroup()) and not (IsInRaid and IsInRaid()) then
-		self.config.showSolo = true
+	if self:GetDisplayMode() == "off" then
+		self:SetDisplayMode(self:IsInGroupOrRaid() and "group" or "always")
+	else
+		self:SaveConfig()
+		self:RebuildLayout()
 	end
-	self:SaveConfig()
-	self:RebuildLayout()
 end
 
 function PluribusHealDecursive:Initialize()

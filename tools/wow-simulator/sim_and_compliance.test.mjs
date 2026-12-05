@@ -500,5 +500,115 @@ test("GitHub Bug/Feature button: UIFramework attaches header feedbackBtn and Ope
   );
 });
 
+test("HealBot defaults off-center (BOTTOMLEFT) and enforces always / group / off visibility modes", () => {
+  const res = runWithAddonFiles(
+    ["PluribusCore/UI/UIFramework.lua", "PluribusHealer/Modules/HiveHealBot.lua"],
+    `
+      local H = _G.PluribusHealDecursive
+      local pt = H.config.point
+      assert(pt[1] == "BOTTOMLEFT" and pt[2] == 24 and pt[3] == 210, "HealBot default must be BOTTOMLEFT (24, 210)")
+
+      -- Simulate Solo state
+      _G.IsInGroup = function() return false end
+      _G.IsInRaid = function() return false end
+      _G.GetNumGroupMembers = function() return 0 end
+      _G.GetNumPartyMembers = function() return 0 end
+      _G.GetNumRaidMembers = function() return 0 end
+
+      -- Default mode "group": hidden when solo
+      H:SetDisplayMode("group")
+      H:RebuildLayout()
+      local soloGroupShown = H.gridFrame:IsShown()
+
+      -- Mode "always": shown when solo
+      H:SetDisplayMode("always")
+      H:RebuildLayout()
+      local soloAlwaysShown = H.gridFrame:IsShown()
+
+      -- Mode "off": hidden even in party
+      _G.IsInGroup = function() return true end
+      _G.GetNumGroupMembers = function() return 2 end
+      _G.GetNumPartyMembers = function() return 1 end
+      _G.UnitExists = function(u) return u == "player" or u == "party1" end
+      H:SetDisplayMode("off")
+      H:RebuildLayout()
+      local partyOffShown = H.gridFrame:IsShown()
+
+      -- Mode "group" in party: shown!
+      H:SetDisplayMode("group")
+      H:RebuildLayout()
+      local partyGroupShown = H.gridFrame:IsShown()
+
+      __TEST_OUT = table.concat({
+        tostring(pt[1]),
+        tostring(soloGroupShown),
+        tostring(soloAlwaysShown),
+        tostring(partyOffShown),
+        tostring(partyGroupShown),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "BOTTOMLEFT|false|true|false|true");
+});
+
+test("First-startup Config Walkthrough & Tutorial wizard auto-opens once, walks all 5 steps, configures HealBot, and persists completion", () => {
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/UI/UIFramework.lua",
+      "PluribusHealer/Modules/HiveHealBot.lua",
+      "PluribusCore/UI/OnboardingWizard.lua",
+    ],
+    `
+      local SIM = _G.__WOW_SIM
+      _G.PluribusCoreDB = {}
+      local W = _G.PluribusOnboardingWizard
+      local H = _G.PluribusHealDecursive
+
+      local freshAuto = W:ShouldAutoOpen()
+      SIM:SetCombat(true)
+      local combatAuto = W:ShouldAutoOpen()
+      SIM:SetCombat(false)
+
+      local opened = W:Open(1)
+      assert(opened == true and W.frame:IsShown(), "Wizard should open cleanly out of combat")
+
+      -- Apply Healer preset -> sets HealBot to always
+      W:ApplyRolePreset("healer")
+      local healerMode = H:GetDisplayMode()
+
+      -- Walk through all 5 steps without errors
+      for s = 1, 5 do
+        W:GoToStep(s)
+      end
+      local finalStep = W.step
+
+      -- Apply Solo preset -> sets HealBot to group
+      W:ApplyRolePreset("solo")
+      local soloMode = H:GetDisplayMode()
+
+      -- Finish marks completed and prevents future auto-open
+      W:Finish(false)
+      local afterShown = W.frame:IsShown()
+      local afterAuto = W:ShouldAutoOpen()
+      local completedFlag = _G.PluribusCoreDB.onboardingCompleted == true
+
+      __TEST_OUT = table.concat({
+        tostring(freshAuto),
+        tostring(combatAuto),
+        tostring(healerMode),
+        tostring(finalStep),
+        tostring(soloMode),
+        tostring(afterShown),
+        tostring(afterAuto),
+        tostring(completedFlag),
+        tostring(#SIM.combatViolations),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "true|false|always|5|group|false|false|true|0");
+});
+
 
 

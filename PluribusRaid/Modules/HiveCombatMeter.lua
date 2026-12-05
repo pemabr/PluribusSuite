@@ -287,7 +287,7 @@ function PluribusCombatMeter:CreateWindow()
 	if not UI then return nil end
 
 	local f = UI:CreateFrame("PluribusCombatMeterFrame", UIParent, 490, 396, "Pluribus Combat Meter", "Live DPS · HPS · Deaths")
-	f:SetPoint("CENTER", UIParent, "CENTER", 160, 0)
+	f:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -316, 24)
 
 	local tabs = {
 		{ id = "dps", label = "Damage (DPS)", w = 124 },

@@ -10,6 +10,11 @@ import {
   MAX_TOTAL_BYTES,
   resolveConfinedPath,
 } from './src/utils/workspacePathGuard.ts';
+import {
+  applyLuaHudDefaults,
+  readAllLuaHudDefaults,
+  validateHudUpdatesPayload,
+} from './src/utils/luaHudDefaults.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
@@ -654,6 +659,46 @@ async function startServer() {
         res.json({ ok: true, directory: 'imported-repo', ...meta });
       } catch {
         res.status(400).json({ error: 'Failed to save repository files.' });
+      }
+    }
+  );
+
+  // Live Pluribus Addon HUD Default Positions API (reads/writes real Pluribus*/*.lua files)
+  app.get('/api/hud-defaults', (_req: Request, res: Response) => {
+    try {
+      const widgets = readAllLuaHudDefaults(WORKSPACE_ROOT);
+      res.json({
+        ok: true,
+        source: 'live-lua',
+        devWriteEnabled: !IS_PROD,
+        widgets,
+      });
+    } catch {
+      res.status(500).json({ error: 'Failed to read HUD defaults from Lua files.' });
+    }
+  });
+
+  app.post(
+    '/api/hud-defaults',
+    requireDevWorkspaceOrigin,
+    express.json({ limit: '256kb' }),
+    (req: Request, res: Response) => {
+      try {
+        const body = req.body as { updates?: unknown };
+        const validation = validateHudUpdatesPayload(body?.updates);
+        if (!validation.valid) {
+          res.status(400).json({ error: validation.error || 'Invalid HUD updates payload.' });
+          return;
+        }
+        const result = applyLuaHudDefaults(WORKSPACE_ROOT, validation.updates);
+        res.json({
+          ok: true,
+          updatedFiles: result.updatedFiles,
+          widgets: result.widgets,
+        });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Failed to write HUD defaults.';
+        res.status(400).json({ error: message });
       }
     }
   );

@@ -284,6 +284,10 @@ local function InitializePluribusCore()
 					local mode = (sub == "bug" and "bug") or (sub == "feature" and "feature") or "issues"
 					_G.PluribusUIFramework:OpenIssueReporter("Pluribus Suite", mode)
 				end
+			elseif sub == "setup" or sub == "wizard" or sub == "tutorial" or sub == "onboarding" then
+				if _G.PluribusOnboardingWizard and _G.PluribusOnboardingWizard.Open then
+					_G.PluribusOnboardingWizard:Open(sub == "tutorial" and 5 or 1)
+				end
 			else
 				if _G.PluribusMainFrame and _G.PluribusMainFrame.Toggle then
 					_G.PluribusMainFrame:Toggle()
@@ -647,14 +651,12 @@ local function InitializePluribusCore()
 			local eng = _G.PluribusHealDecursive
 			if sub == "frames" or sub == "grid" or sub == "toggle" then
 				if eng then eng:ToggleGrid() end
-			elseif sub == "show" or sub == "on" or sub == "solo" then
-				if eng then eng:SetAlwaysShow(true) end
+			elseif sub == "always" or sub == "show" or sub == "on" or sub == "solo" then
+				if eng then eng:SetDisplayMode("always") end
+			elseif sub == "group" or sub == "raid" or sub == "party" or sub == "auto" then
+				if eng then eng:SetDisplayMode("group") end
 			elseif sub == "hide" or sub == "off" then
-				if eng then
-					eng.config.enabled = false
-					eng:SaveConfig()
-					eng:RequestRebuild()
-				end
+				if eng then eng:SetDisplayMode("off") end
 			elseif sub == "muf" or sub == "decursive" then
 				if eng then eng:ToggleCompactMUF() end
 			elseif sub == "test" then
@@ -1053,6 +1055,20 @@ local function InitializePluribusCore()
 			local mode = (sub == "bug" and "bug") or ((sub == "feature" or sub == "idee" or sub == "enhancement") and "feature") or "issues"
 			_G.PluribusUIFramework:OpenIssueReporter("Pluribus Suite", mode)
 		end, { "reportbug", "featurerequest", "plbfeedback", "plbgithub" })
+
+		-- First-Startup Config Walkthrough & Tutorial (/plbsetup, /plbtutorial)
+		PluribusCommandRegistry:RegisterCommand("plbsetup", function(args)
+			if not (_G.PluribusOnboardingWizard and _G.PluribusOnboardingWizard.Open) then return end
+			local sub = args and args[1] and string.lower(args[1]) or ""
+			if sub == "reset" then
+				_G.PluribusOnboardingWizard:ResetOnboarding()
+				_G.PluribusOnboardingWizard:Open(1)
+			elseif sub == "tutorial" or sub == "help" then
+				_G.PluribusOnboardingWizard:Open(5)
+			else
+				_G.PluribusOnboardingWizard:Open(1)
+			end
+		end, { "plbtutorial", "plbwizard", "plbonboarding" })
 	end
 
 	-- Attach Officer Dashboard DKP/Loot/Audit hooks immediately on login so nothing is missed
@@ -1065,9 +1081,14 @@ local function InitializePluribusCore()
 		pcall(function() PluribusUIFramework:CreateMinimapButton() end)
 	end
 
+	-- Automatically launch First-Startup Config Walkthrough & Tutorial on very first login
+	if _G.PluribusOnboardingWizard and _G.PluribusOnboardingWizard.ScheduleAutoOpen then
+		pcall(function() _G.PluribusOnboardingWizard:ScheduleAutoOpen() end)
+	end
+
 	pcall(function()
 		if _G.PluribusUtils then
-			_G.PluribusUtils:Info("Pluribus Suite v2.2 (1.60.1) active! Use /pluribus, /todo, /bags, /guides, /gearadvisor, /xpbar, /tax, /mail, /audit, or @Name in /g.", "Core")
+			_G.PluribusUtils:Info("Pluribus Suite v2.2 (1.60.1) active! Use /pluribus, /plbsetup, /todo, /bags, /guides, /gearadvisor, /xpbar, /tax, /mail, /audit, or @Name in /g.", "Core")
 		end
 	end)
 

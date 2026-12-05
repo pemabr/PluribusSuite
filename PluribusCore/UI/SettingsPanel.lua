@@ -530,10 +530,17 @@ function PluribusSettingsPanel:ShowCategory(shell, category)
 			PluribusSettingsPanel:ShowCategory(shell, category)
 		end)
 
-		local csBtn = UI:CreateButton(c, "Shortcuts & Befehle Cheat Sheet öffnen", 262, 24, function()
+		local csBtn = UI:CreateButton(c, "Shortcuts & Befehle Cheat Sheet öffnen", 248, 24, function()
 			if UI and UI.OpenCheatSheet then UI:OpenCheatSheet() end
 		end, true)
 		csBtn:SetPoint("TOPLEFT", c, "TOPLEFT", 2, y)
+
+		local wizBtn = UI:CreateButton(c, "Setup-Assistent & Tutorial", 184, 24, function()
+			if _G.PluribusOnboardingWizard and _G.PluribusOnboardingWizard.Open then
+				_G.PluribusOnboardingWizard:Open(1)
+			end
+		end)
+		wizBtn:SetPoint("LEFT", csBtn, "RIGHT", 8, 0)
 		y = y - 32
 
 		y = AddCheckboxRow(c, rowW, y, "Attach Side Tabs to Game Windows", "Adventure-Guide-style side tabs on Professions, Bags, Bank, Guild, AH & Quests", cfg.attachSideTabs ~= false, function(v)
@@ -636,12 +643,14 @@ function PluribusSettingsPanel:ShowCategory(shell, category)
 			resetClsBtn:SetPoint("LEFT", testBtn, "RIGHT", 6, 0)
 			y = y - 34
 
-			y = AddCheckboxRow(c, rowW, y, "HealBot + Decursive aktivieren", "Schaltet das Klick-Heilungs- & Decursive-Grid ein oder aus", hcfg.enabled ~= false, function(v)
-				hcfg.enabled = v; hd:SaveConfig(); hd:RequestRebuild()
-			end)
-
-			y = AddCheckboxRow(c, rowW, y, "Immer anzeigen (auch Solo / Selbstheilung)", "Zeigt dein eigenes HealBot-Feld auch ohne Gruppe/Raid an — ideal zum Selbstheilen & Bannen", hcfg.showSolo == true, function(v)
-				hd:SetAlwaysShow(v)
+			local curDispMode = (hd.GetDisplayMode and hd:GetDisplayMode()) or (hcfg.enabled == false and "off" or (hcfg.showSolo and "always" or "group"))
+			y = AddChoiceRow(c, rowW, y, "HealBot Sichtbarkeit", "Wähle, ob HealBot immer sichtbar ist, nur in Gruppe/Raid erscheint oder komplett aus bleibt", {
+				{ label = "Immer an",        value = "always" },
+				{ label = "Nur Gruppe/Raid", value = "group" },
+				{ label = "Immer aus",       value = "off" },
+			}, curDispMode, function(val)
+				hd:SetDisplayMode(val)
+				PluribusSettingsPanel:ShowCategory(shell, category)
 			end)
 
 			y = AddCheckboxRow(c, rowW, y, "SmartCast Auto-Wiederbelebung (außerhalb des Kampfes)", "Linksklick auf tote Verbündete wirkt automatisch deinen Klassen-Wiederbelebungszauber", hcfg.smartCastRes ~= false, function(v)
