@@ -1,0 +1,44 @@
+package-as: PluribusSuite
+
+enable-nolib-creation: no
+
+move-folders:
+  PluribusSuite/PluribusCore: PluribusCore
+  PluribusSuite/PluribusDB: PluribusDB
+  PluribusSuite/PluribusEconomy: PluribusEconomy
+  PluribusSuite/PluribusGear: PluribusGear
+  PluribusSuite/PluribusGuild: PluribusGuild
+  PluribusSuite/PluribusHealer: PluribusHealer
+  PluribusSuite/PluribusInventory: PluribusInventory
+  PluribusSuite/PluribusLoot: PluribusLoot
+  PluribusSuite/PluribusNavigation: PluribusNavigation
+  PluribusSuite/PluribusRaid: PluribusRaid
+  PluribusSuite/PluribusTooltips: PluribusTooltips
+
+ignore:
+  - .github
+  - .aistudio
+  - .gitignore
+  - .env.example
+  - scripts
+  - tools
+  - tests
+  - src
+  - downloads
+  - dist
+  - dist-release
+  - imported-repo
+  - lib
+  - public
+  - server.ts
+  - server.mjs
+  - index.html
+  - vite.config.ts
+  - tsconfig.json
+  - package.json
+  - package-lock.json
+  - bun.lock
+  - metadata.json
+  - curseforge-projects.json
+  - update_pluribus.bat
+  - README.md

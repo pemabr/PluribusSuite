@@ -1,0 +1,6 @@
+{
+  "name": "Everforge — WoW Forever Addon Suite",
+  "description": "An evergreen World of Warcraft addon suite studio for configuring modular UI frames, designing live HUD layouts, authoring native Lua aura triggers, maintaining cross-expansion API shims, and exporting ready-to-install AddOn bundles.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

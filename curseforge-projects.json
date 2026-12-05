@@ -1,0 +1,15 @@
+{
+  "_comment": "Map each Pluribus addon folder to its numeric CurseForge Project ID (found in your CurseForge project's 'About Project' sidebar). Leave PluribusSuite empty if you do not host a combined bundle project. Can also be overridden via GitHub Variable CURSEFORGE_PROJECTS_JSON or '## X-Curse-Project-ID:' in each addon's .toc file.",
+  "PluribusSuite": "1844616",
+  "PluribusCore": "1844588",
+  "PluribusDB": "1844589",
+  "PluribusEconomy": "1844592",
+  "PluribusGear": "1844594",
+  "PluribusGuild": "1844597",
+  "PluribusHealer": "1844601",
+  "PluribusInventory": "1844605",
+  "PluribusLoot": "1844607",
+  "PluribusNavigation": "1844609",
+  "PluribusRaid": "1844612",
+  "PluribusTooltips": "1844614"
+}

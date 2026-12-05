@@ -1,0 +1,52 @@
+## Interface: 16001
+## Title: |cff00ccffPluribus|r Core
+## Notes: Central hub for the Pluribus suite - provides shared infrastructure, data management, and unified UI framework.
+## Author: Pluribus Suite Team
+## Version: 2.2.1-beta.3
+## SavedVariables: PluribusCoreDB
+## OptionalDeps: PluribusDB
+## X-Category: Utility
+## X-License: GPLv3
+
+Localization\Localization.lua
+
+Core\Constants.lua
+Core\ErrorLogger.lua
+Core\Utilities.lua
+Core\DataManager.lua
+Core\Storage.lua
+Core\Messaging.lua
+Core\EventRouter.lua
+Core\CommandRegistry.lua
+Core\CharacterManager.lua
+
+Modules\DataCollector.lua
+Modules\DataSanitizer.lua
+Modules\QuestieDBIntegration.lua
+Modules\PerformanceProfiler.lua
+
+PerformanceOptimizer.lua
+CompatibilityMatrix.lua
+IntegrationTest.lua
+IntegrationTests.lua
+SuiteValidator.lua
+OfficerDashboard.lua
+
+UI\UIFramework.lua
+
+Data\WowheadCache.lua
+
+Hive\HiveComms.lua
+Hive\HiveNetworkDB.lua
+Hive\HiveDataDump.lua
+Hive\HiveCompute.lua
+Hive\HiveMentions.lua
+Hive\HiveUI.lua
+Hive\HiveNativeTabs.lua
+
+UI\MainFrame.lua
+UI\SettingsPanel.lua
+UI\AddonManager.lua
+UI\UIIntegration.lua
+
+Init.lua

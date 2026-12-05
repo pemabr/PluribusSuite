@@ -1,0 +1,13 @@
+node_modules/
+build/
+dist/
+dist-release/
+coverage/
+.ai-state/
+.DS_Store
+*.log
+.env*
+!.env.example
+/tools/__pycache__/
+/tools/.wowhead_cache/
+imported-repo/

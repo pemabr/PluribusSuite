@@ -1,0 +1,12 @@
+## Interface: 16001
+## Title: |cff00ccffPluribus|r Guild & LFG
+## Notes: Pluribus Roster Chronicle (alt linking, join/leave audit log, inactivity tracker & guild calendar) and Smart Guild LFG Board.
+## Author: Pluribus Suite Team
+## Version: 2.2.1-beta.3
+## Dependencies: PluribusCore
+## X-Category: Guild
+## X-License: GPLv3
+
+Modules\HiveGRM.lua
+Modules\HiveLFG.lua
+Init.lua

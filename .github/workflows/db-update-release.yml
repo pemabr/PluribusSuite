@@ -1,0 +1,103 @@
+name: Auto-Package Local PluribusDB & NavMesh Updates
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "PluribusDB/**"
+      - "PluribusNavigation/Data/ExtractedNavMesh.lua"
+      - "!PluribusDB/PluribusDB.toc"
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: pluribus-db-update-release
+  cancel-in-progress: false
+
+jobs:
+  tag-and-dispatch-db-release:
+    # Skip bot version-bump commits so this never loops
+    if: >-
+      !contains(github.event.head_commit.message, '[skip db-release]') &&
+      !contains(github.event.head_commit.message, '[skip release]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
+      - name: Install simulator dependencies
+        run: npm install --omit=dev --legacy-peer-deps --no-audit --no-fund
+
+      - name: Run CurseForge Compliance Audit
+        id: cf
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          npm run test:curseforge 2>&1 | tee /tmp/cf.log
+
+      - name: Run WoW 1.60.1 Runtime Simulator
+        id: wow
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          npm run test:wow 2>&1 | tee /tmp/wow.log
+
+      - name: Open/update GitHub Issue & abort DB release if verification failed
+        if: steps.cf.outcome != 'success' || steps.wow.outcome != 'success'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_WORKFLOW: ${{ github.workflow }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message || '' }}
+          CF_OUTCOME: ${{ steps.cf.outcome }}
+          WOW_OUTCOME: ${{ steps.wow.outcome }}
+          CF_LOG_FILE: /tmp/cf.log
+          WOW_LOG_FILE: /tmp/wow.log
+        run: |
+          node scripts/gemini-agent/report-ci-failure.mjs
+          exit 1
+
+      - name: Validate TOCs, smart-bump beta version, tag & trigger per-addon CurseForge upload
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "pluribus-gemini-bot[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          TAG=$(node --input-type=module -e '
+            import { validateAllAddonTocs } from "./scripts/gemini-agent/lua-validator.mjs";
+            import { bumpAllAddonVersions } from "./scripts/gemini-agent/version.mjs";
+            const check = validateAllAddonTocs(process.cwd());
+            if (!check.ok) { console.error(check.errors.join("\n")); process.exit(1); }
+            const info = bumpAllAddonVersions(process.cwd(), { bumpType: "patch", channel: "beta" });
+            console.log(info.tag);
+          ')
+
+          git add Pluribus*
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(db): bump to ${TAG} after local DB/NavMesh update [skip db-release]"
+          fi
+
+          git push origin main || (git pull --rebase origin main && git push origin main)
+          git tag -fa "$TAG" -m "Local DB/NavMesh update ${TAG} (beta)"
+          git push origin "$TAG"
+
+          # Automatically package & upload ONLY the changed addons (PluribusDB and/or PluribusNavigation) as beta
+          gh workflow run release-curseforge.yml --ref "$TAG" -f tag="$TAG"

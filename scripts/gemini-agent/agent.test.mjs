@@ -1,0 +1,608 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import {
+  DEFAULT_MODEL_CATALOG,
+  createEmptyBudgetState,
+  normalizeBudgetState,
+  getPacificDayKey,
+  getHoursUntilPacificMidnight,
+  getRemainingBudget,
+  canSpend,
+  recordUsage,
+  recordRateLimit,
+  shouldRunEndOfDaySweep,
+  formatBudgetMarkdown,
+} from "./budget.mjs";
+import { selectModelRoute, THINKING_LEVELS } from "./router.mjs";
+import {
+  isAllowedEditPath,
+  validateLuaSource,
+  validateAllAddonTocs,
+} from "./lua-validator.mjs";
+import {
+  getMaxOutputTokensForTask,
+  isTransientUnavailableError,
+  parseModelJson,
+} from "./gemini-client.mjs";
+import {
+  bumpSemver,
+  compareSemver,
+  computeNextVersion,
+  chooseBumpTypeFromLabels,
+  chooseReleaseChannel,
+  detectChannelFromTag,
+  bumpAllAddonVersions,
+} from "./version.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(__dirname, "../..");
+
+test("Pacific Time midnight rollover archives history, resets daily counters, and keeps free-tier-only state", () => {
+  const day1 = new Date("2026-12-02T20:00:00Z"); // 12:00 PST on Dec 2
+  const day2 = new Date("2026-12-03T09:00:00Z"); // 01:00 PST on Dec 3
+
+  assert.equal(getPacificDayKey(day1), "2026-12-02");
+  assert.equal(getPacificDayKey(day2), "2026-12-03");
+  assert.ok(getHoursUntilPacificMidnight(day1) > 11 && getHoursUntilPacificMidnight(day1) < 13);
+
+  const st = createEmptyBudgetState(day1, DEFAULT_MODEL_CATALOG);
+  assert.equal("paidModels" in st, false);
+  recordUsage(st, "gemini-4-hydrogen", { promptTokenCount: 5000, candidatesTokenCount: 1500, totalTokenCount: 6500 }, day1);
+  st.auditRunsToday = 2;
+
+  const rolled = normalizeBudgetState(st, day2, DEFAULT_MODEL_CATALOG);
+  assert.equal(rolled.pacificDay, "2026-12-03");
+  assert.equal(rolled.models["gemini-4-hydrogen"].requestsToday, 0);
+  assert.equal(rolled.models["gemini-4-hydrogen"].totalTokensToday, 0);
+  assert.equal(rolled.auditRunsToday, 0);
+  assert.equal(rolled.history.length, 1);
+  assert.equal(rolled.history[0].auditRuns, 2);
+  assert.equal("paidModels" in rolled, false);
+});
+
+test("Budget tracker accounts exact tokens, minute cooldowns, and daily exhaustion calibration", () => {
+  const now = new Date("2026-12-02T18:00:00Z");
+  const st = createEmptyBudgetState(now, DEFAULT_MODEL_CATALOG);
+
+  recordUsage(st, "gemini-3.1-flash-lite", { promptTokenCount: 3000, candidatesTokenCount: 800, totalTokenCount: 3800 }, now);
+  const rem = getRemainingBudget(st, "gemini-3.1-flash-lite", now);
+  assert.equal(rem.rpdUsed, 1);
+  assert.equal(rem.rpdRemaining, DEFAULT_MODEL_CATALOG["gemini-3.1-flash-lite"].rpd - 1);
+  assert.equal(rem.tpdUsed, 3800);
+  assert.equal(canSpend(st, "gemini-3.1-flash-lite", 4000, now).ok, true);
+
+  // Minute burst 429 puts model on short cooldown without exhausting day
+  const rlMin = recordRateLimit(st, "gemini-3.1-flash-lite", "429 RESOURCE_EXHAUSTED requests per minute", 45, now);
+  assert.equal(rlMin.kind, "minute_cooldown");
+  assert.equal(canSpend(st, "gemini-3.1-flash-lite", 4000, now).reason, "cooldown");
+
+  // Daily 429 calibrates observedDailyCap and marks dailyExhausted
+  recordUsage(st, "gemini-4-hydrogen", { totalTokenCount: 10000 }, now);
+  const rlDay = recordRateLimit(st, "gemini-4-hydrogen", "Quota exceeded for metric GenerateRequestsPerDay", null, now);
+  assert.equal(rlDay.kind, "daily_exhausted");
+  assert.equal(getRemainingBudget(st, "gemini-4-hydrogen", now).dailyExhausted, true);
+  assert.equal(st.models["gemini-4-hydrogen"].observedDailyCap, 1);
+
+  const md = formatBudgetMarkdown(st, now);
+  assert.match(md, /Gemini Free-Tier Budget Status/);
+  assert.match(md, /gemini-3\.1-flash-lite/);
+  assert.match(md, /Daily Limit Reached/);
+  assert.doesNotMatch(md, /Paid Escalation/);
+});
+
+test("End-of-day sweep triggers only near Pacific midnight with ample remaining quota", () => {
+  const midday = new Date("2026-12-02T20:00:00Z"); // 12:00 PST (12h left)
+  const lateNight = new Date("2026-12-03T06:00:00Z"); // 22:00 PST (2h left)
+  const stMid = createEmptyBudgetState(midday, DEFAULT_MODEL_CATALOG);
+  const stLate = createEmptyBudgetState(lateNight, DEFAULT_MODEL_CATALOG);
+
+  assert.equal(shouldRunEndOfDaySweep(stMid, midday).run, false);
+  assert.equal(shouldRunEndOfDaySweep(stLate, lateNight).run, true);
+});
+
+test("Router assigns triage/changelog to Flash-Lite, routes continuous_audit cleanly, and cascades on exhaustion", () => {
+  const now = new Date("2026-12-02T20:00:00Z");
+  const st = createEmptyBudgetState(now, DEFAULT_MODEL_CATALOG);
+
+  const triageRoute = selectModelRoute(st, { task: "triage", now });
+  assert.equal(triageRoute[0].model, "gemini-3.1-flash-lite");
+  assert.equal(triageRoute[0].thinkingLevel, THINKING_LEVELS.LOW);
+
+  const auditPlentiful = selectModelRoute(st, { task: "continuous_audit", now });
+  assert.equal(auditPlentiful[0].model, "gemini-4-hydrogen");
+  assert.equal(auditPlentiful[0].thinkingLevel, THINKING_LEVELS.MEDIUM);
+
+  st.models["gemini-4-hydrogen"].requestsToday = 200; // 20% left (<35%)
+  const auditScarce = selectModelRoute(st, { task: "continuous_audit", now });
+  assert.equal(auditScarce[0].model, "gemini-3.1-flash-lite");
+  assert.equal(auditScarce[0].thinkingLevel, THINKING_LEVELS.HIGH);
+
+  st.models["gemini-4-hydrogen"].dailyExhausted = true;
+  const fallbackRoute = selectModelRoute(st, { task: "changelog", now });
+  assert.equal(fallbackRoute.length, 1);
+  assert.equal(fallbackRoute[0].model, "gemini-3.1-flash-lite");
+});
+
+test("Scope guard protects PluribusDB/, ExtractedNavMesh.lua, workflows, scripts, and secrets", () => {
+  assert.equal(isAllowedEditPath("PluribusCore/Init.lua"), true);
+  assert.equal(isAllowedEditPath("PluribusNavigation/Modules/HiveNavigation.lua"), true);
+  assert.equal(isAllowedEditPath("tools/build_navmesh.py"), true);
+
+  assert.equal(isAllowedEditPath("PluribusDB/Init.lua"), false);
+  assert.equal(isAllowedEditPath("PluribusDB/Data/NavMesh.lua"), false);
+  assert.equal(isAllowedEditPath("PluribusDB/Data/Items.lua"), false);
+  assert.equal(isAllowedEditPath("PluribusNavigation/Data/ExtractedNavMesh.lua"), false);
+  assert.equal(isAllowedEditPath(".github/workflows/ci-quality-gate.yml"), false);
+  assert.equal(isAllowedEditPath("scripts/gemini-agent/triage.mjs"), false);
+  assert.equal(isAllowedEditPath("PluribusCore/../../.env"), false);
+});
+
+test("Lua 5.1 validator catches syntax bugs and validates Constants.lua, HiveComms.lua & all 11 TOCs", () => {
+  assert.equal(validateLuaSource("local function foo(a)\n  if a then return a + 1 end\nend\n", "ok.lua").ok, true);
+  assert.equal(validateLuaSource("local function broken(\n  return 1\nend\n", "bad.lua").ok, false);
+  assert.equal(validateLuaSource("local x = 10 // 3\n", "lua53.lua").ok, false);
+
+  const constSrc = fs.readFileSync(path.join(REPO_ROOT, "PluribusCore/Core/Constants.lua"), "utf8");
+  const commsSrc = fs.readFileSync(path.join(REPO_ROOT, "PluribusCore/Hive/HiveComms.lua"), "utf8");
+  assert.equal(validateLuaSource(constSrc, "PluribusCore/Core/Constants.lua").ok, true);
+  assert.equal(validateLuaSource(commsSrc, "PluribusCore/Hive/HiveComms.lua").ok, true);
+  assert.match(constSrc, /PLURIBUS_RELEASE_CHANNEL/);
+  assert.match(constSrc, /PLURIBUS_IS_RELEASE/);
+  assert.match(commsSrc, /function PluribusHive:IsReleaseBuild\(\)/);
+  assert.match(commsSrc, /function PluribusHive:GetBroadcastVersion\(\)/);
+
+  const tocRes = validateAllAddonTocs(REPO_ROOT);
+  assert.equal(tocRes.ok, true, `TOC errors: ${tocRes.errors.join("; ")}`);
+});
+
+test("Smart SemVer progression is strictly monotonic across alpha, beta, minor upgrades, and stable release", () => {
+  assert.equal(chooseBumpTypeFromLabels([{ name: "type:bug" }]), "patch");
+  assert.equal(chooseBumpTypeFromLabels([{ name: "type:enhancement" }]), "minor");
+  assert.equal(chooseBumpTypeFromLabels([{ name: "type:bug" }], { breakingChange: true }), "major");
+  assert.equal(bumpSemver("2.2.0", "patch"), "2.2.1");
+  assert.equal(bumpSemver("2.2.0", "minor"), "2.3.0");
+
+  const s1 = computeNextVersion("2.2.0", { bumpType: "patch", channel: "alpha" });
+  assert.equal(s1, "2.2.1-alpha.1");
+  const s2 = computeNextVersion(s1, { bumpType: "patch", channel: "alpha" });
+  assert.equal(s2, "2.2.1-alpha.2");
+  const s3 = computeNextVersion(s2, { bumpType: "minor", channel: "alpha" });
+  assert.equal(s3, "2.3.0-alpha.1");
+  const s4 = computeNextVersion(s3, { bumpType: "patch", channel: "beta" });
+  assert.equal(s4, "2.3.0-beta.1");
+  const s5 = computeNextVersion(s4, { bumpType: "patch", channel: "beta" });
+  assert.equal(s5, "2.3.0-beta.2");
+  const s6 = computeNextVersion(s5, { bumpType: "patch", channel: "release" });
+  assert.equal(s6, "2.3.0");
+  const sBetaToAlpha = computeNextVersion("2.3.0-beta.2", { bumpType: "patch", channel: "alpha" });
+  assert.equal(sBetaToAlpha, "2.3.1-alpha.1");
+
+  const chain = ["2.2.0", s1, s2, s3, s4, s5, s6, sBetaToAlpha];
+  for (let i = 1; i < chain.length; i++) {
+    assert.equal(compareSemver(chain[i], chain[i - 1]), 1, `Expected ${chain[i]} > ${chain[i - 1]}`);
+  }
+
+  assert.equal(detectChannelFromTag("v2.3.0-alpha.1"), "alpha");
+  assert.equal(detectChannelFromTag("v2.3.0-beta.2"), "beta");
+  assert.equal(detectChannelFromTag("v2.3.0"), "release");
+});
+
+test("Release channel classifier picks alpha/beta/release safely and supports overrides", () => {
+  assert.equal(chooseReleaseChannel({ isProactiveAudit: true, complexity: 1, changedFiles: ["PluribusCore/Init.lua"] }), "alpha");
+  assert.equal(chooseReleaseChannel({ labels: ["type:enhancement"], complexity: 2, changedFiles: ["PluribusGear/Init.lua"] }), "alpha");
+  assert.equal(chooseReleaseChannel({ labels: ["type:bug"], complexity: 4, changedFiles: ["PluribusRaid/Init.lua"] }), "alpha");
+  assert.equal(
+    chooseReleaseChannel({ labels: ["type:bug"], complexity: 3, changedFiles: ["PluribusGear/Init.lua"], currentVersion: "2.2.0" }),
+    "beta"
+  );
+  assert.equal(
+    chooseReleaseChannel({
+      labels: ["type:bug", "priority:critical"],
+      complexity: 1,
+      changedFiles: ["PluribusCore/Init.lua"],
+      recommendedChannel: "release",
+      currentVersion: "2.2.0",
+    }),
+    "release"
+  );
+  assert.equal(chooseReleaseChannel({ labels: ["release:stable", "type:enhancement"], complexity: 5 }), "release");
+  assert.equal(chooseReleaseChannel({ promoteChannel: "beta", isProactiveAudit: true }), "beta");
+});
+
+test("bumpAllAddonVersions updates TOCs and Constants.lua release channel in sync", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pluribus-ver-"));
+  fs.mkdirSync(path.join(tmp, "PluribusCore", "Core"), { recursive: true });
+  fs.mkdirSync(path.join(tmp, "PluribusDB"), { recursive: true });
+  fs.writeFileSync(
+    path.join(tmp, "PluribusCore", "PluribusCore.toc"),
+    "## Interface: 16001\n## Version: 2.2.0\nCore/Constants.lua\n",
+    "utf8"
+  );
+  fs.writeFileSync(
+    path.join(tmp, "PluribusDB", "PluribusDB.toc"),
+    "## Interface: 16001\n## Version: 2.2.0\n",
+    "utf8"
+  );
+  fs.writeFileSync(
+    path.join(tmp, "PluribusCore", "Core", "Constants.lua"),
+    'PLURIBUS_SUITE_VERSION = "2.2.0"\nPLURIBUS_RELEASE_CHANNEL = "release" -- "alpha" | "beta" | "release"\nPLURIBUS_IS_RELEASE = (PLURIBUS_RELEASE_CHANNEL == "release")\n',
+    "utf8"
+  );
+
+  const alphaRes = bumpAllAddonVersions(tmp, { bumpType: "minor", channel: "alpha" });
+  assert.equal(alphaRes.next, "2.3.0-alpha.1");
+  assert.equal(alphaRes.channel, "alpha");
+  assert.equal(alphaRes.isRelease, false);
+  const constAlpha = fs.readFileSync(path.join(tmp, "PluribusCore", "Core", "Constants.lua"), "utf8");
+  assert.match(constAlpha, /PLURIBUS_SUITE_VERSION = "2\.3\.0-alpha\.1"/);
+  assert.match(constAlpha, /PLURIBUS_RELEASE_CHANNEL = "alpha"/);
+
+  const relRes = bumpAllAddonVersions(tmp, { bumpType: "patch", channel: "release" });
+  assert.equal(relRes.next, "2.3.0");
+  assert.equal(relRes.channel, "release");
+  assert.equal(relRes.isRelease, true);
+  const constRel = fs.readFileSync(path.join(tmp, "PluribusCore", "Core", "Constants.lua"), "utf8");
+  assert.match(constRel, /PLURIBUS_SUITE_VERSION = "2\.3\.0"/);
+  assert.match(constRel, /PLURIBUS_RELEASE_CHANNEL = "release"/);
+
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+test("Multi-project CurseForge routing resolves TOC, curseforge-projects.json, and env overrides per addon", async () => {
+  const { resolveCurseForgeProjectMap, buildCurseForgeUploadPlan } = await import("./curseforge-upload.mjs");
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pluribus-cf-"));
+  fs.mkdirSync(path.join(tmp, "PluribusCore"), { recursive: true });
+  fs.mkdirSync(path.join(tmp, "PluribusNavigation"), { recursive: true });
+  fs.mkdirSync(path.join(tmp, "PluribusDB"), { recursive: true });
+
+  fs.writeFileSync(
+    path.join(tmp, "PluribusCore", "PluribusCore.toc"),
+    "## Interface: 16001\n## Version: 2.3.0-beta.1\n## X-Curse-Project-ID: 100001\n",
+    "utf8"
+  );
+  fs.writeFileSync(
+    path.join(tmp, "PluribusNavigation", "PluribusNavigation.toc"),
+    "## Interface: 16001\n## Version: 2.3.0-beta.1\n",
+    "utf8"
+  );
+  fs.writeFileSync(
+    path.join(tmp, "PluribusDB", "PluribusDB.toc"),
+    "## Interface: 16001\n## Version: 2.3.0-beta.1\n",
+    "utf8"
+  );
+  fs.writeFileSync(
+    path.join(tmp, "curseforge-projects.json"),
+    JSON.stringify({ PluribusNavigation: "200002", PluribusDB: "300003" }),
+    "utf8"
+  );
+
+  const map = resolveCurseForgeProjectMap(tmp, {
+    CURSEFORGE_PROJECTS_JSON: JSON.stringify({ PluribusNavigation: 999999 }),
+  });
+  assert.equal(map.PluribusCore, "100001");
+  assert.equal(map.PluribusNavigation, "999999");
+  assert.equal(map.PluribusDB, "300003");
+
+  const { plan } = buildCurseForgeUploadPlan({
+    meta: {
+      tag: "v2.3.0-beta.1",
+      channel: "beta",
+      targetAddons: ["PluribusNavigation", "PluribusDB"],
+      addonZips: {
+        PluribusCore: "PluribusCore-v2.3.0-beta.1.zip",
+        PluribusNavigation: "PluribusNavigation-v2.3.0-beta.1.zip",
+        PluribusDB: "PluribusDB-v2.3.0-beta.1.zip",
+      },
+    },
+    projectMap: map,
+  });
+
+  assert.equal(plan.length, 2);
+  assert.deepEqual(
+    plan.map((p) => [p.addon, p.projectId, p.zipName, p.releaseType]),
+    [
+      ["PluribusNavigation", "999999", "PluribusNavigation-v2.3.0-beta.1.zip", "beta"],
+      ["PluribusDB", "300003", "PluribusDB-v2.3.0-beta.1.zip", "beta"],
+    ]
+  );
+
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+test("CI failure reporter detects affected addons and builds triaged issue payloads without solver dispatch", async () => {
+  const {
+    CI_ISSUE_MARKER,
+    detectAffectedAddonsFromLogs,
+    buildFailureIssuePayload,
+  } = await import("./report-ci-failure.mjs");
+
+  const sampleLog = [
+    "[FAIL] PluribusNavigation/Modules/HiveNavigation.lua:142: ADDON_ACTION_BLOCKED during combat lockdown",
+    "[FAIL] PluribusEconomy/Modules/HiveMarket.lua:88: attempt to index field 'price' (a nil value)",
+  ].join("\n");
+
+  const detected = detectAffectedAddonsFromLogs(sampleLog);
+  assert.deepEqual(detected, ["PluribusEconomy", "PluribusNavigation"]);
+
+  const payload = buildFailureIssuePayload({
+    failedChecks: ["WoW 1.60.1 API Simulator"],
+    logExcerpts: { "WoW 1.60.1 API Simulator": sampleLog },
+    sha: "abcdef1234567890",
+    refName: "main",
+    workflowName: "WoW API Simulator, Compliance Gate & Auto-Deploy",
+    runUrl: "https://github.com/org/repo/actions/runs/42",
+  });
+  assert.match(payload.title, /\[CI Failure\] WoW 1\.60\.1 API Simulator failed on main \(abcdef1\)/);
+  assert.ok(payload.body.includes(CI_ISSUE_MARKER));
+  assert.ok(payload.body.includes("ADDON_ACTION_BLOCKED"));
+  assert.ok(payload.labels.includes("type:bug"));
+  assert.ok(payload.labels.includes("priority:critical"));
+  assert.ok(payload.labels.includes("status:triaged"));
+  assert.ok(!payload.labels.includes("status:ready-for-ai"));
+  assert.ok(payload.labels.includes("source:ci-failure"));
+  assert.ok(payload.labels.includes("addon:PluribusNavigation"));
+  assert.ok(payload.labels.includes("addon:PluribusEconomy"));
+});
+
+test("Continuous bug & optimization scanner enforces queue backpressure, rotating batch cursor, and deduplication", async () => {
+  const {
+    AUTO_AUDIT_MARKER,
+    evaluateQueueBackpressure,
+    selectRotatingAuditBatch,
+    filterAndRankAuditFindings,
+    buildAuditIssuePayload,
+    computeFindingFingerprint,
+  } = await import("./continuous-audit.mjs");
+
+  const fourAuditIssues = [1, 2, 3, 4].map((n) => ({
+    number: n,
+    labels: [{ name: "source:auto-audit" }, { name: "status:triaged" }],
+    body: AUTO_AUDIT_MARKER,
+  }));
+  assert.equal(evaluateQueueBackpressure(fourAuditIssues).shouldScan, false);
+  assert.equal(evaluateQueueBackpressure(fourAuditIssues.slice(0, 2)).shouldScan, true);
+  assert.equal(evaluateQueueBackpressure(fourAuditIssues.slice(0, 2)).remainingAuditSlots, 2);
+
+  const fakeFiles = [
+    { path: "PluribusCore/A.lua", bytes: 5000 },
+    { path: "PluribusEconomy/B.lua", bytes: 5000 },
+    { path: "PluribusNavigation/C.lua", bytes: 5000 },
+    { path: "PluribusRaid/D.lua", bytes: 5000 },
+  ];
+  const r1 = selectRotatingAuditBatch(fakeFiles, { cursor: 0, batchSize: 2 });
+  assert.deepEqual(r1.selected.map((f) => f.path), ["PluribusCore/A.lua", "PluribusEconomy/B.lua"]);
+  assert.equal(r1.nextCursor, 2);
+  const r2 = selectRotatingAuditBatch(fakeFiles, { cursor: r1.nextCursor, batchSize: 2 });
+  assert.deepEqual(r2.selected.map((f) => f.path), ["PluribusNavigation/C.lua", "PluribusRaid/D.lua"]);
+  assert.equal(r2.nextCursor, 0);
+
+  const existingFp = computeFindingFingerprint({
+    addon: "PluribusCore",
+    file: "PluribusCore/A.lua",
+    type: "bug",
+    title: "Fix nil crash in A.lua",
+  });
+  const openIssues = [
+    {
+      number: 99,
+      title: "[Auto-Audit] Fix nil crash in A.lua",
+      body: `${AUTO_AUDIT_MARKER}\n<!-- pluribus-auto-audit:fp=${existingFp} -->`,
+      labels: [{ name: "source:auto-audit" }],
+    },
+  ];
+
+  const curated = filterAndRankAuditFindings(
+    [
+      {
+        title: "Fix nil crash in A.lua",
+        file: "PluribusCore/A.lua",
+        type: "bug",
+        priority: "high",
+        complexity: 2,
+        confidence: 95,
+        description: "Duplicate finding that should be filtered out completely.",
+        suggestedFix: "Add nil guard.",
+      },
+      {
+        title: "Touch generated DB file",
+        file: "PluribusDB/Data/Items.lua",
+        type: "bug",
+        priority: "critical",
+        complexity: 1,
+        confidence: 99,
+        description: "Blocked path inside PluribusDB should never become an issue.",
+        suggestedFix: "None",
+      },
+      {
+        title: "Speculative micro-nit",
+        file: "PluribusNavigation/C.lua",
+        type: "enhancement",
+        priority: "low",
+        complexity: 1,
+        confidence: 50,
+        description: "Low confidence nit below threshold should be dropped.",
+        suggestedFix: "None",
+      },
+      {
+        title: "Throttle OnUpdate table allocation in HivePathfinder",
+        file: "PluribusNavigation/Modules/HivePathfinder.lua",
+        type: "performance",
+        priority: "high",
+        complexity: 3,
+        confidence: 88,
+        description: "Per-frame table allocation inside OnUpdate causes GC spikes during travel.",
+        suggestedFix: "Reuse module-level scratch table across frames.",
+      },
+    ],
+    { openIssues, minConfidence: 75, maxResults: 2 }
+  );
+
+  assert.equal(curated.length, 1);
+  assert.equal(curated[0].addon, "PluribusNavigation");
+  assert.equal(curated[0].type, "performance");
+  const payload = buildAuditIssuePayload(curated[0]);
+  assert.ok(payload.labels.includes("source:auto-audit"));
+  assert.ok(payload.labels.includes("status:triaged"));
+  assert.ok(!payload.labels.includes("status:ready-for-ai"));
+  assert.ok(payload.labels.includes("addon:PluribusNavigation"));
+  assert.ok(payload.body.includes(AUTO_AUDIT_MARKER));
+
+  const now = new Date("2026-12-03T18:00:00Z");
+  const st = createEmptyBudgetState(now, DEFAULT_MODEL_CATALOG);
+  st.auditCursor = 17;
+  const rolled = normalizeBudgetState(st, new Date("2026-12-04T10:00:00Z"), DEFAULT_MODEL_CATALOG);
+  assert.equal(rolled.auditCursor, 17);
+});
+
+test("Model JSON parser, output token caps, and transient 503 classifier work cleanly", () => {
+  assert.equal(getMaxOutputTokensForTask("triage"), 4096);
+  assert.equal(getMaxOutputTokensForTask("continuous_audit"), 8192);
+
+  assert.deepEqual(parseModelJson('{"findings":[]}'), { findings: [] });
+  assert.deepEqual(parseModelJson("```json\n{\"summary\":\"ok\",\"findings\":[]}\n```"), {
+    summary: "ok",
+    findings: [],
+  });
+  assert.throws(
+    () => parseModelJson('{"summary":"runaway"', { finishReason: "MAX_TOKENS" }),
+    (err) => err instanceof SyntaxError && err.code === "INVALID_MODEL_JSON" && /MAX_TOKENS/.test(err.message)
+  );
+  assert.throws(
+    () => parseModelJson("   "),
+    (err) => err instanceof SyntaxError && err.code === "INVALID_MODEL_JSON"
+  );
+
+  const exactLogErr = new Error('{"error":{"code":503,"message":"high demand","status":"UNAVAILABLE"}}');
+  exactLogErr.status = 503;
+  assert.equal(isTransientUnavailableError(exactLogErr), true);
+  assert.equal(isTransientUnavailableError({ code: "TRANSIENT_API_UNAVAILABLE" }), true);
+  assert.equal(isTransientUnavailableError({ status: 400, message: "INVALID_ARGUMENT" }), false);
+});
+
+test("Zero-token SHA-256 code index & persistent memory index files and skip unchanged audited files", async () => {
+  const {
+    buildOrUpdateCodeIndex,
+    createEmptyMemoryState,
+    filterUnauditedOrChangedFiles,
+    formatMemoryIndexMarkdown,
+    loadCodeIndex,
+    loadMemoryState,
+    markFilesAudited,
+    queryCodeIndex,
+    recordMemorySavings,
+    recordSolvedIssueMemory,
+    retrieveRelevantMemory,
+    saveCodeIndex,
+    saveMemoryState,
+  } = await import("./memory-index.mjs");
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pluribus-mem-idx-"));
+  fs.mkdirSync(path.join(tmp, "PluribusCore"), { recursive: true });
+  fs.mkdirSync(path.join(tmp, "PluribusHealer", "Modules"), { recursive: true });
+
+  fs.writeFileSync(
+    path.join(tmp, "PluribusCore", "CompatibilityMatrix.lua"),
+    "-- CompatibilityMatrix\nPluribusCompat = PluribusCompat or {}\nfunction PluribusCompat:CheckNamespaceIsolation()\n\treturn {}\nend\n",
+    "utf8"
+  );
+  fs.writeFileSync(
+    path.join(tmp, "PluribusHealer", "Modules", "HiveHealBot.lua"),
+    "-- HiveHealBot\nfunction HiveHealBot:IsUnitInHealRange(unit)\n\treturn true\nend\n",
+    "utf8"
+  );
+
+  const b1 = buildOrUpdateCodeIndex(tmp);
+  assert.equal(b1.stats.totalFiles, 2);
+  assert.equal(b1.stats.reindexed, 2);
+  const b2 = buildOrUpdateCodeIndex(tmp, b1.index);
+  assert.equal(b2.stats.reused, 2);
+
+  const idxPath = path.join(tmp, ".ai-state", "code-index.json");
+  saveCodeIndex(idxPath, b2.index);
+  const reloadedIdx = loadCodeIndex(idxPath);
+  const q = queryCodeIndex(reloadedIdx, {
+    title: "CompatibilityMatrix CheckNamespaceIsolation false positives",
+    body: "CheckNamespaceIsolation in PluribusCore/CompatibilityMatrix.lua",
+    addons: ["PluribusCore"],
+  });
+  assert.equal(q.topFiles[0].path, "PluribusCore/CompatibilityMatrix.lua");
+
+  const now = new Date("2026-12-04T12:00:00Z");
+  const mem = createEmptyMemoryState(now);
+  recordSolvedIssueMemory(
+    mem,
+    {
+      issueNumber: 5,
+      title: "CompatibilityMatrix namespace isolation",
+      summary: "Whitelist all 11 Pluribus suite globals.",
+      changedFiles: ["PluribusCore/CompatibilityMatrix.lua"],
+      addons: ["PluribusCore"],
+      symbols: ["CheckNamespaceIsolation"],
+    },
+    now
+  );
+  recordMemorySavings(mem, { skippedFileLocate: true, tokensSaved: 2500 });
+
+  const memPath = path.join(tmp, ".ai-state", "memory.json");
+  saveMemoryState(memPath, mem, now);
+  const reloadedMem = loadMemoryState(memPath, now);
+  const retrieved = retrieveRelevantMemory(reloadedMem, {
+    addons: ["PluribusCore"],
+    files: ["PluribusCore/CompatibilityMatrix.lua"],
+    queryText: "CheckNamespaceIsolation",
+  });
+  assert.ok(retrieved.lessons.some((l) => l.issueNumber === 5));
+
+  const fileList = Object.entries(reloadedIdx.files).map(([p, meta]) => ({ path: p, bytes: meta.bytes, hash: meta.hash }));
+  markFilesAudited(
+    reloadedMem,
+    [{ path: "PluribusCore/CompatibilityMatrix.lua", hash: reloadedIdx.files["PluribusCore/CompatibilityMatrix.lua"].hash }],
+    now
+  );
+  const filt = filterUnauditedOrChangedFiles(fileList, { index: reloadedIdx, memory: reloadedMem, now });
+  assert.equal(filt.skipped.length, 1);
+  assert.equal(filt.due.length, 1);
+  assert.match(formatMemoryIndexMarkdown(reloadedIdx, reloadedMem, { tokensSaved: 2500 }), /Zero-Token Optimization/);
+
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+test("Policy guard: workflows and scripts contain zero automated solver or paid-token code", () => {
+  const wfDir = path.join(REPO_ROOT, ".github", "workflows");
+  const agentDir = path.join(REPO_ROOT, "scripts", "gemini-agent");
+
+  // Removed solver & paid-escalation files must stay absent
+  assert.equal(fs.existsSync(path.join(wfDir, "gemini-autonomous-solver.yml")), false);
+  for (const removed of ["solve.mjs", "patcher.mjs", "wip-branch.mjs", "checkpoint.mjs", "decisions.mjs"]) {
+    assert.equal(fs.existsSync(path.join(agentDir, removed)), false, `${removed} must remain deleted`);
+  }
+
+  const forbidden = [
+    "GEMINI_PAID_API_KEY",
+    "createPaidGeminiClient",
+    "generateWithPaidModel",
+    "gemini-decision-1",
+    "gemini-autonomous-solver.yml",
+  ];
+
+  const filesToScan = [
+    ...fs.readdirSync(wfDir).filter((f) => f.endsWith(".yml")).map((f) => path.join(wfDir, f)),
+    ...fs.readdirSync(agentDir).filter((f) => f.endsWith(".mjs") && f !== "agent.test.mjs").map((f) => path.join(agentDir, f)),
+  ];
+
+  for (const filePath of filesToScan) {
+    const content = fs.readFileSync(filePath, "utf8");
+    for (const token of forbidden) {
+      assert.equal(
+        content.includes(token),
+        false,
+        `Forbidden paid/solver token '${token}' found in ${path.relative(REPO_ROOT, filePath)}`
+      );
+    }
+  }
+});

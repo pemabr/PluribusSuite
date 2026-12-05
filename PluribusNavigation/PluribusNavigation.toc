@@ -1,0 +1,19 @@
+## Interface: 16001
+## Title: |cff00ccffPluribus|r Navigation & Guides
+## Notes: Azeroth multi-modal Pathfinder, 3D terrain mesh, live transit tracker, Dynamic Quest/To-Do Route, Compass HUD (/nav, /way) & Wayfinder Forever Guides (/forever).
+## Author: Pluribus Suite Team
+## Version: 2.2.1-beta.3
+## Dependencies: PluribusCore
+## OptionalDeps: PluribusDB
+## X-Category: Map & Minimap
+## X-License: GPLv3
+
+Data\ExtractedNavMesh.lua
+Modules\HiveGuildTransit.lua
+Modules\HivePathfinder.lua
+Modules\HiveTerrainMesh.lua
+Modules\HiveDynamicRoute.lua
+Modules\HiveNavigation.lua
+Modules\HiveForeverData.lua
+Modules\HiveForever.lua
+Init.lua

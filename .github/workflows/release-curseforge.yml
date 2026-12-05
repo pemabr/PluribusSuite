@@ -1,0 +1,252 @@
+name: Package & Release Pluribus Suite to CurseForge
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v2.2.1-alpha.1, v2.2.1-beta.1, or v2.2.1). Defaults to current TOC version."
+        required: false
+        default: ""
+      upload_all:
+        description: "Upload ALL 11 addon projects even on alpha/beta (by default only changed addons are uploaded on pre-releases; stable releases always upload all)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: pluribus-curseforge-release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  # Job 1: Overlay latest DB/NavMesh from `new_db`, validate TOCs, build per-addon ZIPs, detect changed addons & channel
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      tag: ${{ steps.pkg.outputs.tag }}
+      version: ${{ steps.pkg.outputs.version }}
+      channel: ${{ steps.pkg.outputs.channel }}
+      is_release: ${{ steps.pkg.outputs.is_release }}
+      target_addons: ${{ steps.pkg.outputs.target_addons }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Ensure zip utility is available
+        run: command -v zip >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y zip)
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
+      - name: Install Gemini Agent & WoW Simulator dependencies
+        run: |
+          npm install --omit=dev --legacy-peer-deps --no-audit --no-fund
+          npm install --prefix scripts/gemini-agent --no-audit --no-fund
+
+      - name: Run CurseForge Policy & Moderation Compliance Audit
+        id: cf
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          npm run test:curseforge 2>&1 | tee /tmp/cf.log
+
+      - name: Run Headless WoW 1.60.1 API Simulator & Combat Lockdown Stress Test
+        id: wow
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          npm run test:wow 2>&1 | tee /tmp/wow.log
+
+      - name: Open/update GitHub Issue & abort release if verification failed
+        if: steps.cf.outcome != 'success' || steps.wow.outcome != 'success'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_WORKFLOW: ${{ github.workflow }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message || '' }}
+          CF_OUTCOME: ${{ steps.cf.outcome }}
+          WOW_OUTCOME: ${{ steps.wow.outcome }}
+          CF_LOG_FILE: /tmp/cf.log
+          WOW_LOG_FILE: /tmp/wow.log
+        run: |
+          node scripts/gemini-agent/report-ci-failure.mjs
+          exit 1
+
+      - name: Load persistent Gemini token budget ledger
+        run: |
+          mkdir -p .ai-state
+          if git ls-remote --exit-code --heads origin pluribus-ai-state >/dev/null 2>&1; then
+            git fetch origin pluribus-ai-state:refs/remotes/origin/pluribus-ai-state --depth=1
+            git show origin/pluribus-ai-state:budget.json > .ai-state/budget.json 2>/dev/null || true
+          fi
+
+      - name: Validate TOCs, package per-addon ZIPs, and generate changelog
+        id: pkg
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          RELEASE_TAG: ${{ github.event.inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '' }}
+          UPLOAD_ALL_ADDONS: ${{ github.event.inputs.upload_all || 'false' }}
+          REPO_ROOT: ${{ github.workspace }}
+          BUDGET_STATE_FILE: ${{ github.workspace }}/.ai-state/budget.json
+          GEMINI_LITE_MODEL: ${{ vars.GEMINI_LITE_MODEL || '' }}
+        run: node scripts/gemini-agent/curseforge-upload.mjs --package-only
+
+      - name: Upload packaged release artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: pluribus-dist-${{ steps.pkg.outputs.tag }}
+          path: dist-release/
+          retention-days: 14
+
+      - name: Persist updated Gemini token budget ledger
+        if: always() && hashFiles('.ai-state/budget.json') != ''
+        run: |
+          git config user.name "pluribus-gemini-bot[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          STATE_DIR=$(mktemp -d)
+          cp .ai-state/budget.json "$STATE_DIR/budget.json"
+          if git ls-remote --exit-code --heads origin pluribus-ai-state >/dev/null 2>&1; then
+            git fetch origin pluribus-ai-state --depth=1
+            git worktree add "$STATE_DIR/wt" origin/pluribus-ai-state --detach
+          else
+            git worktree add --orphan -b pluribus-ai-state "$STATE_DIR/wt"
+          fi
+          cp "$STATE_DIR/budget.json" "$STATE_DIR/wt/budget.json"
+          cd "$STATE_DIR/wt"
+          git add budget.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(budget): update Gemini free-tier token ledger after packaging"
+            git push origin HEAD:refs/heads/pluribus-ai-state || (git fetch origin pluribus-ai-state --depth=1 && git push --force-with-lease origin HEAD:refs/heads/pluribus-ai-state)
+          fi
+          cd "${{ github.workspace }}"
+          git worktree remove --force "$STATE_DIR/wt" || true
+
+      - name: Write packaging summary
+        run: |
+          {
+            echo "### Packaged Pluribus Suite \`${{ steps.pkg.outputs.tag }}\` (\`${{ steps.pkg.outputs.channel }}\`)"
+            echo "- **Target CurseForge addon projects**: \`${{ steps.pkg.outputs.target_addons }}\`"
+            if [ "${{ steps.pkg.outputs.channel }}" = "release" ]; then
+              echo "- **Action required**: Approve the \`curseforge-release\` deployment environment to publish this stable release to each CurseForge project & GitHub Releases."
+            else
+              echo "- **Automatic Pre-release**: Deploying immediately to each changed addon's CurseForge project (\`${{ steps.pkg.outputs.channel }}\`) & GitHub Pre-release. In-game version broadcasting is disabled."
+            fi
+            echo ""
+            cat dist-release/CHANGELOG.md
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Job 2: Automatic per-addon deployment for alpha & beta pre-releases (ZERO human waiting!)
+  deploy-prerelease:
+    needs: prepare
+    if: needs.prepare.outputs.channel != 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
+      - name: Download packaged release artifacts
+        uses: actions/download-artifact@v7
+        with:
+          name: pluribus-dist-${{ needs.prepare.outputs.tag }}
+          path: dist-release
+
+      - name: Upload packaged release to CurseForge (${{ needs.prepare.outputs.channel }})
+        env:
+          CURSEFORGE_API_TOKEN: ${{ secrets.CURSEFORGE_API_TOKEN }}
+          CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID || '' }}
+          CURSEFORGE_UPLOAD_STANDALONE_FILES: ${{ vars.CURSEFORGE_UPLOAD_STANDALONE_FILES || 'false' }}
+          CURSEFORGE_PROJECTS_JSON: ${{ vars.CURSEFORGE_PROJECTS_JSON || '' }}
+          CURSEFORGE_SUBADDON_IDS_JSON: ${{ vars.CURSEFORGE_SUBADDON_IDS_JSON || '' }}
+          CURSEFORGE_GAME_VERSION_IDS: ${{ vars.CURSEFORGE_GAME_VERSION_IDS || '' }}
+          CURSEFORGE_GAME_VERSION_NAME: ${{ vars.CURSEFORGE_GAME_VERSION_NAME || '' }}
+          REPO_ROOT: ${{ github.workspace }}
+        run: node scripts/gemini-agent/curseforge-upload.mjs --upload-only
+
+      - name: Publish GitHub Pre-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          CHANNEL: ${{ needs.prepare.outputs.channel }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist-release/*.zip --clobber
+          else
+            gh release create "$TAG" dist-release/*.zip \
+              --prerelease \
+              --title "Pluribus Suite $TAG (${CHANNEL})" \
+              --notes-file dist-release/CHANGELOG.md
+          fi
+
+  # Job 3: Stable `release` deployment — PAUSES FOR YOUR EXPLICIT CONFIRMATION!
+  # Configure GitHub Settings -> Environments -> `curseforge-release` -> Required reviewers: yourself.
+  deploy-stable-release:
+    needs: prepare
+    if: needs.prepare.outputs.channel == 'release'
+    environment: curseforge-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
+      - name: Download packaged release artifacts
+        uses: actions/download-artifact@v7
+        with:
+          name: pluribus-dist-${{ needs.prepare.outputs.tag }}
+          path: dist-release
+
+      - name: Upload packaged stable release to CurseForge (release)
+        env:
+          CURSEFORGE_API_TOKEN: ${{ secrets.CURSEFORGE_API_TOKEN }}
+          CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID || '' }}
+          CURSEFORGE_UPLOAD_STANDALONE_FILES: ${{ vars.CURSEFORGE_UPLOAD_STANDALONE_FILES || 'false' }}
+          CURSEFORGE_PROJECTS_JSON: ${{ vars.CURSEFORGE_PROJECTS_JSON || '' }}
+          CURSEFORGE_SUBADDON_IDS_JSON: ${{ vars.CURSEFORGE_SUBADDON_IDS_JSON || '' }}
+          CURSEFORGE_GAME_VERSION_IDS: ${{ vars.CURSEFORGE_GAME_VERSION_IDS || '' }}
+          CURSEFORGE_GAME_VERSION_NAME: ${{ vars.CURSEFORGE_GAME_VERSION_NAME || '' }}
+          REPO_ROOT: ${{ github.workspace }}
+        run: node scripts/gemini-agent/curseforge-upload.mjs --upload-only
+
+      - name: Publish official stable GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist-release/*.zip --clobber
+          else
+            gh release create "$TAG" dist-release/*.zip \
+              --latest \
+              --title "Pluribus Suite $TAG" \
+              --notes-file dist-release/CHANGELOG.md
+          fi

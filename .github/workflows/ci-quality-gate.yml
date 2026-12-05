@@ -1,0 +1,174 @@
+name: WoW API Simulator, Compliance Gate & Auto-Deploy
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: pluribus-ci-quality-gate-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
+      - name: Install simulator dependencies
+        run: npm install --omit=dev --legacy-peer-deps --no-audit --no-fund
+
+      - name: Run CurseForge Policy & Moderation Compliance Audit
+        id: cf
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          npm run test:curseforge 2>&1 | tee /tmp/cf.log
+
+      - name: Run Headless WoW 1.60.1 API Simulator, Combat Lockdown & UI Stress Test
+        id: wow
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          npm run test:wow 2>&1 | tee /tmp/wow.log
+
+      - name: Run Full Unit & Integration Test Suite
+        id: unit
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee /tmp/unit.log
+
+      - name: Open or update GitHub Issue on test failure
+        if: >-
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+          (steps.cf.outcome != 'success' || steps.wow.outcome != 'success' || steps.unit.outcome != 'success')
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          GITHUB_WORKFLOW: ${{ github.workflow }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          CF_OUTCOME: ${{ steps.cf.outcome }}
+          WOW_OUTCOME: ${{ steps.wow.outcome }}
+          UNIT_OUTCOME: ${{ steps.unit.outcome }}
+          CF_LOG_FILE: /tmp/cf.log
+          WOW_LOG_FILE: /tmp/wow.log
+          UNIT_LOG_FILE: /tmp/unit.log
+        run: node scripts/gemini-agent/report-ci-failure.mjs
+
+      - name: Auto-close resolved CI failure issues when all checks pass
+        if: >-
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+          steps.cf.outcome == 'success' &&
+          steps.wow.outcome == 'success' &&
+          steps.unit.outcome == 'success'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: node scripts/gemini-agent/report-ci-failure.mjs --pass
+
+      - name: Fail job if any verification check failed
+        if: >-
+          steps.cf.outcome != 'success' ||
+          steps.wow.outcome != 'success' ||
+          steps.unit.outcome != 'success'
+        run: |
+          echo "Verification failed (cf=${{ steps.cf.outcome }}, wow=${{ steps.wow.outcome }}, unit=${{ steps.unit.outcome }})."
+          exit 1
+
+  deploy-on-pass:
+    needs: verify
+    # Deploy to CurseForge automatically when tests pass on `main` (skipping bot version-bump commits so it never loops)
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      !contains(github.event.head_commit.message, '[skip release]') &&
+      !contains(github.event.head_commit.message, '[skip db-release]') &&
+      !contains(github.event.head_commit.message, '[skip ci]') &&
+      github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository with full history
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
+      - name: Check if runtime Pluribus* addon code changed
+        id: diff
+        run: |
+          CHANGED=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || git diff-tree --no-commit-id --name-only -r HEAD)
+          echo "Changed files:"
+          echo "$CHANGED"
+          SHOULD_DEPLOY=$(echo "$CHANGED" | node --input-type=module -e '
+            import fs from "node:fs";
+            import { ADDON_DIRS } from "./scripts/gemini-agent/lua-validator.mjs";
+            const runtimeAddons = new Set(ADDON_DIRS.filter((d) => d !== "PluribusDB"));
+            const lines = fs.readFileSync(0, "utf8").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+            const hasRuntimeChange = lines.some((f) => {
+              const norm = f.replace(/\\/g, "/");
+              if (norm === "PluribusNavigation/Data/ExtractedNavMesh.lua") return false;
+              const top = norm.split("/")[0];
+              if (!runtimeAddons.has(top)) return false;
+              if (norm === `${top}/${top}.toc`) return false;
+              return true;
+            });
+            console.log(hasRuntimeChange ? "true" : "false");
+          ')
+          echo "should_deploy=${SHOULD_DEPLOY}" >> "$GITHUB_OUTPUT"
+
+      - name: Bump beta version, tag & trigger CurseForge deployment
+        if: steps.diff.outputs.should_deploy == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "pluribus-release-bot[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          TAG=$(node --input-type=module -e '
+            import { validateAllAddonTocs } from "./scripts/gemini-agent/lua-validator.mjs";
+            import { bumpAllAddonVersions } from "./scripts/gemini-agent/version.mjs";
+            const check = validateAllAddonTocs(process.cwd());
+            if (!check.ok) { console.error(check.errors.join("\n")); process.exit(1); }
+            const info = bumpAllAddonVersions(process.cwd(), { bumpType: "patch", channel: "beta" });
+            console.log(info.tag);
+          ')
+
+          git add Pluribus*
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(release): bump to ${TAG} after passing CI gate [skip release] [skip db-release]"
+          fi
+
+          git push origin main || (git pull --rebase origin main && git push origin main)
+          git tag -fa "$TAG" -m "Automated CI-verified release ${TAG} (beta)"
+          git push origin "$TAG"
+
+          gh workflow run release-curseforge.yml --ref "$TAG" -f tag="$TAG"
