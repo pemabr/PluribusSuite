@@ -922,7 +922,7 @@ function PluribusHiveGRM:CreateFrame()
 			local n = PluribusHiveGRM:SyncFullGuildData()
 			UI:ShowNotification("|cff38bdf8GRM Sync gesendet (" .. n .. " Datensätze an Gilde).|r", 2.5)
 		end)
-		syncBtn:SetPoint("RIGHT", f.closeBtn, "LEFT", -6, 0)
+		syncBtn:SetPoint("RIGHT", f.headerRightAnchor or f.closeBtn, "LEFT", -6, 0)
 
 		local scanBtn = UI:CreateButton(f.header, "Scan", 58, 22, function()
 			if C_GuildInfo and C_GuildInfo.GuildRoster then pcall(C_GuildInfo.GuildRoster)

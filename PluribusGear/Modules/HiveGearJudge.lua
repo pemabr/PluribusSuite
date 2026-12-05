@@ -2512,6 +2512,14 @@ function PluribusGearAdvisor:EnsureCharacterDrawer()
 	local closeBtn = CreateFrame("Button", nil, f, "UIPanelCloseButton")
 	closeBtn:SetPoint("TOPRIGHT", -2, -2)
 
+	if UI and UI.CreateButton and UI.OpenIssueReporter then
+		local fbBtn = UI:CreateButton(f, "Bug / Idee", 68, 20, function()
+			UI:OpenIssueReporter("Pluribus GearJudge", "issues")
+		end)
+		fbBtn:SetPoint("RIGHT", closeBtn, "LEFT", -2, 0)
+		f.feedbackBtn = fbBtn
+	end
+
 	f.subTab = "gear" -- gear | spells | talents
 	f.body = CreateFrame("Frame", nil, f)
 	f.body:SetPoint("TOPLEFT", 8, -32)

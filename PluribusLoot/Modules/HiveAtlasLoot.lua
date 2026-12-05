@@ -763,7 +763,7 @@ function PluribusHiveAtlasLoot:CreateFrame()
 				_G.PluribusSettingsPanel:Open("AtlasLoot & Drops")
 			end
 		end)
-		setBtn:SetPoint("RIGHT", f.closeBtn, "LEFT", -6, 0)
+		setBtn:SetPoint("RIGHT", f.headerRightAnchor or f.closeBtn, "LEFT", -6, 0)
 
 		local curBtn = UI:CreateButton(f.header, "Aktuelle Instanz", 112, 22, function()
 			local ok = PluribusHiveAtlasLoot:SelectCurrentInstance()

@@ -823,7 +823,7 @@ function PluribusHiveForever:CreateWindow()
 		PluribusHiveForever:SaveConfig()
 		PluribusHiveForever:UpdateTracker()
 	end)
-	trkBtn:SetPoint("RIGHT", f.closeBtn, "LEFT", -6, 0)
+	trkBtn:SetPoint("RIGHT", f.headerRightAnchor or f.closeBtn, "LEFT", -6, 0)
 
 	local tabDefs = {
 		{ id = "shortestpath", label = "Shortest Path",   w = 128 },

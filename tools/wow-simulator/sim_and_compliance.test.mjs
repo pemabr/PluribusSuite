@@ -453,4 +453,52 @@ test("Auto-Audit #4: EventRouter snapshots listeners during HandleEvent so re-en
   assert.equal(res.out, "A,B|NEW_HIGH,A,B");
 });
 
+test("GitHub Bug/Feature button: UIFramework attaches header feedbackBtn and OpenIssueReporter builds valid copyable URLs", () => {
+  const res = runWithAddonFiles(
+    ["PluribusCore/Core/Constants.lua", "PluribusCore/Core/Utilities.lua", "PluribusCore/UI/UIFramework.lua"],
+    `
+      local UI = _G.PluribusUIFramework
+      local win = UI:CreateFrame("PluribusTestFeedbackWin", UIParent, 700, 480, "Pluribus Test Module", "Subtitle")
+      assert(win.feedbackBtn ~= nil, "Expected automatic header feedbackBtn on standard Pluribus window")
+      assert(win.headerRightAnchor == win.feedbackBtn, "Expected headerRightAnchor to point to feedbackBtn")
+
+      local urlIssues = UI:BuildGitHubIssueURL("Pluribus Navigation", "issues")
+      local urlBug = UI:BuildGitHubIssueURL("|cff00ccffPluribus Raid|r", "bug")
+      local urlFeat = UI:BuildGitHubIssueURL("Pluribus Economy", "feature")
+
+      -- Clicking feedbackBtn opens dialog cleanly without errors
+      local clickFn = win.feedbackBtn:GetScript("OnClick")
+      assert(type(clickFn) == "function", "feedbackBtn must have OnClick script")
+      clickFn(win.feedbackBtn)
+
+      local dlg = _G.PluribusGitHubIssueDialog
+      assert(dlg ~= nil and dlg:IsShown(), "PluribusGitHubIssueDialog should be shown")
+      assert(dlg.feedbackBtn == nil, "Issue dialog itself should not recursively add a feedbackBtn")
+      local initialBoxUrl = dlg.urlBox:GetText()
+
+      dlg.ApplyMode("bug")
+      local bugBoxUrl = dlg.urlBox:GetText()
+
+      dlg.ApplyMode("feature")
+      local featBoxUrl = dlg.urlBox:GetText()
+
+      __TEST_OUT = table.concat({
+        urlIssues,
+        tostring(urlBug:find("labels=type%%3Abug", 1, false) ~= nil),
+        tostring(urlBug:find("%%5BBug%%5D%%20Pluribus%%20Raid", 1, false) ~= nil),
+        tostring(urlFeat:find("labels=type%%3Aenhancement", 1, false) ~= nil),
+        tostring(initialBoxUrl == "https://github.com/pemabr/PluribusSuite/issues"),
+        tostring(bugBoxUrl:find("labels=type%%3Abug", 1, false) ~= nil),
+        tostring(featBoxUrl:find("labels=type%%3Aenhancement", 1, false) ~= nil),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(
+    res.out,
+    "https://github.com/pemabr/PluribusSuite/issues|true|true|true|true|true|true"
+  );
+});
+
+
 

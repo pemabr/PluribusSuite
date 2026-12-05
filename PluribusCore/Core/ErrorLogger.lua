@@ -232,6 +232,11 @@ function PluribusErrorLogger:CreateWindow()
 
 	local f = UI:CreateFrame("PluribusErrorLogWindow", UIParent, 720, 480, "Pluribus Error Log", "Copy-Paste Fehlerbericht & Diagnose (/plberrors)")
 	f:SetPoint("CENTER")
+	if f.feedbackBtn and UI.OpenIssueReporter then
+		f.feedbackBtn:SetScript("OnClick", function()
+			UI:OpenIssueReporter("Pluribus Error Log", "bug")
+		end)
+	end
 
 	local body = f.content or f
 	local yTop = f.content and -8 or -48

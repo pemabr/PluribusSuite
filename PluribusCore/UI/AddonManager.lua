@@ -92,8 +92,8 @@ function PluribusAddonManager:CreateManagerWindow()
 				PluribusAddonManager:RefreshAddonList(mainFrame)
 			end
 		end)
-		if badge and mainFrame.closeBtn then
-			badge:SetPoint("RIGHT", mainFrame.closeBtn, "LEFT", -8, 0)
+		if badge and (mainFrame.headerRightAnchor or mainFrame.closeBtn) then
+			badge:SetPoint("RIGHT", mainFrame.headerRightAnchor or mainFrame.closeBtn, "LEFT", -8, 0)
 			mainFrame.healthBadge = badge
 		end
 	end

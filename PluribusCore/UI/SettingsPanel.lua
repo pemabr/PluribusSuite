@@ -233,6 +233,14 @@ function PluribusSettingsPanel:BuildNativeCategoryShell(parent, categoryName, wi
 	end)
 	resetBtn:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -14, -12)
 
+	local feedbackBtn = UI:CreateButton(parent, "Bug / Idee", 82, 22, function()
+		if UI and UI.OpenIssueReporter then
+			UI:OpenIssueReporter("Settings: " .. tostring(categoryName), "issues")
+		end
+	end)
+	feedbackBtn:SetPoint("RIGHT", resetBtn, "LEFT", -6, 0)
+	parent.feedbackBtn = feedbackBtn
+
 	local bodyW = w - 28
 	local bodyH = h - 58
 	local contentCard = UI:CreateCard(parent, bodyW, bodyH)
@@ -285,6 +293,14 @@ function PluribusSettingsPanel:BuildSettingsShell(parent, width, height, isEmbed
 		PluribusSettingsPanel:ShowCategory(parent, PluribusSettingsPanel.currentCategory or "General & UI")
 	end)
 	resetBtn:SetPoint("BOTTOMLEFT", catCard, "BOTTOMLEFT", 7, 10)
+
+	local feedbackSideBtn = UI:CreateButton(catCard, "Bug / Feature (GitHub)", catW - 14, 24, function()
+		if UI and UI.OpenIssueReporter then
+			UI:OpenIssueReporter("Settings: " .. tostring(PluribusSettingsPanel.currentCategory or "General & UI"), "issues")
+		end
+	end)
+	feedbackSideBtn:SetPoint("BOTTOMLEFT", resetBtn, "TOPLEFT", 0, 6)
+	parent.feedbackBtn = feedbackSideBtn
 
 	local contentW = w - catW - 34
 	local contentCard = UI:CreateCard(parent, contentW, bodyH)

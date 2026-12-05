@@ -279,6 +279,11 @@ local function InitializePluribusCore()
 				if _G.PluribusErrorLogger and _G.PluribusErrorLogger.Toggle then
 					_G.PluribusErrorLogger:Toggle()
 				end
+			elseif sub == "issue" or sub == "issues" or sub == "bug" or sub == "feature" or sub == "feedback" or sub == "github" then
+				if _G.PluribusUIFramework and _G.PluribusUIFramework.OpenIssueReporter then
+					local mode = (sub == "bug" and "bug") or (sub == "feature" and "feature") or "issues"
+					_G.PluribusUIFramework:OpenIssueReporter("Pluribus Suite", mode)
+				end
 			else
 				if _G.PluribusMainFrame and _G.PluribusMainFrame.Toggle then
 					_G.PluribusMainFrame:Toggle()
@@ -1040,6 +1045,14 @@ local function InitializePluribusCore()
 				el:Toggle()
 			end
 		end, { "errors", "errorlog", "bugreport" })
+
+		-- GitHub Issues / Feature Request Copy-URL Dialog
+		PluribusCommandRegistry:RegisterCommand("plbissue", function(args)
+			if not (_G.PluribusUIFramework and _G.PluribusUIFramework.OpenIssueReporter) then return end
+			local sub = args and args[1] and string.lower(args[1]) or "issues"
+			local mode = (sub == "bug" and "bug") or ((sub == "feature" or sub == "idee" or sub == "enhancement") and "feature") or "issues"
+			_G.PluribusUIFramework:OpenIssueReporter("Pluribus Suite", mode)
+		end, { "reportbug", "featurerequest", "plbfeedback", "plbgithub" })
 	end
 
 	-- Attach Officer Dashboard DKP/Loot/Audit hooks immediately on login so nothing is missed

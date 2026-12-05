@@ -1015,8 +1015,8 @@ function Dashboard:CreateFrame()
 		local badge = _G.PluribusHiveUI:CreateHealthBadge(frame.header, function()
 			if Dashboard.visible then Dashboard:RefreshContent() end
 		end)
-		if badge and frame.closeBtn then
-			badge:SetPoint("RIGHT", frame.closeBtn, "LEFT", -8, 0)
+		if badge and (frame.headerRightAnchor or frame.closeBtn) then
+			badge:SetPoint("RIGHT", frame.headerRightAnchor or frame.closeBtn, "LEFT", -8, 0)
 			frame.healthBadge = badge
 		end
 	end

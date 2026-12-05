@@ -710,6 +710,27 @@ function PluribusUIFramework:CreateFrame(name, parent, width, height, titleText,
 		end)
 		closeBtn:SetPoint("RIGHT", header, "RIGHT", -6, 0)
 		frame.closeBtn = closeBtn
+		frame.headerRightAnchor = closeBtn
+
+		-- Automatic "Bug / Idee" GitHub Issues button on every Pluribus window header (width >= 440)
+		if (width or 680) >= 440 and name ~= "PluribusGitHubIssueDialog" then
+			local ctxLabel = titleText
+			local fbBtn = self:CreateButton(header, "Bug / Idee", 72, 22, function()
+				PluribusUIFramework:OpenIssueReporter(ctxLabel, "issues")
+			end)
+			fbBtn:SetPoint("RIGHT", closeBtn, "LEFT", -4, 0)
+			fbBtn:HookScript("OnEnter", function(selfB)
+				if GameTooltip then
+					GameTooltip:SetOwner(selfB, "ANCHOR_BOTTOM")
+					GameTooltip:SetText("|cff38bdf8Bug melden / Feature anfragen|r")
+					GameTooltip:AddLine("Öffnet den GitHub-Issues-Link für dieses AddOn zum schnellen Kopieren (Strg+C).", 0.80, 0.86, 0.94, true)
+					GameTooltip:Show()
+				end
+			end)
+			fbBtn:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+			frame.feedbackBtn = fbBtn
+			frame.headerRightAnchor = fbBtn
+		end
 	end
 
 	-- Guaranteed content container anchored below header so child windows (Forever, Codex, RaidCommand, ErrorLogger) never crash or overlap header
@@ -3147,6 +3168,7 @@ function PluribusUIFramework:OpenCheatSheet()
 					{ "/tax · /finanzamt [reset] · /mail", "Gildensteuer, Finanzamt-Cashflow oder Gilden-Postfach öffnen" },
 					{ "/bags · /gearadvisor · /codex · /grm", "Taschen-UI, GearAdvisor, Codex/Attunements oder Guild Roster Manager" },
 					{ "/sos · /idtip · /plberrors [clear|test]", "Open-World SOS senden, Tooltip-IDs umschalten oder Fehler-Log öffnen" },
+					{ "/plbissue [bug|feature]", "GitHub Issues Link zum Bug melden oder Feature anfragen kopieren" },
 					{ "/plbcmds · /shortcuts · /pluribus help", "Dieses Shortcuts Cheat Sheet jederzeit öffnen" },
 				},
 			},
@@ -3193,6 +3215,146 @@ function PluribusUIFramework:ToggleCheatSheet()
 	else
 		self:OpenCheatSheet()
 	end
+end
+
+local function UrlEncodeSimple(str)
+	local s = tostring(str or "")
+	-- Strip WoW color escape sequences like |cff00ccff and |r
+	s = s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+	s = s:match("^%s*(.-)%s*$") or ""
+	s = s:gsub("([^%w%-_%.~])", function(ch)
+		return string.format("%%%02X", string.byte(ch))
+	end)
+	return s
+end
+
+-- Build the GitHub Issues URL for the requested mode ("issues" | "bug" | "feature")
+function PluribusUIFramework:BuildGitHubIssueURL(contextTitle, mode)
+	local base = _G.PLURIBUS_GITHUB_ISSUES_URL or "https://github.com/pemabr/PluribusSuite/issues"
+	local m = string.lower(tostring(mode or "issues"))
+	local cleanCtx = tostring(contextTitle or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):match("^%s*(.-)%s*$") or ""
+	local ver = tostring(_G.PLURIBUS_SUITE_VERSION or "2.2.0")
+	local prefix = cleanCtx ~= "" and (cleanCtx .. " (v" .. ver .. "): ") or ("Pluribus Suite (v" .. ver .. "): ")
+
+	if m == "bug" then
+		return base .. "/new?labels=type%3Abug&title=" .. UrlEncodeSimple("[Bug] " .. prefix)
+	elseif m == "feature" or m == "enhancement" then
+		return base .. "/new?labels=type%3Aenhancement&title=" .. UrlEncodeSimple("[Feature] " .. prefix)
+	end
+	return base
+end
+
+-- Copy-URL dialog for GitHub Issues (WoW addons cannot launch an external browser directly)
+function PluribusUIFramework:OpenIssueReporter(contextTitle, mode)
+	local f = _G.PluribusGitHubIssueDialog
+	if not f then
+		f = self:CreateFrame(
+			"PluribusGitHubIssueDialog",
+			UIParent,
+			540,
+			234,
+			"Bug melden / Feature anfragen",
+			"GitHub Issues (pemabr/PluribusSuite)"
+		)
+		f:SetPoint("CENTER")
+		f:SetFrameStrata("DIALOG")
+		f:Hide()
+
+		local body = f.content or f
+
+		local hint = self:CreateLabel(
+			body,
+			"WoW erlaubt AddOns keinen direkten Browser-Start. Kopiere den Link unten mit |cff38bdf8Strg+C (Ctrl+C)|r und füge ihn im Browser ein:",
+			0.86, 0.90, 0.96, "GameFontHighlightSmall"
+		)
+		hint:SetPoint("TOPLEFT", body, "TOPLEFT", 14, -10)
+		hint:SetWidth(510)
+		hint:SetJustifyH("LEFT")
+
+		local modeBtns = {}
+		local function ApplyMode(newMode)
+			f._mode = newMode or "issues"
+			local url = PluribusUIFramework:BuildGitHubIssueURL(f._contextTitle, f._mode)
+			f._currentURL = url
+			for k, b in pairs(modeBtns) do
+				if b.SetActiveState then b:SetActiveState(k == f._mode) end
+			end
+			if f.urlBox then
+				f.urlBox:SetText(url)
+				f.urlBox:SetFocus()
+				f.urlBox:HighlightText()
+			end
+		end
+		f.ApplyMode = ApplyMode
+
+		local btnIssues = self:CreateButton(body, "GitHub Issues", 118, 24, function() ApplyMode("issues") end)
+		btnIssues:SetPoint("TOPLEFT", hint, "BOTTOMLEFT", 0, -10)
+		modeBtns.issues = btnIssues
+
+		local btnBug = self:CreateButton(body, "Bug melden", 112, 24, function() ApplyMode("bug") end)
+		btnBug:SetPoint("LEFT", btnIssues, "RIGHT", 6, 0)
+		modeBtns.bug = btnBug
+
+		local btnFeature = self:CreateButton(body, "Feature anfragen", 132, 24, function() ApplyMode("feature") end)
+		btnFeature:SetPoint("LEFT", btnBug, "RIGHT", 6, 0)
+		modeBtns.feature = btnFeature
+
+		local urlBox = self:CreateInputBox(body, 386, 26)
+		urlBox:SetPoint("TOPLEFT", btnIssues, "BOTTOMLEFT", 0, -12)
+		urlBox:SetScript("OnEscapePressed", function() f:Hide() end)
+		urlBox:SetScript("OnMouseUp", function(selfBox)
+			selfBox:SetFocus()
+			selfBox:HighlightText()
+		end)
+		urlBox:SetScript("OnTextChanged", function(selfBox, userInput)
+			if userInput and f._currentURL and selfBox:GetText() ~= f._currentURL then
+				selfBox:SetText(f._currentURL)
+				selfBox:HighlightText()
+			end
+		end)
+		f.urlBox = urlBox
+
+		local copyBtn = self:CreateButton(body, "Markieren (Strg+C)", 120, 26, function()
+			if f.urlBox then
+				f.urlBox:SetFocus()
+				f.urlBox:HighlightText()
+			end
+			if PluribusUIFramework.ShowNotification then
+				PluribusUIFramework:ShowNotification("|cff4ade80Link markiert! Drücke Strg+C und öffne ihn im Browser.|r", 3.0)
+			end
+		end, true)
+		copyBtn:SetPoint("LEFT", urlBox, "RIGHT", 6, 0)
+		f.copyBtn = copyBtn
+
+		local metaLbl = self:CreateLabel(body, "", 0.68, 0.78, 0.88, "GameFontHighlightSmall")
+		metaLbl:SetPoint("TOPLEFT", urlBox, "BOTTOMLEFT", 2, -12)
+		metaLbl:SetWidth(330)
+		metaLbl:SetJustifyH("LEFT")
+		f.metaLbl = metaLbl
+
+		local errLogBtn = self:CreateButton(body, "Fehler-Log (/plberrors)", 150, 22, function()
+			if _G.PluribusErrorLogger and _G.PluribusErrorLogger.Open then
+				_G.PluribusErrorLogger:Open()
+			end
+		end)
+		errLogBtn:SetPoint("TOPRIGHT", copyBtn, "BOTTOMRIGHT", 0, -10)
+		f.errLogBtn = errLogBtn
+	end
+
+	f._contextTitle = contextTitle or "Pluribus Suite"
+	local ver = tostring(_G.PLURIBUS_SUITE_VERSION or "2.2.0")
+	local ch = tostring(_G.PLURIBUS_RELEASE_CHANNEL or "beta")
+	if f.metaLbl then
+		local cleanCtx = tostring(f._contextTitle):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+		f.metaLbl:SetText(string.format("Version: |cff38bdf8v%s|r (%s)  ·  Modul: |cffffffff%s|r", ver, ch, cleanCtx))
+	end
+
+	f:Show()
+	self:BringToFront(f)
+	if f.ApplyMode then
+		f.ApplyMode(mode or "issues")
+	end
+	return f
 end
 
 function PluribusUIFramework:ShowNotification(message, duration)

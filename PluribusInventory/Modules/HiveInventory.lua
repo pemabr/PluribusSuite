@@ -1552,6 +1552,14 @@ function PluribusHiveInventory:EnsureUnifiedBagWindow()
 	closeBtn:SetPoint("RIGHT", header, "RIGHT", -6, 0)
 	f.closeBtn = closeBtn
 
+	local fbBtn = UI:CreateButton(header, "Bug / Idee", 72, 22, function()
+		if UI and UI.OpenIssueReporter then
+			UI:OpenIssueReporter("Pluribus Inventory", "issues")
+		end
+	end)
+	fbBtn:SetPoint("RIGHT", closeBtn, "LEFT", -4, 0)
+	f.feedbackBtn = fbBtn
+
 	local searchBox = UI:CreateInputBox(f, 122, 22, function()
 		PluribusHiveInventory:RefreshUnifiedBagWindow()
 	end)

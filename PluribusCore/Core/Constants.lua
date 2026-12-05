@@ -6,6 +6,8 @@ PLURIBUS_RELEASE_CHANNEL = "beta" -- "alpha" | "beta" | "release"
 PLURIBUS_IS_RELEASE = (PLURIBUS_RELEASE_CHANNEL == "release")
 PLURIBUS_SUITE_NAME = "Pluribus Suite"
 PLURIBUS_CORE_NAME = "PluribusCore"
+PLURIBUS_GITHUB_REPO_URL = "https://github.com/pemabr/PluribusSuite"
+PLURIBUS_GITHUB_ISSUES_URL = "https://github.com/pemabr/PluribusSuite/issues"
 
 -- Integrated PluribusCore feature module names
 PLURIBUS_FEATURES = {

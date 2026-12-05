@@ -1271,7 +1271,7 @@ function PluribusHiveDBM:CreateFrame()
 				_G.PluribusSettingsPanel:Open("Raid, DBM & Cooldowns")
 			end
 		end)
-		optBtn:SetPoint("RIGHT", f.closeBtn, "LEFT", -6, 0)
+		optBtn:SetPoint("RIGHT", f.headerRightAnchor or f.closeBtn, "LEFT", -6, 0)
 
 		local lockBtn = UI:CreateButton(f.header, "Anker bewegen", 104, 22, function()
 			PluribusHiveDBM:SetAnchorsUnlocked(not PluribusHiveDBM.anchorsUnlocked)

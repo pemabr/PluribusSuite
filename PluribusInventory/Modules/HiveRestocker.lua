@@ -782,7 +782,7 @@ function PluribusHiveRestocker:CreateFrame()
 				_G.PluribusSettingsPanel:Open("Connoisseur & Restocker")
 			end
 		end)
-		setBtn:SetPoint("RIGHT", f.closeBtn, "LEFT", -6, 0)
+		setBtn:SetPoint("RIGHT", f.headerRightAnchor or f.closeBtn, "LEFT", -6, 0)
 	end
 
 	-- 3 Main Tabs (Import/Export via /restock export | /restock import <Code>)

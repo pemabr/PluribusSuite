@@ -115,7 +115,7 @@ function PluribusMainFrame:Create()
 				_G.PluribusSettingsPanel:Open()
 			end
 		end)
-		settingsBtn:SetPoint("RIGHT", mainFrame.closeBtn, "LEFT", -4, 0)
+		settingsBtn:SetPoint("RIGHT", mainFrame.headerRightAnchor or mainFrame.closeBtn, "LEFT", -4, 0)
 		mainFrame.settingsBtn = settingsBtn
 
 		local cheatBtn = UI:CreateButton(mainFrame.header, "?", 24, 22, function()
