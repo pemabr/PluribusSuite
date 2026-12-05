@@ -7,7 +7,7 @@
 --   a = {{polyA,polyB, vLeft,vRight}, ...} (shared portal edges between adjacent convex polygons)
 local T = _G.PluribusExtractedNavMesh or {}
 _G.PluribusExtractedNavMesh = T
-T._meta = { version = "2.2.0", format = "convex_poly", source = "casc-1.60.1.71139", generatedAt = "2026-12-03T15:50:48Z", maxSlope = 50.0, zones = 46, polys = 14708, portals = 18127 }
+T._meta = { version = "2.2.0", format = "convex_poly", source = "casc-1.60.1.71309", generatedAt = "2026-12-05T12:56:03Z", maxSlope = 50.0, zones = 46, polys = 14708, portals = 18127 }
 if _G.PluribusDB then _G.PluribusDB.NavMesh = T end
 local function _c(fn) fn(T) end
 _c(function(t)
