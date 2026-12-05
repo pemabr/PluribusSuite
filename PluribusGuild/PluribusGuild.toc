@@ -2,7 +2,7 @@
 ## Title: |cff00ccffPluribus|r Guild & LFG
 ## Notes: Pluribus Roster Chronicle (alt linking, join/leave audit log, inactivity tracker & guild calendar) and Smart Guild LFG Board.
 ## Author: Pluribus Suite Team
-## Version: 2.2.1-beta.7
+## Version: 2.2.1
 ## Dependencies: PluribusCore
 ## X-Category: Guild
 ## X-License: GPLv3
