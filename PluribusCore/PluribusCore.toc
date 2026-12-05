@@ -2,7 +2,7 @@
 ## Title: |cff00ccffPluribus|r Core
 ## Notes: Central hub for the Pluribus suite - provides shared infrastructure, data management, and unified UI framework.
 ## Author: Pluribus Suite Team
-## Version: 2.2.1-beta.6
+## Version: 2.2.1-beta.7
 ## SavedVariables: PluribusCoreDB
 ## OptionalDeps: PluribusDB
 ## X-Category: Utility
