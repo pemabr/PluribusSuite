@@ -1,7 +1,7 @@
 {
   "version": 1,
   "pacificDay": "2026-12-05",
-  "updatedAt": "2026-12-05T20:38:04.004Z",
+  "updatedAt": "2026-12-05T20:56:56.074Z",
   "models": {
     "gemini-3.1-flash-lite": {
       "requestsToday": 29,
@@ -9,12 +9,7 @@
       "outputTokensToday": 3735,
       "thoughtTokensToday": 3711,
       "totalTokensToday": 27230,
-      "recentCalls": [
-        {
-          "ts": 1796503081258,
-          "tokens": 1465
-        }
-      ],
+      "recentCalls": [],
       "cooldownUntil": 0,
       "dailyExhausted": false,
       "observedDailyCap": null,
