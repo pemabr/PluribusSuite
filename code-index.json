@@ -1,13 +1,13 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-05T18:04:49.835Z",
+  "updatedAt": "2026-12-05T18:34:33.302Z",
   "files": {
     "PluribusCore/CompatibilityMatrix.lua": {
-      "hash": "66a0cc015ee55dcefe225d1d9704e19c54da25da014c294dd773ea4cc74cf37d",
+      "hash": "e3c6619d1c9fa74d49e3558c5a98c33d4bb783fdbacad5501d114829d7011bf0",
       "addon": "PluribusCore",
       "lang": "lua",
-      "bytes": 6849,
-      "lines": 232,
+      "bytes": 6884,
+      "lines": 233,
       "summary": "Cross-Addon Compatibility Matrix — Tests that all addons work together without conflicts",
       "globals": [
         "PluribusCompatibilityMatrix"
@@ -18,32 +18,32 @@
       "symbols": [
         {
           "name": "CompatibilityMatrix:RegisterNamespace",
-          "startLine": 141,
-          "endLine": 148,
+          "startLine": 142,
+          "endLine": 149,
           "local": 0
         },
         {
           "name": "IsWoWUIObject",
-          "startLine": 149,
-          "endLine": 161,
+          "startLine": 150,
+          "endLine": 162,
           "local": 1
         },
         {
           "name": "CompatibilityMatrix:CheckNamespaceIsolation",
-          "startLine": 162,
-          "endLine": 194,
+          "startLine": 163,
+          "endLine": 195,
           "local": 0
         },
         {
           "name": "CompatibilityMatrix:CheckLoadedAddons",
-          "startLine": 195,
-          "endLine": 223,
+          "startLine": 196,
+          "endLine": 224,
           "local": 0
         },
         {
           "name": "CompatibilityMatrix:RunAllChecks",
-          "startLine": 224,
-          "endLine": 232,
+          "startLine": 225,
+          "endLine": 233,
           "local": 0
         }
       ]
@@ -291,7 +291,7 @@
       ]
     },
     "PluribusCore/Core/Constants.lua": {
-      "hash": "1c945dc26a9783315eb698aed36acea4ada63849d578a15ea390889cd17b0597",
+      "hash": "5f5cc7fd5e79b727df264a439870e80cd85c6b108aa4221784e5649053a5befe",
       "addon": "PluribusCore",
       "lang": "lua",
       "bytes": 2098,
@@ -794,11 +794,11 @@
       ]
     },
     "PluribusCore/Core/Utilities.lua": {
-      "hash": "ef5430a2eb33be5f0b1d4867e98c595299d63383b9abe88a9b69ebe3d4a95756",
+      "hash": "32b32bea42765696cf745cff9a9a4fcacda3ae80a48ce5f9720ba9ddda9550d9",
       "addon": "PluribusCore",
       "lang": "lua",
-      "bytes": 16027,
-      "lines": 523,
+      "bytes": 16270,
+      "lines": 537,
       "summary": "PluribusCore Utilities — General utility functions used throughout the suite",
       "globals": [
         "PluribusUtils"
@@ -966,85 +966,85 @@
         {
           "name": "PluribusUtils:SafeUnitHealth",
           "startLine": 287,
-          "endLine": 308,
+          "endLine": 315,
           "local": 0
         },
         {
           "name": "PluribusUtils:SafeUnitPower",
-          "startLine": 309,
-          "endLine": 327,
+          "startLine": 316,
+          "endLine": 341,
           "local": 0
         },
         {
           "name": "PluribusUtils:GetUnitAura",
-          "startLine": 328,
-          "endLine": 329,
+          "startLine": 342,
+          "endLine": 343,
           "local": 0
         },
         {
           "name": "sanitize",
-          "startLine": 330,
-          "endLine": 364,
+          "startLine": 344,
+          "endLine": 378,
           "local": 1
         },
         {
           "name": "PluribusUtils:GetSpellCooldown",
-          "startLine": 365,
-          "endLine": 384,
+          "startLine": 379,
+          "endLine": 398,
           "local": 0
         },
         {
           "name": "PluribusUtils:GetQuestLogCount",
-          "startLine": 385,
-          "endLine": 395,
+          "startLine": 399,
+          "endLine": 409,
           "local": 0
         },
         {
           "name": "PluribusUtils:GetQuestLogEntry",
-          "startLine": 396,
-          "endLine": 411,
+          "startLine": 410,
+          "endLine": 425,
           "local": 0
         },
         {
           "name": "PluribusUtils:GetQuestTitleByID",
-          "startLine": 412,
-          "endLine": 427,
+          "startLine": 426,
+          "endLine": 441,
           "local": 0
         },
         {
           "name": "PluribusUtils:GetQuestObjectives",
-          "startLine": 428,
-          "endLine": 438,
+          "startLine": 442,
+          "endLine": 452,
           "local": 0
         },
         {
           "name": "PluribusUtils:GetUnitMapPosition",
-          "startLine": 439,
-          "endLine": 461,
+          "startLine": 453,
+          "endLine": 475,
           "local": 0
         },
         {
           "name": "PluribusUtils:GetMerchantItemInfo",
-          "startLine": 462,
-          "endLine": 478,
+          "startLine": 476,
+          "endLine": 492,
           "local": 0
         },
         {
           "name": "PluribusUtils:GetSpellName",
-          "startLine": 479,
-          "endLine": 504,
+          "startLine": 493,
+          "endLine": 518,
           "local": 0
         },
         {
           "name": "PluribusUtils:Print",
-          "startLine": 505,
-          "endLine": 514,
+          "startLine": 519,
+          "endLine": 528,
           "local": 0
         },
         {
           "name": "PluribusUtils:TableSize",
-          "startLine": 515,
-          "endLine": 523,
+          "startLine": 529,
+          "endLine": 537,
           "local": 0
         }
       ]
@@ -1349,11 +1349,11 @@
       ]
     },
     "PluribusCore/Hive/HiveCompute.lua": {
-      "hash": "09a3e1ada96b9c86c36bd6e66585e580fc130d1366beec708b3027743fe84579",
+      "hash": "064adcd2c2939d477549532be4d6154baa0bf69046bb2a7027e59d7bf48051b2",
       "addon": "PluribusCore",
       "lang": "lua",
-      "bytes": 34950,
-      "lines": 741,
+      "bytes": 53031,
+      "lines": 1258,
       "summary": "PluribusHiveCompute :: Offline Pre-Computed WoW-Pro 1-60 Leveling, — Profession 1-300, Recipe, Schlafsack, Checkpoint & AH-Boost Guide Viewer",
       "globals": [
         "PluribusHiveCompute"
@@ -1417,51 +1417,135 @@
           "local": 1
         },
         {
-          "name": "IsStepDone",
+          "name": "StepStorageKey",
           "startLine": 351,
-          "endLine": 364,
+          "endLine": 354,
+          "local": 1
+        },
+        {
+          "name": "IsStepDone",
+          "startLine": 355,
+          "endLine": 371,
+          "local": 1
+        },
+        {
+          "name": "GetStepBadge",
+          "startLine": 372,
+          "endLine": 385,
           "local": 1
         },
         {
           "name": "PluribusHiveCompute:NavigateToStep",
-          "startLine": 365,
-          "endLine": 384,
+          "startLine": 386,
+          "endLine": 414,
+          "local": 0
+        },
+        {
+          "name": "PluribusHiveCompute:GetFilteredGuideSteps",
+          "startLine": 415,
+          "endLine": 432,
+          "local": 0
+        },
+        {
+          "name": "PluribusHiveCompute:GetActiveGuideTitle",
+          "startLine": 433,
+          "endLine": 440,
+          "local": 0
+        },
+        {
+          "name": "PluribusHiveCompute:StartGuideRoute",
+          "startLine": 441,
+          "endLine": 506,
+          "local": 0
+        },
+        {
+          "name": "PluribusHiveCompute:StopGuideRoute",
+          "startLine": 507,
+          "endLine": 522,
+          "local": 0
+        },
+        {
+          "name": "PluribusHiveCompute:GetActiveGuideSummary",
+          "startLine": 523,
+          "endLine": 551,
+          "local": 0
+        },
+        {
+          "name": "PluribusHiveCompute:AdvanceGuideStep",
+          "startLine": 552,
+          "endLine": 570,
+          "local": 0
+        },
+        {
+          "name": "PluribusHiveCompute:JumpToGuideStep",
+          "startLine": 571,
+          "endLine": 589,
+          "local": 0
+        },
+        {
+          "name": "PluribusHiveCompute:CompleteCurrentGuideStep",
+          "startLine": 590,
+          "endLine": 630,
+          "local": 0
+        },
+        {
+          "name": "PluribusHiveCompute:CheckAutoAdvance",
+          "startLine": 631,
+          "endLine": 661,
+          "local": 0
+        },
+        {
+          "name": "PluribusHiveCompute:EnsureGuideTrackerHUD",
+          "startLine": 662,
+          "endLine": 716,
+          "local": 0
+        },
+        {
+          "name": "onResize",
+          "startLine": 717,
+          "endLine": 729,
+          "local": 0
+        },
+        {
+          "name": "PluribusHiveCompute:RefreshGuideTrackerHUD",
+          "startLine": 730,
+          "endLine": 835,
           "local": 0
         },
         {
           "name": "PluribusHiveCompute:OpenWoWProModal",
-          "startLine": 385,
-          "endLine": 463,
+          "startLine": 836,
+          "endLine": 914,
           "local": 0
         },
         {
           "name": "CycleValue",
-          "startLine": 464,
-          "endLine": 472,
+          "startLine": 915,
+          "endLine": 923,
           "local": 1
         },
         {
           "name": "PluribusHiveCompute:RefreshUI",
-          "startLine": 473,
-          "endLine": 478,
+          "startLine": 924,
+          "endLine": 929,
           "local": 0
         },
         {
           "name": "PluribusHiveCompute:RenderPanel",
-          "startLine": 479,
-          "endLine": 687,
+          "startLine": 930,
+          "endLine": 1168,
           "local": 0
         },
         {
           "name": "PluribusHiveCompute:RenderDataDumpSubPanel",
-          "startLine": 688,
-          "endLine": 733,
+          "startLine": 1169,
+          "endLine": 1214,
           "local": 0
         },
         {
           "name": "PluribusHiveCompute:Initialize",
-          "startLine": 734,
-          "endLine": 741,
+          "startLine": 1215,
+          "endLine": 1258,
           "local": 0
         }
       ]
@@ -4418,11 +4502,11 @@
       ]
     },
     "PluribusCore/UI/UIFramework.lua": {
-      "hash": "6bfb3cc2c2dc99041b6ed5c5586108b8932b5669c1d7eec221d62ce686abe312",
+      "hash": "2317b96d4a89efa6e7df5bc7a0ad5a7904cbbf3cc841b9b955ced45796802981",
       "addon": "PluribusCore",
       "lang": "lua",
-      "bytes": 126600,
-      "lines": 3556,
+      "bytes": 133720,
+      "lines": 3748,
       "summary": "PluribusCore UI Framework — Top-of-the-line flat obsidian/light UI toolkit with BackdropTemplateMixin safety for WoW Forever (Interface 16001)",
       "globals": [
         "PluribusUIFramework"
@@ -4861,303 +4945,363 @@
           "local": 0
         },
         {
-          "name": "input:AttachItemInput",
+          "name": "UpdatePlaceholder",
           "startLine": 2218,
-          "endLine": 2218,
+          "endLine": 2264,
+          "local": 1
+        },
+        {
+          "name": "input:AttachItemInput",
+          "startLine": 2265,
+          "endLine": 2265,
           "local": 0
         },
         {
           "name": "input:AttachPlayerInput",
-          "startLine": 2219,
-          "endLine": 2255,
+          "startLine": 2266,
+          "endLine": 2302,
           "local": 0
         },
         {
           "name": "PluribusUIFramework:CreateEditBox",
-          "startLine": 2256,
-          "endLine": 2259,
+          "startLine": 2303,
+          "endLine": 2306,
           "local": 0
         },
         {
           "name": "PluribusUIFramework:CreateDropdown",
-          "startLine": 2260,
-          "endLine": 2261,
+          "startLine": 2307,
+          "endLine": 2308,
           "local": 0
         },
         {
           "name": "DropdownInit",
-          "startLine": 2262,
-          "endLine": 2266,
+          "startLine": 2309,
+          "endLine": 2313,
           "local": 1
         },
         {
           "name": "info.func",
-          "startLine": 2267,
-          "endLine": 2280,
+          "startLine": 2314,
+          "endLine": 2327,
           "local": 0
         },
         {
           "name": "PluribusUIFramework:SkinFlatItemSlot",
-          "startLine": 2281,
-          "endLine": 2344,
+          "startLine": 2328,
+          "endLine": 2391,
           "local": 0
         },
         {
           "name": "PluribusUIFramework:SkinScrollBar",
-          "startLine": 2345,
-          "endLine": 2375,
+          "startLine": 2392,
+          "endLine": 2422,
           "local": 0
         },
         {
           "name": "SkinArrowBtn",
-          "startLine": 2376,
-          "endLine": 2395,
+          "startLine": 2423,
+          "endLine": 2442,
           "local": 1
         },
         {
           "name": "PluribusUIFramework:CreateScrollFrame",
-          "startLine": 2396,
-          "endLine": 2418,
+          "startLine": 2443,
+          "endLine": 2465,
           "local": 0
         },
         {
           "name": "PluribusUIFramework:CreateVirtualScrollList",
-          "startLine": 2419,
-          "endLine": 2487,
+          "startLine": 2466,
+          "endLine": 2534,
           "local": 0
         },
         {
           "name": "HydrateVisibleAfterSettle",
-          "startLine": 2488,
-          "endLine": 2515,
+          "startLine": 2535,
+          "endLine": 2562,
           "local": 1
         },
         {
           "name": "ScheduleSettle",
-          "startLine": 2516,
-          "endLine": 2520,
+          "startLine": 2563,
+          "endLine": 2567,
           "local": 1
         },
         {
           "name": "SyncScrollBar",
-          "startLine": 2521,
-          "endLine": 2549,
+          "startLine": 2568,
+          "endLine": 2596,
           "local": 1
         },
         {
           "name": "RenderWindow",
-          "startLine": 2550,
-          "endLine": 2610,
+          "startLine": 2597,
+          "endLine": 2657,
           "local": 1
         },
         {
           "name": "viewport:SetOffset",
-          "startLine": 2611,
-          "endLine": 2622,
+          "startLine": 2658,
+          "endLine": 2669,
           "local": 0
         },
         {
           "name": "viewport:ScrollBy",
-          "startLine": 2623,
-          "endLine": 2626,
+          "startLine": 2670,
+          "endLine": 2673,
           "local": 0
         },
         {
           "name": "viewport:ScrollToTop",
-          "startLine": 2627,
-          "endLine": 2630,
+          "startLine": 2674,
+          "endLine": 2677,
           "local": 0
         },
         {
           "name": "viewport:ScrollToBottom",
-          "startLine": 2631,
-          "endLine": 2634,
+          "startLine": 2678,
+          "endLine": 2681,
           "local": 0
         },
         {
           "name": "viewport:SetData",
-          "startLine": 2635,
-          "endLine": 2646,
+          "startLine": 2682,
+          "endLine": 2693,
           "local": 0
         },
         {
           "name": "viewport:RefreshVisible",
-          "startLine": 2647,
-          "endLine": 2654,
+          "startLine": 2694,
+          "endLine": 2701,
           "local": 0
         },
         {
           "name": "viewport:GetOffset",
-          "startLine": 2655,
-          "endLine": 2655,
+          "startLine": 2702,
+          "endLine": 2702,
           "local": 0
         },
         {
           "name": "viewport:GetVisibleCount",
-          "startLine": 2656,
-          "endLine": 2656,
+          "startLine": 2703,
+          "endLine": 2703,
           "local": 0
         },
         {
           "name": "viewport:GetShownCount",
-          "startLine": 2657,
-          "endLine": 2657,
+          "startLine": 2704,
+          "endLine": 2704,
           "local": 0
         },
         {
           "name": "viewport:GetRowPool",
-          "startLine": 2658,
-          "endLine": 2658,
+          "startLine": 2705,
+          "endLine": 2705,
           "local": 0
         },
         {
           "name": "viewport:GetDataCount",
-          "startLine": 2659,
-          "endLine": 2659,
+          "startLine": 2706,
+          "endLine": 2706,
           "local": 0
         },
         {
           "name": "viewport:GetVisibleRange",
-          "startLine": 2660,
-          "endLine": 2699,
+          "startLine": 2707,
+          "endLine": 2746,
           "local": 0
         },
         {
           "name": "PluribusUIFramework:CreateCheckbox",
-          "startLine": 2700,
-          "endLine": 2728,
+          "startLine": 2747,
+          "endLine": 2775,
           "local": 0
         },
         {
           "name": "SyncVisual",
-          "startLine": 2729,
-          "endLine": 2755,
+          "startLine": 2776,
+          "endLine": 2801,
           "local": 1
         },
         {
+          "name": "GetMinimapOrbitRadius",
+          "startLine": 2802,
+          "endLine": 2807,
+          "local": 1
+        },
+        {
+          "name": "ConfigureMinimapButtonLayer",
+          "startLine": 2808,
+          "endLine": 2820,
+          "local": 1
+        },
+        {
+          "name": "SafeInvokeMinimapClick",
+          "startLine": 2821,
+          "endLine": 2834,
+          "local": 1
+        },
+        {
+          "name": "PluribusUIFramework:RepositionAllMinimapButtons",
+          "startLine": 2835,
+          "endLine": 2848,
+          "local": 0
+        },
+        {
+          "name": "PluribusUIFramework:EnsureMinimapLayoutWatcher",
+          "startLine": 2849,
+          "endLine": 2866,
+          "local": 0
+        },
+        {
           "name": "PluribusUIFramework:CreateMinimapButton",
-          "startLine": 2756,
-          "endLine": 2766,
+          "startLine": 2867,
+          "endLine": 2877,
           "local": 0
         },
         {
           "name": "PositionOnRim",
-          "startLine": 2767,
-          "endLine": 2794,
+          "startLine": 2878,
+          "endLine": 2882,
           "local": 1
         },
         {
+          "name": "btn._repositionOnRim",
+          "startLine": 2883,
+          "endLine": 2907,
+          "local": 0
+        },
+        {
           "name": "RefreshOrbDot",
-          "startLine": 2795,
-          "endLine": 2897,
+          "startLine": 2908,
+          "endLine": 2922,
+          "local": 1
+        },
+        {
+          "name": "IdleOnUpdate",
+          "startLine": 2923,
+          "endLine": 2931,
+          "local": 1
+        },
+        {
+          "name": "HandleOrbClick",
+          "startLine": 2932,
+          "endLine": 3035,
           "local": 1
         },
         {
           "name": "PluribusUIFramework:CreateSatelliteMinimapButton",
-          "startLine": 2898,
-          "endLine": 2906,
+          "startLine": 3036,
+          "endLine": 3043,
           "local": 0
         },
         {
           "name": "GetSavedAngle",
-          "startLine": 2907,
-          "endLine": 2916,
+          "startLine": 3044,
+          "endLine": 3053,
           "local": 1
         },
         {
           "name": "PositionOnRim",
-          "startLine": 2917,
-          "endLine": 2999,
+          "startLine": 3054,
+          "endLine": 3058,
           "local": 1
         },
         {
+          "name": "btn._repositionOnRim",
+          "startLine": 3059,
+          "endLine": 3160,
+          "local": 0
+        },
+        {
           "name": "PluribusUIFramework:CreateMinimapQuickButtons",
-          "startLine": 3000,
-          "endLine": 3013,
+          "startLine": 3161,
+          "endLine": 3174,
           "local": 0
         },
         {
           "name": "onClick",
-          "startLine": 3014,
-          "endLine": 3035,
+          "startLine": 3175,
+          "endLine": 3202,
           "local": 0
         },
         {
           "name": "onClick",
-          "startLine": 3036,
-          "endLine": 3056,
+          "startLine": 3203,
+          "endLine": 3226,
           "local": 0
         },
         {
           "name": "onClick",
-          "startLine": 3057,
-          "endLine": 3081,
+          "startLine": 3227,
+          "endLine": 3258,
           "local": 0
         },
         {
           "name": "onClick",
-          "startLine": 3082,
-          "endLine": 3101,
+          "startLine": 3259,
+          "endLine": 3292,
           "local": 0
         },
         {
           "name": "PluribusUIFramework:RefreshMinimapQuickButtons",
-          "startLine": 3102,
-          "endLine": 3111,
+          "startLine": 3293,
+          "endLine": 3303,
           "local": 0
         },
         {
           "name": "PluribusUIFramework:OpenCheatSheet",
-          "startLine": 3112,
-          "endLine": 3210,
+          "startLine": 3304,
+          "endLine": 3402,
           "local": 0
         },
         {
           "name": "PluribusUIFramework:ToggleCheatSheet",
-          "startLine": 3211,
-          "endLine": 3219,
+          "startLine": 3403,
+          "endLine": 3411,
           "local": 0
         },
         {
           "name": "UrlEncodeSimple",
-          "startLine": 3220,
-          "endLine": 3231,
+          "startLine": 3412,
+          "endLine": 3423,
           "local": 1
         },
         {
           "name": "PluribusUIFramework:BuildGitHubIssueURL",
-          "startLine": 3232,
-          "endLine": 3247,
+          "startLine": 3424,
+          "endLine": 3439,
           "local": 0
         },
         {
           "name": "PluribusUIFramework:OpenIssueReporter",
-          "startLine": 3248,
-          "endLine": 3274,
+          "startLine": 3440,
+          "endLine": 3466,
           "local": 0
         },
         {
           "name": "ApplyMode",
-          "startLine": 3275,
-          "endLine": 3359,
+          "startLine": 3467,
+          "endLine": 3551,
           "local": 1
         },
         {
           "name": "PluribusUIFramework:ShowNotification",
-          "startLine": 3360,
-          "endLine": 3378,
+          "startLine": 3552,
+          "endLine": 3570,
           "local": 0
         },
         {
           "name": "PluribusUIFramework:CreateVisualGauge",
-          "startLine": 3379,
-          "endLine": 3474,
+          "startLine": 3571,
+          "endLine": 3666,
           "local": 0
         },
         {
           "name": "PluribusUIFramework:CreateSplitBar",
-          "startLine": 3475,
-          "endLine": 3556,
+          "startLine": 3667,
+          "endLine": 3748,
           "local": 0
         }
       ]
@@ -5534,11 +5678,11 @@
       ]
     },
     "PluribusEconomy/Modules/HiveMarket.lua": {
-      "hash": "7eada4e27308919b0cd7d187ecaa098ae691f2d5d4122d724cdfa3df567bc8e0",
+      "hash": "3c698c22aa3a7596d5aaa10e689a9134d265c6432fccd0b8fd2edbc3f269b794",
       "addon": "PluribusEconomy",
       "lang": "lua",
-      "bytes": 121583,
-      "lines": 3321,
+      "bytes": 121713,
+      "lines": 3322,
       "summary": "Pluribus Market Engine (PluribusEconomy) — Selling, Shopping Lists, Advanced Filters, Undercut Cancel Scan, To-Do Sync & Disenchant Sniper",
       "globals": [
         "PluribusMarket"
@@ -5964,169 +6108,169 @@
         {
           "name": "PluribusMarket:BuildSellView",
           "startLine": 2189,
-          "endLine": 2230,
+          "endLine": 2231,
           "local": 0
         },
         {
           "name": "createRow",
-          "startLine": 2231,
-          "endLine": 2279,
+          "startLine": 2232,
+          "endLine": 2280,
           "local": 0
         },
         {
           "name": "bindRow",
-          "startLine": 2280,
-          "endLine": 2308,
+          "startLine": 2281,
+          "endLine": 2309,
           "local": 0
         },
         {
           "name": "OnPriceInputChange",
-          "startLine": 2309,
-          "endLine": 2413,
+          "startLine": 2310,
+          "endLine": 2414,
           "local": 1
         },
         {
           "name": "createRow",
-          "startLine": 2414,
-          "endLine": 2433,
+          "startLine": 2415,
+          "endLine": 2434,
           "local": 0
         },
         {
           "name": "bindRow",
-          "startLine": 2434,
-          "endLine": 2459,
+          "startLine": 2435,
+          "endLine": 2460,
           "local": 0
         },
         {
           "name": "PluribusMarket:BuildCancellingView",
-          "startLine": 2460,
-          "endLine": 2500,
+          "startLine": 2461,
+          "endLine": 2501,
           "local": 0
         },
         {
           "name": "createRow",
-          "startLine": 2501,
-          "endLine": 2542,
+          "startLine": 2502,
+          "endLine": 2543,
           "local": 0
         },
         {
           "name": "bindRow",
-          "startLine": 2543,
-          "endLine": 2574,
+          "startLine": 2544,
+          "endLine": 2575,
           "local": 0
         },
         {
           "name": "PluribusMarket:BuildShoppingView",
-          "startLine": 2575,
-          "endLine": 2583,
+          "startLine": 2576,
+          "endLine": 2584,
           "local": 0
         },
         {
           "name": "GetListOptions",
-          "startLine": 2584,
-          "endLine": 2645,
+          "startLine": 2585,
+          "endLine": 2646,
           "local": 1
         },
         {
           "name": "BuildCurrentFilter",
-          "startLine": 2646,
-          "endLine": 2788,
+          "startLine": 2647,
+          "endLine": 2789,
           "local": 1
         },
         {
           "name": "createRow",
-          "startLine": 2789,
-          "endLine": 2831,
+          "startLine": 2790,
+          "endLine": 2832,
           "local": 0
         },
         {
           "name": "bindRow",
-          "startLine": 2832,
-          "endLine": 2865,
+          "startLine": 2833,
+          "endLine": 2866,
           "local": 0
         },
         {
           "name": "createRow",
-          "startLine": 2866,
-          "endLine": 2914,
+          "startLine": 2867,
+          "endLine": 2915,
           "local": 0
         },
         {
           "name": "bindRow",
-          "startLine": 2915,
-          "endLine": 2959,
+          "startLine": 2916,
+          "endLine": 2960,
           "local": 0
         },
         {
           "name": "self.views.shop.syncState",
-          "startLine": 2960,
-          "endLine": 2970,
+          "startLine": 2961,
+          "endLine": 2971,
           "local": 0
         },
         {
           "name": "PluribusMarket:LayoutShoppingLists",
-          "startLine": 2971,
-          "endLine": 2994,
+          "startLine": 2972,
+          "endLine": 2995,
           "local": 0
         },
         {
           "name": "PluribusMarket:BuildDisenchantView",
-          "startLine": 2995,
-          "endLine": 3057,
+          "startLine": 2996,
+          "endLine": 3058,
           "local": 0
         },
         {
           "name": "createRow",
-          "startLine": 3058,
-          "endLine": 3096,
+          "startLine": 3059,
+          "endLine": 3097,
           "local": 0
         },
         {
           "name": "bindRow",
-          "startLine": 3097,
-          "endLine": 3126,
+          "startLine": 3098,
+          "endLine": 3127,
           "local": 0
         },
         {
           "name": "PluribusMarket:AttachToPanel",
-          "startLine": 3127,
-          "endLine": 3135,
+          "startLine": 3128,
+          "endLine": 3136,
           "local": 0
         },
         {
           "name": "PluribusMarket:HideAllViews",
-          "startLine": 3136,
-          "endLine": 3142,
+          "startLine": 3137,
+          "endLine": 3143,
           "local": 0
         },
         {
           "name": "PluribusMarket:ShowMode",
-          "startLine": 3143,
-          "endLine": 3163,
+          "startLine": 3144,
+          "endLine": 3164,
           "local": 0
         },
         {
           "name": "PluribusMarket:OpenShoppingForItem",
-          "startLine": 3164,
-          "endLine": 3176,
+          "startLine": 3165,
+          "endLine": 3177,
           "local": 0
         },
         {
           "name": "PluribusMarket:RefreshActiveView",
-          "startLine": 3177,
-          "endLine": 3254,
+          "startLine": 3178,
+          "endLine": 3255,
           "local": 0
         },
         {
           "name": "PluribusMarket:InstallBlizzardBagHook",
-          "startLine": 3255,
-          "endLine": 3273,
+          "startLine": 3256,
+          "endLine": 3274,
           "local": 0
         },
         {
           "name": "PluribusMarket:Initialize",
-          "startLine": 3274,
-          "endLine": 3321,
+          "startLine": 3275,
+          "endLine": 3322,
           "local": 0
         }
       ]
@@ -6909,11 +7053,11 @@
       ]
     },
     "PluribusGear/Modules/HiveGearJudge.lua": {
-      "hash": "721c1647216e759c4abd05f7566c78fb264f6e4a7ac30870444663b9bac820f3",
+      "hash": "20988947c7cc29d8e3a6baa772e693ababd4db8e5e141a1a8bd7f6195b0695de",
       "addon": "PluribusGear",
       "lang": "lua",
-      "bytes": 125502,
-      "lines": 2960,
+      "bytes": 129440,
+      "lines": 3085,
       "summary": "Pluribus GearAdvisor, Cap Guardian & Live Loot Tracker — Original clean-room Pluribus Suite implementation (GPLv3 License) for WoW Classic 1.12–1.15 & Warcraft Forever 1.60.1.",
       "globals": [
         "PluribusGearAdvisor",
@@ -6929,302 +7073,320 @@
       "symbols": [
         {
           "name": "L",
-          "startLine": 30,
-          "endLine": 288,
+          "startLine": 38,
+          "endLine": 296,
           "local": 1
         },
         {
           "name": "PluribusGearAdvisor:GetLiveTalentDistribution",
-          "startLine": 289,
-          "endLine": 373,
+          "startLine": 297,
+          "endLine": 381,
           "local": 0
         },
         {
           "name": "GetClassMaxArmorRank",
-          "startLine": 374,
-          "endLine": 397,
+          "startLine": 382,
+          "endLine": 405,
           "local": 1
         },
         {
           "name": "PluribusGearAdvisor:CanClassUseItem",
-          "startLine": 398,
-          "endLine": 464,
+          "startLine": 406,
+          "endLine": 472,
           "local": 0
         },
         {
           "name": "PluribusGearAdvisor:BuildUpgradeRoadmap",
-          "startLine": 465,
-          "endLine": 481,
+          "startLine": 473,
+          "endLine": 489,
           "local": 0
         },
         {
           "name": "ScanInstanceDrops",
-          "startLine": 482,
-          "endLine": 657,
+          "startLine": 490,
+          "endLine": 665,
           "local": 1
         },
         {
           "name": "PluribusGearAdvisor:GetGearDB",
-          "startLine": 658,
-          "endLine": 671,
+          "startLine": 666,
+          "endLine": 679,
           "local": 0
         },
         {
           "name": "PluribusGearAdvisor:GetActiveProfile",
-          "startLine": 672,
-          "endLine": 754,
+          "startLine": 680,
+          "endLine": 762,
           "local": 0
         },
         {
           "name": "PluribusGearAdvisor:AdjustCustomWeight",
-          "startLine": 755,
-          "endLine": 766,
+          "startLine": 763,
+          "endLine": 774,
           "local": 0
         },
         {
           "name": "PluribusGearAdvisor:ResetCustomWeights",
-          "startLine": 767,
-          "endLine": 777,
+          "startLine": 775,
+          "endLine": 785,
           "local": 0
         },
         {
           "name": "PluribusGearAdvisor:GetScanTooltip",
-          "startLine": 778,
-          "endLine": 787,
+          "startLine": 786,
+          "endLine": 795,
           "local": 0
         },
         {
           "name": "PluribusGearAdvisor:ParseTooltipLine",
-          "startLine": 788,
-          "endLine": 864,
+          "startLine": 796,
+          "endLine": 872,
+          "local": 0
+        },
+        {
+          "name": "PluribusGearAdvisor:InvalidateGearCaches",
+          "startLine": 873,
+          "endLine": 885,
           "local": 0
         },
         {
           "name": "PluribusGearAdvisor:ExtractItemStats",
-          "startLine": 865,
-          "endLine": 912,
+          "startLine": 886,
+          "endLine": 970,
           "local": 0
         },
         {
           "name": "takeMax",
-          "startLine": 913,
-          "endLine": 950,
+          "startLine": 971,
+          "endLine": 1007,
           "local": 1
         },
         {
           "name": "PluribusGearAdvisor:GetCurrentCapTotals",
-          "startLine": 951,
-          "endLine": 976,
+          "startLine": 1008,
+          "endLine": 1043,
           "local": 0
         },
         {
           "name": "PluribusGearAdvisor:ScoreItem",
-          "startLine": 977,
-          "endLine": 1069,
+          "startLine": 1044,
+          "endLine": 1136,
           "local": 0
         },
         {
           "name": "PluribusGearAdvisor:GetGearSimDB",
-          "startLine": 1070,
-          "endLine": 1076,
+          "startLine": 1137,
+          "endLine": 1143,
           "local": 0
         },
         {
           "name": "PluribusGearAdvisor:GetSelectedSimRole",
-          "startLine": 1077,
-          "endLine": 1090,
+          "startLine": 1144,
+          "endLine": 1157,
           "local": 0
         },
         {
           "name": "PluribusGearAdvisor:CycleSimRole",
-          "startLine": 1091,
-          "endLine": 1109,
-          "local": 0
-        },
-        {
-          "name": "PluribusGearAdvisor:GetActiveGearSimProfile",
-          "startLine": 1110,
-          "endLine": 1140,
-          "local": 0
-        },
-        {
-          "name": "PluribusGearAdvisor:GetEquippedSetCounts",
-          "startLine": 1141,
-          "endLine": 1155,
-          "local": 0
-        },
-        {
-          "name": "PluribusGearAdvisor:GetGearSimGuide",
-          "startLine": 1156,
-          "endLine": 1164,
-          "local": 0
-        },
-        {
-          "name": "PluribusGearAdvisor:GetSimSlotRankingList",
-          "startLine": 1165,
+          "startLine": 1158,
           "endLine": 1176,
           "local": 0
         },
         {
-          "name": "PluribusGearAdvisor:ScoreSimSetBonus",
+          "name": "PluribusGearAdvisor:GetActiveGearSimProfile",
           "startLine": 1177,
-          "endLine": 1191,
-          "local": 0
-        },
-        {
-          "name": "PluribusGearAdvisor:GetGearSimRankInfo",
-          "startLine": 1192,
           "endLine": 1214,
           "local": 0
         },
         {
-          "name": "PluribusGearAdvisor:EvaluateItem",
+          "name": "PluribusGearAdvisor:GetEquippedSetCounts",
           "startLine": 1215,
-          "endLine": 1357,
+          "endLine": 1239,
+          "local": 0
+        },
+        {
+          "name": "PluribusGearAdvisor:GetGearSimGuide",
+          "startLine": 1240,
+          "endLine": 1248,
+          "local": 0
+        },
+        {
+          "name": "PluribusGearAdvisor:GetSimSlotRankingList",
+          "startLine": 1249,
+          "endLine": 1260,
+          "local": 0
+        },
+        {
+          "name": "PluribusGearAdvisor:ScoreSimSetBonus",
+          "startLine": 1261,
+          "endLine": 1275,
+          "local": 0
+        },
+        {
+          "name": "PluribusGearAdvisor:GetGearSimRankInfo",
+          "startLine": 1276,
+          "endLine": 1298,
+          "local": 0
+        },
+        {
+          "name": "PluribusGearAdvisor:EvaluateItem",
+          "startLine": 1299,
+          "endLine": 1469,
           "local": 0
         },
         {
           "name": "PluribusGearAdvisor:SnapshotMyGearForAlts",
-          "startLine": 1358,
-          "endLine": 1391,
+          "startLine": 1470,
+          "endLine": 1503,
           "local": 0
         },
         {
           "name": "PluribusGearAdvisor:GetAltUpgradesForItem",
-          "startLine": 1392,
-          "endLine": 1418,
+          "startLine": 1504,
+          "endLine": 1530,
           "local": 0
         },
         {
           "name": "PluribusGearAdvisor:GetEquippableBagUpgrades",
-          "startLine": 1419,
-          "endLine": 1449,
+          "startLine": 1531,
+          "endLine": 1561,
           "local": 0
         },
         {
           "name": "PluribusGearAdvisor:GetUpcomingBagUpgrades",
-          "startLine": 1450,
-          "endLine": 1481,
+          "startLine": 1562,
+          "endLine": 1593,
           "local": 0
         },
         {
           "name": "PluribusGearAdvisor:UpdateItemArrowBadge",
-          "startLine": 1482,
-          "endLine": 1519,
+          "startLine": 1594,
+          "endLine": 1634,
           "local": 0
         },
         {
+          "name": "PluribusGearAdvisor:ScheduleBagUpgradeArrowsRefresh",
+          "startLine": 1635,
+          "endLine": 1637,
+          "local": 0
+        },
+        {
+          "name": "RunRefresh",
+          "startLine": 1638,
+          "endLine": 1648,
+          "local": 1
+        },
+        {
           "name": "PluribusGearAdvisor:RefreshBagUpgradeArrows",
-          "startLine": 1520,
-          "endLine": 1588,
+          "startLine": 1649,
+          "endLine": 1717,
           "local": 0
         },
         {
           "name": "PluribusGearAdvisor:GetSessionRates",
-          "startLine": 1589,
-          "endLine": 1604,
+          "startLine": 1718,
+          "endLine": 1733,
           "local": 0
         },
         {
           "name": "PluribusGearAdvisor:ToggleXPBar",
-          "startLine": 1605,
-          "endLine": 1647,
+          "startLine": 1734,
+          "endLine": 1776,
           "local": 0
         },
         {
           "name": "onResize",
-          "startLine": 1648,
-          "endLine": 1670,
+          "startLine": 1777,
+          "endLine": 1799,
           "local": 0
         },
         {
           "name": "PluribusGearAdvisor:RefreshXPBar",
-          "startLine": 1671,
-          "endLine": 1688,
+          "startLine": 1800,
+          "endLine": 1817,
           "local": 0
         },
         {
           "name": "PluribusGearAdvisor:RenderPanel",
-          "startLine": 1689,
-          "endLine": 1884,
+          "startLine": 1818,
+          "endLine": 2013,
           "local": 0
         },
         {
           "name": "onClick",
-          "startLine": 1885,
-          "endLine": 2104,
+          "startLine": 2014,
+          "endLine": 2233,
           "local": 0
         },
         {
           "name": "RenderRoadmapRow",
-          "startLine": 2105,
-          "endLine": 2281,
+          "startLine": 2234,
+          "endLine": 2410,
           "local": 1
         },
         {
           "name": "PluribusGearAdvisor:RefreshQuestRewardBadges",
-          "startLine": 2282,
-          "endLine": 2314,
+          "startLine": 2411,
+          "endLine": 2443,
           "local": 0
         },
         {
           "name": "PluribusGearAdvisor:ToggleLootTracker",
-          "startLine": 2315,
-          "endLine": 2379,
+          "startLine": 2444,
+          "endLine": 2508,
           "local": 0
         },
         {
           "name": "onResize",
-          "startLine": 2380,
-          "endLine": 2405,
+          "startLine": 2509,
+          "endLine": 2534,
           "local": 0
         },
         {
           "name": "PluribusGearAdvisor:RefreshLootTracker",
-          "startLine": 2406,
-          "endLine": 2438,
+          "startLine": 2535,
+          "endLine": 2567,
           "local": 0
         },
         {
           "name": "PluribusGearAdvisor:NavigateToItemSource",
-          "startLine": 2439,
-          "endLine": 2455,
+          "startLine": 2568,
+          "endLine": 2584,
           "local": 0
         },
         {
           "name": "PluribusGearAdvisor:OpenCharacterPanel",
-          "startLine": 2456,
-          "endLine": 2470,
+          "startLine": 2585,
+          "endLine": 2599,
           "local": 0
         },
         {
           "name": "PluribusGearAdvisor:EnsureCharacterDrawer",
-          "startLine": 2471,
-          "endLine": 2531,
+          "startLine": 2600,
+          "endLine": 2660,
           "local": 0
         },
         {
           "name": "PluribusGearAdvisor:RefreshCharacterDrawer",
-          "startLine": 2532,
-          "endLine": 2715,
+          "startLine": 2661,
+          "endLine": 2844,
           "local": 0
         },
         {
           "name": "PluribusGearAdvisor:RefreshTalentOverlay",
-          "startLine": 2716,
-          "endLine": 2816,
+          "startLine": 2845,
+          "endLine": 2945,
           "local": 0
         },
         {
           "name": "PluribusGearAdvisor:HookTalentFrame",
-          "startLine": 2817,
-          "endLine": 2829,
+          "startLine": 2946,
+          "endLine": 2958,
           "local": 0
         },
         {
           "name": "PluribusGearAdvisor:Initialize",
-          "startLine": 2830,
-          "endLine": 2960,
+          "startLine": 2959,
+          "endLine": 3085,
           "local": 0
         }
       ]
@@ -8137,11 +8299,11 @@
       ]
     },
     "PluribusInventory/Modules/HiveInventory.lua": {
-      "hash": "ecb4747725a2e4942772e3b8f8ccbe155ce6ac4e1c6928ba1dacf0c428bd6e2d",
+      "hash": "08d557f5ecb3873e98cd533ab26c91a7effe9520389eaac1207bcc4858c41d0b",
       "addon": "PluribusInventory",
       "lang": "lua",
-      "bytes": 122734,
-      "lines": 3361,
+      "bytes": 125392,
+      "lines": 3450,
       "summary": "PluribusHive Inventory & Bank Sharing Module — Tracks all Alts & Guildmates' bags + bank (if allowed, default ON)",
       "globals": [
         "PluribusHiveInventory"
@@ -8426,277 +8588,301 @@
         {
           "name": "PluribusHiveInventory:RefreshBagToolsDrawer",
           "startLine": 1071,
-          "endLine": 1161,
+          "endLine": 1162,
           "local": 0
         },
         {
           "name": "onSelect",
-          "startLine": 1162,
-          "endLine": 1290,
+          "startLine": 1163,
+          "endLine": 1291,
           "local": 0
         },
         {
           "name": "GetHiddenBagParent",
-          "startLine": 1291,
-          "endLine": 1301,
+          "startLine": 1292,
+          "endLine": 1302,
           "local": 1
         },
         {
           "name": "PluribusHiveInventory:SyncNativeBagSuppression",
-          "startLine": 1302,
-          "endLine": 1314,
+          "startLine": 1303,
+          "endLine": 1315,
           "local": 0
         },
         {
           "name": "ApplyParent",
-          "startLine": 1315,
-          "endLine": 1337,
+          "startLine": 1316,
+          "endLine": 1338,
           "local": 1
         },
         {
           "name": "PluribusHiveInventory:HideNativeContainers",
-          "startLine": 1338,
-          "endLine": 1341,
+          "startLine": 1339,
+          "endLine": 1342,
           "local": 0
         },
         {
           "name": "PluribusHiveInventory:SyncNativeBagHooks",
-          "startLine": 1342,
-          "endLine": 1353,
+          "startLine": 1343,
+          "endLine": 1354,
           "local": 0
         },
         {
           "name": "GetOrCreateBagSlotButton",
-          "startLine": 1354,
-          "endLine": 1468,
+          "startLine": 1355,
+          "endLine": 1469,
           "local": 1
         },
         {
           "name": "SetSlotBorderColor",
-          "startLine": 1469,
-          "endLine": 1480,
+          "startLine": 1470,
+          "endLine": 1481,
           "local": 1
         },
         {
           "name": "UpdateSlotCooldown",
-          "startLine": 1481,
-          "endLine": 1501,
+          "startLine": 1482,
+          "endLine": 1502,
           "local": 1
         },
         {
           "name": "PluribusHiveInventory:EnsureUnifiedBagWindow",
-          "startLine": 1502,
-          "endLine": 1568,
+          "startLine": 1503,
+          "endLine": 1569,
           "local": 0
         },
         {
           "name": "onSelect",
-          "startLine": 1569,
-          "endLine": 1673,
+          "startLine": 1570,
+          "endLine": 1674,
           "local": 0
         },
         {
           "name": "onResize",
-          "startLine": 1674,
-          "endLine": 1692,
+          "startLine": 1675,
+          "endLine": 1693,
           "local": 0
         },
         {
           "name": "PluribusHiveInventory:EnsureTrashManagerWindow",
-          "startLine": 1693,
-          "endLine": 1738,
+          "startLine": 1694,
+          "endLine": 1739,
           "local": 0
         },
         {
           "name": "onResize",
-          "startLine": 1739,
-          "endLine": 1751,
+          "startLine": 1740,
+          "endLine": 1752,
           "local": 0
         },
         {
           "name": "PluribusHiveInventory:RefreshTrashManagerWindow",
-          "startLine": 1752,
-          "endLine": 1791,
+          "startLine": 1753,
+          "endLine": 1792,
           "local": 0
         },
         {
           "name": "PluribusHiveInventory:ToggleTrashManagerWindow",
-          "startLine": 1792,
-          "endLine": 1808,
+          "startLine": 1793,
+          "endLine": 1809,
           "local": 0
         },
         {
+          "name": "PluribusHiveInventory:ScheduleUnifiedBagRefresh",
+          "startLine": 1810,
+          "endLine": 1815,
+          "local": 0
+        },
+        {
+          "name": "Run",
+          "startLine": 1816,
+          "endLine": 1833,
+          "local": 1
+        },
+        {
+          "name": "PluribusHiveInventory:PrewarmUnifiedBagSlots",
+          "startLine": 1834,
+          "endLine": 1857,
+          "local": 0
+        },
+        {
+          "name": "Step",
+          "startLine": 1858,
+          "endLine": 1875,
+          "local": 1
+        },
+        {
           "name": "PluribusHiveInventory:RefreshUnifiedBagWindow",
-          "startLine": 1809,
-          "endLine": 2000,
+          "startLine": 1876,
+          "endLine": 2092,
           "local": 0
         },
         {
           "name": "PluribusHiveInventory:ToggleUnifiedBagWindow",
-          "startLine": 2001,
-          "endLine": 2024,
+          "startLine": 2093,
+          "endLine": 2116,
           "local": 0
         },
         {
           "name": "SuppressOffscreenNativeFrame",
-          "startLine": 2025,
-          "endLine": 2061,
+          "startLine": 2117,
+          "endLine": 2153,
           "local": 1
         },
         {
           "name": "PluribusHiveInventory:IsUnifiedUIEnabled",
-          "startLine": 2062,
-          "endLine": 2066,
+          "startLine": 2154,
+          "endLine": 2158,
           "local": 0
         },
         {
           "name": "PluribusHiveInventory:IsUnifiedGuildBankActive",
-          "startLine": 2067,
-          "endLine": 2077,
+          "startLine": 2159,
+          "endLine": 2169,
           "local": 0
         },
         {
           "name": "SetBankSlotBorderColor",
-          "startLine": 2078,
-          "endLine": 2090,
+          "startLine": 2170,
+          "endLine": 2182,
           "local": 1
         },
         {
           "name": "GetOrCreateBankSlotButton",
-          "startLine": 2091,
-          "endLine": 2171,
+          "startLine": 2183,
+          "endLine": 2263,
           "local": 1
         },
         {
           "name": "PluribusHiveInventory:EnsureUnifiedBankWindow",
-          "startLine": 2172,
-          "endLine": 2235,
+          "startLine": 2264,
+          "endLine": 2327,
           "local": 0
         },
         {
           "name": "onSelect",
-          "startLine": 2236,
-          "endLine": 2328,
+          "startLine": 2328,
+          "endLine": 2420,
           "local": 0
         },
         {
           "name": "onResize",
-          "startLine": 2329,
-          "endLine": 2347,
+          "startLine": 2421,
+          "endLine": 2439,
           "local": 0
         },
         {
           "name": "PluribusHiveInventory:RefreshUnifiedBankWindow",
-          "startLine": 2348,
-          "endLine": 2516,
+          "startLine": 2440,
+          "endLine": 2614,
           "local": 0
         },
         {
           "name": "PluribusHiveInventory:OpenUnifiedBankWindow",
-          "startLine": 2517,
-          "endLine": 2535,
+          "startLine": 2615,
+          "endLine": 2633,
           "local": 0
         },
         {
           "name": "PluribusHiveInventory:CloseUnifiedBankWindow",
-          "startLine": 2536,
-          "endLine": 2551,
+          "startLine": 2634,
+          "endLine": 2649,
           "local": 0
         },
         {
           "name": "CreateGuildBankSlotButton",
-          "startLine": 2552,
-          "endLine": 2590,
+          "startLine": 2650,
+          "endLine": 2688,
           "local": 1
         },
         {
           "name": "gbSlot:SetBorderRGB",
-          "startLine": 2591,
-          "endLine": 2627,
+          "startLine": 2689,
+          "endLine": 2725,
           "local": 0
         },
         {
           "name": "selfSlot.SplitStack",
-          "startLine": 2628,
-          "endLine": 2652,
+          "startLine": 2726,
+          "endLine": 2750,
           "local": 0
         },
         {
           "name": "PluribusHiveInventory:EnsureUnifiedGuildBankWindow",
-          "startLine": 2653,
-          "endLine": 2850,
+          "startLine": 2751,
+          "endLine": 2948,
           "local": 0
         },
         {
           "name": "onResize",
-          "startLine": 2851,
-          "endLine": 2871,
+          "startLine": 2949,
+          "endLine": 2969,
           "local": 0
         },
         {
           "name": "PluribusHiveInventory:RefreshUnifiedGuildBankTaxStrip",
-          "startLine": 2872,
-          "endLine": 2912,
+          "startLine": 2970,
+          "endLine": 3010,
           "local": 0
         },
         {
           "name": "PluribusHiveInventory:RefreshUnifiedGuildBankWindow",
-          "startLine": 2913,
-          "endLine": 3077,
+          "startLine": 3011,
+          "endLine": 3175,
           "local": 0
         },
         {
           "name": "PluribusHiveInventory:OpenUnifiedGuildBankWindow",
-          "startLine": 3078,
-          "endLine": 3102,
+          "startLine": 3176,
+          "endLine": 3200,
           "local": 0
         },
         {
           "name": "PluribusHiveInventory:CloseUnifiedGuildBankWindow",
-          "startLine": 3103,
-          "endLine": 3109,
+          "startLine": 3201,
+          "endLine": 3207,
           "local": 0
         },
         {
           "name": "PluribusHiveInventory:Initialize",
-          "startLine": 3110,
-          "endLine": 3185,
+          "startLine": 3208,
+          "endLine": 3283,
           "local": 0
         },
         {
           "name": "OnMerchantOpened",
-          "startLine": 3186,
-          "endLine": 3191,
+          "startLine": 3284,
+          "endLine": 3289,
           "local": 1
         },
         {
           "name": "RunMerchantQoL",
-          "startLine": 3192,
-          "endLine": 3205,
+          "startLine": 3290,
+          "endLine": 3303,
           "local": 1
         },
         {
           "name": "OnBankOpened",
-          "startLine": 3206,
-          "endLine": 3214,
+          "startLine": 3304,
+          "endLine": 3312,
           "local": 1
         },
         {
           "name": "OnBankClosed",
-          "startLine": 3215,
-          "endLine": 3221,
+          "startLine": 3313,
+          "endLine": 3319,
           "local": 1
         },
         {
           "name": "OnGuildBankOpened",
-          "startLine": 3222,
-          "endLine": 3232,
+          "startLine": 3320,
+          "endLine": 3330,
           "local": 1
         },
         {
           "name": "OnGuildBankClosed",
-          "startLine": 3233,
-          "endLine": 3361,
+          "startLine": 3331,
+          "endLine": 3450,
           "local": 1
         }
       ]
@@ -9387,11 +9573,11 @@
       ]
     },
     "PluribusLoot/Modules/HiveCodex.lua": {
-      "hash": "b40e9697bb7d52c933677647b016dab073b68c7b35583d25869d47fa8af44178",
+      "hash": "d455cbcbac8d36d5d4f043ef433f3cfa5e2b68594f3fe6b8f33d520aac2b581a",
       "addon": "PluribusLoot",
       "lang": "lua",
-      "bytes": 92347,
-      "lines": 1626,
+      "bytes": 106960,
+      "lines": 1978,
       "summary": "Pluribus Codex: Attunement Chronicle, Auto-WorldMap Instance Atlas, Dungeon Quest Prep & Encounter Journal — Original Pluribus Suite implementation for Warcraft Forever 1.60.1 (TOC",
       "globals": [
         "PluribusCodex"
@@ -9404,170 +9590,200 @@
       "symbols": [
         {
           "name": "PluribusCodex:SaveConfig",
-          "startLine": 582,
-          "endLine": 587,
+          "startLine": 672,
+          "endLine": 677,
           "local": 0
         },
         {
           "name": "PluribusCodex:LoadConfig",
-          "startLine": 588,
-          "endLine": 596,
+          "startLine": 678,
+          "endLine": 686,
           "local": 0
         },
         {
+          "name": "PluribusCodex:HasItemAnywhere",
+          "startLine": 687,
+          "endLine": 712,
+          "local": 0
+        },
+        {
+          "name": "ScanKeyring",
+          "startLine": 713,
+          "endLine": 742,
+          "local": 1
+        },
+        {
           "name": "PluribusCodex:IsQuestCompleted",
-          "startLine": 597,
-          "endLine": 609,
+          "startLine": 743,
+          "endLine": 760,
           "local": 0
         },
         {
           "name": "PluribusCodex:IsQuestInLog",
-          "startLine": 610,
-          "endLine": 647,
+          "startLine": 761,
+          "endLine": 798,
           "local": 0
         },
         {
           "name": "PluribusCodex:IsStepComplete",
-          "startLine": 648,
-          "endLine": 659,
+          "startLine": 799,
+          "endLine": 824,
+          "local": 0
+        },
+        {
+          "name": "PluribusCodex:GetVisibleAttunements",
+          "startLine": 825,
+          "endLine": 836,
           "local": 0
         },
         {
           "name": "PluribusCodex:GetChainProgress",
-          "startLine": 660,
-          "endLine": 673,
+          "startLine": 837,
+          "endLine": 851,
           "local": 0
         },
         {
           "name": "PluribusCodex:GetInstanceById",
-          "startLine": 674,
-          "endLine": 680,
+          "startLine": 852,
+          "endLine": 858,
           "local": 0
         },
         {
           "name": "PluribusCodex:GetCurrentInstanceMatch",
-          "startLine": 681,
-          "endLine": 713,
+          "startLine": 859,
+          "endLine": 891,
           "local": 0
         },
         {
           "name": "PluribusCodex:BroadcastMyAttunements",
-          "startLine": 714,
-          "endLine": 729,
+          "startLine": 892,
+          "endLine": 907,
           "local": 0
         },
         {
           "name": "PluribusCodex:HandleHiveAttuneMessage",
-          "startLine": 730,
-          "endLine": 743,
+          "startLine": 908,
+          "endLine": 921,
           "local": 0
         },
         {
-          "name": "DrawCorridorLine",
-          "startLine": 744,
-          "endLine": 764,
-          "local": 1
+          "name": "PluribusCodex:GetInstanceFloors",
+          "startLine": 922,
+          "endLine": 928,
+          "local": 0
+        },
+        {
+          "name": "PluribusCodex:GetActiveFloorForInstance",
+          "startLine": 929,
+          "endLine": 950,
+          "local": 0
+        },
+        {
+          "name": "PluribusCodex:ResolveRealMapTiles",
+          "startLine": 951,
+          "endLine": 1002,
+          "local": 0
         },
         {
           "name": "PluribusCodex:RenderAtlasMapInto",
-          "startLine": 765,
-          "endLine": 857,
+          "startLine": 1003,
+          "endLine": 1196,
           "local": 0
         },
         {
           "name": "PluribusCodex:EnsureWorldMapOverlay",
-          "startLine": 858,
-          "endLine": 934,
+          "startLine": 1197,
+          "endLine": 1273,
           "local": 0
         },
         {
           "name": "PluribusCodex:UpdateWorldMapOverlay",
-          "startLine": 935,
-          "endLine": 1014,
+          "startLine": 1274,
+          "endLine": 1353,
           "local": 0
         },
         {
           "name": "PluribusCodex:HookWorldMap",
-          "startLine": 1015,
-          "endLine": 1036,
+          "startLine": 1354,
+          "endLine": 1375,
           "local": 0
         },
         {
           "name": "PluribusCodex:RouteToLocation",
-          "startLine": 1037,
-          "endLine": 1051,
+          "startLine": 1376,
+          "endLine": 1390,
           "local": 0
         },
         {
           "name": "PluribusCodex:BuildDungeonPrepSteps",
-          "startLine": 1052,
-          "endLine": 1112,
+          "startLine": 1391,
+          "endLine": 1451,
           "local": 0
         },
         {
           "name": "PluribusCodex:EnsurePrepTrackerFrame",
-          "startLine": 1113,
-          "endLine": 1134,
+          "startLine": 1452,
+          "endLine": 1473,
           "local": 0
         },
         {
           "name": "onResize",
-          "startLine": 1135,
-          "endLine": 1147,
+          "startLine": 1474,
+          "endLine": 1486,
           "local": 0
         },
         {
           "name": "PluribusCodex:StartDungeonQuestPrepRoute",
-          "startLine": 1148,
-          "endLine": 1181,
+          "startLine": 1487,
+          "endLine": 1520,
           "local": 0
         },
         {
           "name": "PluribusCodex:RefreshPrepTracker",
-          "startLine": 1182,
-          "endLine": 1290,
+          "startLine": 1521,
+          "endLine": 1629,
           "local": 0
         },
         {
           "name": "PluribusCodex:CreateWindow",
-          "startLine": 1291,
-          "endLine": 1346,
+          "startLine": 1630,
+          "endLine": 1685,
           "local": 0
         },
         {
           "name": "onResize",
-          "startLine": 1347,
-          "endLine": 1359,
+          "startLine": 1686,
+          "endLine": 1698,
           "local": 0
         },
         {
           "name": "PluribusCodex:Open",
-          "startLine": 1360,
-          "endLine": 1367,
+          "startLine": 1699,
+          "endLine": 1706,
           "local": 0
         },
         {
           "name": "PluribusCodex:Toggle",
-          "startLine": 1368,
-          "endLine": 1377,
+          "startLine": 1707,
+          "endLine": 1716,
           "local": 0
         },
         {
           "name": "PluribusCodex:RefreshWindow",
-          "startLine": 1378,
-          "endLine": 1572,
+          "startLine": 1717,
+          "endLine": 1917,
           "local": 0
         },
         {
           "name": "fmt",
-          "startLine": 1573,
-          "endLine": 1587,
+          "startLine": 1918,
+          "endLine": 1932,
           "local": 1
         },
         {
           "name": "PluribusCodex:Initialize",
-          "startLine": 1588,
-          "endLine": 1626,
+          "startLine": 1933,
+          "endLine": 1978,
           "local": 0
         }
       ]
@@ -9855,11 +10071,11 @@
       ]
     },
     "PluribusNavigation/Modules/HiveForever.lua": {
-      "hash": "904fa94dabd6f1f90ff6aac2350abc08f311d8fd3a59dedf4b30ecd2f7ee0862",
+      "hash": "ca48ea7f41ebb962e05d05d5d3981aa8c140ba3cb603c33e9243d83c2438f894",
       "addon": "PluribusNavigation",
       "lang": "lua",
-      "bytes": 54960,
-      "lines": 1417,
+      "bytes": 55760,
+      "lines": 1432,
       "summary": "Pluribus Wayfinder — Journey, SkillUp, Adventure, GearQuest & Harvest Paths — Original clean-room implementation for the Pluribus Suite (GPLv3 License).",
       "globals": [
         "PluribusHiveForever"
@@ -10071,49 +10287,49 @@
         {
           "name": "PluribusHiveForever:UpdateTracker",
           "startLine": 717,
-          "endLine": 811,
+          "endLine": 826,
           "local": 0
         },
         {
           "name": "PluribusHiveForever:CreateWindow",
-          "startLine": 812,
-          "endLine": 859,
+          "startLine": 827,
+          "endLine": 874,
           "local": 0
         },
         {
           "name": "onResize",
-          "startLine": 860,
-          "endLine": 872,
+          "startLine": 875,
+          "endLine": 887,
           "local": 0
         },
         {
           "name": "PluribusHiveForever:Open",
-          "startLine": 873,
-          "endLine": 880,
+          "startLine": 888,
+          "endLine": 895,
           "local": 0
         },
         {
           "name": "PluribusHiveForever:Toggle",
-          "startLine": 881,
-          "endLine": 890,
+          "startLine": 896,
+          "endLine": 905,
           "local": 0
         },
         {
           "name": "PluribusHiveForever:RefreshWindow",
-          "startLine": 891,
-          "endLine": 1326,
+          "startLine": 906,
+          "endLine": 1341,
           "local": 0
         },
         {
           "name": "IsGatherItem",
-          "startLine": 1327,
-          "endLine": 1341,
+          "startLine": 1342,
+          "endLine": 1356,
           "local": 1
         },
         {
           "name": "PluribusHiveForever:Initialize",
-          "startLine": 1342,
-          "endLine": 1417,
+          "startLine": 1357,
+          "endLine": 1432,
           "local": 0
         }
       ]
@@ -10222,11 +10438,11 @@
       ]
     },
     "PluribusNavigation/Modules/HiveNavigation.lua": {
-      "hash": "ff6fdfb0d0f8f7dabb30ddd85c42e51c40258c4225853045aeee27ee78042899",
+      "hash": "85626d7e2ca1389eb9a9c2f759c4f84ba54acb26503d1c460781305e8325232e",
       "addon": "PluribusNavigation",
       "lang": "lua",
-      "bytes": 88377,
-      "lines": 2192,
+      "bytes": 96637,
+      "lines": 2413,
       "summary": "PluribusCore HiveNavigation UI, Smart Multi-Modal Pathfinder Compass & Persistent World Map Pins — 1. Turn-by-turn Compass Arrow HUD powered by PluribusHivePathfinder (points along",
       "globals": [
         "PluribusNavigationUI",
@@ -10242,294 +10458,330 @@
       "symbols": [
         {
           "name": "L",
-          "startLine": 36,
-          "endLine": 76,
+          "startLine": 41,
+          "endLine": 81,
           "local": 1
         },
         {
           "name": "PluribusNavigationUI:GetPinsDB",
-          "startLine": 77,
-          "endLine": 86,
+          "startLine": 82,
+          "endLine": 91,
           "local": 0
         },
         {
           "name": "PluribusNavigationUI:AddPin",
-          "startLine": 87,
-          "endLine": 111,
+          "startLine": 92,
+          "endLine": 116,
           "local": 0
         },
         {
           "name": "PluribusNavigationUI:DeletePin",
-          "startLine": 112,
-          "endLine": 127,
+          "startLine": 117,
+          "endLine": 132,
           "local": 0
         },
         {
           "name": "PluribusNavigationUI:ClearAllPins",
-          "startLine": 128,
-          "endLine": 135,
+          "startLine": 133,
+          "endLine": 140,
           "local": 0
         },
         {
           "name": "PluribusNavigationUI:GetCurrentViewedMapContext",
-          "startLine": 136,
-          "endLine": 158,
+          "startLine": 141,
+          "endLine": 163,
           "local": 0
         },
         {
           "name": "PluribusNavigationUI:GetWorldMapCanvas",
-          "startLine": 159,
-          "endLine": 171,
+          "startLine": 164,
+          "endLine": 176,
           "local": 0
         },
         {
           "name": "ZonesMatchCanonical",
-          "startLine": 172,
-          "endLine": 179,
+          "startLine": 177,
+          "endLine": 184,
+          "local": 1
+        },
+        {
+          "name": "ApplySolidTexture",
+          "startLine": 185,
+          "endLine": 194,
+          "local": 1
+        },
+        {
+          "name": "PluribusNavigationUI:ScheduleWorldMapRefresh",
+          "startLine": 195,
+          "endLine": 201,
+          "local": 0
+        },
+        {
+          "name": "RunRefresh",
+          "startLine": 202,
+          "endLine": 218,
           "local": 1
         },
         {
           "name": "PluribusNavigationUI:RefreshWorldMapPins",
-          "startLine": 180,
-          "endLine": 311,
+          "startLine": 219,
+          "endLine": 370,
           "local": 0
         },
         {
           "name": "GetRouteModeColor",
-          "startLine": 312,
-          "endLine": 316,
+          "startLine": 371,
+          "endLine": 375,
           "local": 1
         },
         {
           "name": "GetSegmentVisualMode",
-          "startLine": 317,
-          "endLine": 328,
+          "startLine": 376,
+          "endLine": 387,
           "local": 1
         },
         {
           "name": "PluribusNavigationUI:HideWorldMapRoutePath",
-          "startLine": 329,
-          "endLine": 343,
+          "startLine": 388,
+          "endLine": 405,
           "local": 0
         },
         {
           "name": "PluribusNavigationUI:RefreshWorldMapDynamicStops",
-          "startLine": 344,
-          "endLine": 417,
+          "startLine": 406,
+          "endLine": 485,
           "local": 0
         },
         {
           "name": "PluribusNavigationUI:RefreshWorldMapRoutePath",
-          "startLine": 418,
-          "endLine": 634,
+          "startLine": 486,
+          "endLine": 750,
           "local": 0
         },
         {
+          "name": "ClipSegmentToCircle",
+          "startLine": 751,
+          "endLine": 774,
+          "local": 1
+        },
+        {
           "name": "PluribusNavigationUI:HideMinimapRoutePath",
-          "startLine": 635,
-          "endLine": 646,
+          "startLine": 775,
+          "endLine": 786,
           "local": 0
         },
         {
           "name": "PluribusNavigationUI:EnsureMinimapRouteLayer",
-          "startLine": 647,
-          "endLine": 675,
+          "startLine": 787,
+          "endLine": 815,
           "local": 0
         },
         {
           "name": "PluribusNavigationUI:UpdateMinimapRoutePath",
-          "startLine": 676,
-          "endLine": 729,
+          "startLine": 816,
+          "endLine": 894,
           "local": 0
         },
         {
+          "name": "RotateIfNeeded",
+          "startLine": 895,
+          "endLine": 901,
+          "local": 1
+        },
+        {
           "name": "ProjectToMinimap",
-          "startLine": 730,
-          "endLine": 824,
+          "startLine": 902,
+          "endLine": 914,
+          "local": 1
+        },
+        {
+          "name": "PlaceMinimapDot",
+          "startLine": 915,
+          "endLine": 1010,
           "local": 1
         },
         {
           "name": "PluribusNavigationUI:HideWorldPathOverlay",
-          "startLine": 825,
-          "endLine": 833,
+          "startLine": 1011,
+          "endLine": 1019,
           "local": 0
         },
         {
           "name": "PluribusNavigationUI:EnsureWorldPathOverlay",
-          "startLine": 834,
-          "endLine": 865,
+          "startLine": 1020,
+          "endLine": 1051,
           "local": 0
         },
         {
           "name": "PluribusNavigationUI:UpdateWorldPathOverlay",
-          "startLine": 866,
-          "endLine": 1023,
+          "startLine": 1052,
+          "endLine": 1209,
           "local": 0
         },
         {
           "name": "PluribusNavigationUI:RecomputeActiveRoute",
-          "startLine": 1024,
-          "endLine": 1037,
+          "startLine": 1210,
+          "endLine": 1223,
           "local": 0
         },
         {
           "name": "PluribusNavigationUI:ShowCompassContextMenu",
-          "startLine": 1038,
-          "endLine": 1064,
+          "startLine": 1224,
+          "endLine": 1250,
           "local": 0
         },
         {
           "name": "fn",
-          "startLine": 1065,
-          "endLine": 1073,
+          "startLine": 1251,
+          "endLine": 1259,
           "local": 0
         },
         {
           "name": "fn",
-          "startLine": 1074,
-          "endLine": 1085,
+          "startLine": 1260,
+          "endLine": 1271,
           "local": 0
         },
         {
           "name": "fn",
-          "startLine": 1086,
-          "endLine": 1096,
+          "startLine": 1272,
+          "endLine": 1282,
           "local": 0
         },
         {
           "name": "fn",
-          "startLine": 1097,
-          "endLine": 1103,
+          "startLine": 1283,
+          "endLine": 1289,
           "local": 0
         },
         {
           "name": "fn",
-          "startLine": 1104,
-          "endLine": 1112,
+          "startLine": 1290,
+          "endLine": 1298,
           "local": 0
         },
         {
           "name": "fn",
-          "startLine": 1113,
-          "endLine": 1120,
+          "startLine": 1299,
+          "endLine": 1306,
           "local": 0
         },
         {
           "name": "fn",
-          "startLine": 1121,
-          "endLine": 1131,
+          "startLine": 1307,
+          "endLine": 1317,
           "local": 0
         },
         {
           "name": "fn",
-          "startLine": 1132,
-          "endLine": 1177,
+          "startLine": 1318,
+          "endLine": 1363,
           "local": 0
         },
         {
           "name": "PluribusNavigationUI:EnsureCompassHUD",
-          "startLine": 1178,
-          "endLine": 1242,
+          "startLine": 1364,
+          "endLine": 1428,
           "local": 0
         },
         {
           "name": "StyleShadowedText",
-          "startLine": 1243,
-          "endLine": 1397,
+          "startLine": 1429,
+          "endLine": 1617,
           "local": 1
         },
         {
           "name": "PluribusNavigationUI:ToggleCompassHUD",
-          "startLine": 1398,
-          "endLine": 1419,
+          "startLine": 1618,
+          "endLine": 1639,
           "local": 0
         },
         {
           "name": "PluribusNavigationUI:ClearWaypoint",
-          "startLine": 1420,
-          "endLine": 1439,
+          "startLine": 1640,
+          "endLine": 1659,
           "local": 0
         },
         {
           "name": "PluribusNavigationUI:SetWaypoint",
-          "startLine": 1440,
-          "endLine": 1522,
+          "startLine": 1660,
+          "endLine": 1743,
           "local": 0
         },
         {
           "name": "PluribusNavigationUI:GetWorldMapClickCoords",
-          "startLine": 1523,
-          "endLine": 1549,
+          "startLine": 1744,
+          "endLine": 1770,
           "local": 0
         },
         {
           "name": "PluribusNavigationUI:HandleWorldMapModifierClick",
-          "startLine": 1550,
-          "endLine": 1590,
+          "startLine": 1771,
+          "endLine": 1811,
           "local": 0
         },
         {
           "name": "PluribusNavigationUI:AttachToWorldMap",
-          "startLine": 1591,
-          "endLine": 1595,
+          "startLine": 1812,
+          "endLine": 1816,
           "local": 0
         },
         {
           "name": "HookAllMapClickTargets",
-          "startLine": 1596,
-          "endLine": 1641,
+          "startLine": 1817,
+          "endLine": 1862,
           "local": 1
         },
         {
           "name": "render",
-          "startLine": 1642,
-          "endLine": 1654,
+          "startLine": 1863,
+          "endLine": 1875,
           "local": 0
         },
         {
           "name": "onClick",
-          "startLine": 1655,
-          "endLine": 1692,
+          "startLine": 1876,
+          "endLine": 1913,
           "local": 0
         },
         {
           "name": "PluribusNavigationUI:RenderEmbedded",
-          "startLine": 1693,
-          "endLine": 2127,
+          "startLine": 1914,
+          "endLine": 2348,
           "local": 0
         },
         {
           "name": "PluribusNavigationUI:Toggle",
-          "startLine": 2128,
-          "endLine": 2137,
+          "startLine": 2349,
+          "endLine": 2358,
           "local": 0
         },
         {
           "name": "PluribusNavigationUI:CreateMainWindow",
-          "startLine": 2138,
-          "endLine": 2147,
+          "startLine": 2359,
+          "endLine": 2368,
           "local": 0
         },
         {
           "name": "PluribusNavigationUI:Refresh",
-          "startLine": 2148,
-          "endLine": 2153,
+          "startLine": 2369,
+          "endLine": 2374,
           "local": 0
         },
         {
           "name": "PluribusNavigationUI:Initialize",
-          "startLine": 2154,
-          "endLine": 2192,
+          "startLine": 2375,
+          "endLine": 2413,
           "local": 0
         }
       ]
     },
     "PluribusNavigation/Modules/HivePathfinder.lua": {
-      "hash": "b82030f8caf7d344263c7c3fa4d17922049e1d81fbc59069e519442752a1ab02",
+      "hash": "326595199c01640f48c6a332a05c1c641bced0964c891e9f93ad7f987b9bf84a",
       "addon": "PluribusNavigation",
       "lang": "lua",
-      "bytes": 126971,
-      "lines": 2819,
+      "bytes": 135009,
+      "lines": 2925,
       "summary": "PluribusHive Multi-Modal Azeroth Pathfinder Engine — Calculates real shortest-travel-time turn-by-turn routes across Azeroth 1.60.1:",
       "globals": [
         "PluribusHivePathfinder"
@@ -10544,312 +10796,312 @@
       "symbols": [
         {
           "name": "PluribusHivePathfinder:CanonicalZone",
-          "startLine": 206,
-          "endLine": 389,
+          "startLine": 208,
+          "endLine": 435,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:GetDB",
-          "startLine": 390,
-          "endLine": 411,
+          "startLine": 436,
+          "endLine": 457,
           "local": 0
         },
         {
           "name": "CanonicalEdgeKey",
-          "startLine": 412,
-          "endLine": 417,
+          "startLine": 458,
+          "endLine": 463,
           "local": 1
         },
         {
           "name": "PluribusHivePathfinder:GetObservedEdgeFactor",
-          "startLine": 418,
-          "endLine": 427,
+          "startLine": 464,
+          "endLine": 473,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:RecordObservedEdgeTime",
-          "startLine": 428,
-          "endLine": 454,
+          "startLine": 474,
+          "endLine": 500,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:GetProfileHash",
-          "startLine": 455,
-          "endLine": 472,
+          "startLine": 501,
+          "endLine": 518,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:GetCacheStats",
-          "startLine": 473,
-          "endLine": 495,
+          "startLine": 519,
+          "endLine": 541,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:GetCharKey",
-          "startLine": 496,
-          "endLine": 501,
+          "startLine": 542,
+          "endLine": 547,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:GetPlayerFaction",
-          "startLine": 502,
-          "endLine": 509,
+          "startLine": 548,
+          "endLine": 555,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:GetDiscoveredFlightPoints",
-          "startLine": 510,
-          "endLine": 516,
-          "local": 0
-        },
-        {
-          "name": "PluribusHivePathfinder:MatchFlightNodeByName",
-          "startLine": 517,
-          "endLine": 531,
-          "local": 0
-        },
-        {
-          "name": "PluribusHivePathfinder:RecordFlightPointByName",
-          "startLine": 532,
-          "endLine": 540,
-          "local": 0
-        },
-        {
-          "name": "PluribusHivePathfinder:ScanOpenTaxiMap",
-          "startLine": 541,
+          "startLine": 556,
           "endLine": 562,
           "local": 0
         },
         {
-          "name": "PluribusHivePathfinder:RecordFlightTime",
+          "name": "PluribusHivePathfinder:MatchFlightNodeByName",
           "startLine": 563,
-          "endLine": 602,
+          "endLine": 577,
+          "local": 0
+        },
+        {
+          "name": "PluribusHivePathfinder:RecordFlightPointByName",
+          "startLine": 578,
+          "endLine": 586,
+          "local": 0
+        },
+        {
+          "name": "PluribusHivePathfinder:ScanOpenTaxiMap",
+          "startLine": 587,
+          "endLine": 608,
+          "local": 0
+        },
+        {
+          "name": "PluribusHivePathfinder:RecordFlightTime",
+          "startLine": 609,
+          "endLine": 648,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:GetFlightDurationSec",
-          "startLine": 603,
-          "endLine": 618,
+          "startLine": 649,
+          "endLine": 664,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:RecordShipDuration",
-          "startLine": 619,
-          "endLine": 671,
+          "startLine": 665,
+          "endLine": 717,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:GetShipDurationSec",
-          "startLine": 672,
-          "endLine": 684,
+          "startLine": 718,
+          "endLine": 730,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:ShareRecordedTransitTimes",
-          "startLine": 685,
-          "endLine": 715,
+          "startLine": 731,
+          "endLine": 761,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:RecordShipSighting",
-          "startLine": 716,
-          "endLine": 743,
+          "startLine": 762,
+          "endLine": 789,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:GetShipTiming",
-          "startLine": 744,
-          "endLine": 763,
+          "startLine": 790,
+          "endLine": 809,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:GetMovementSpeeds",
-          "startLine": 764,
-          "endLine": 866,
+          "startLine": 810,
+          "endLine": 912,
           "local": 0
         },
         {
           "name": "NodeDistanceYards",
-          "startLine": 867,
-          "endLine": 875,
+          "startLine": 913,
+          "endLine": 921,
           "local": 1
         },
         {
           "name": "PluribusHivePathfinder:DistanceYards",
-          "startLine": 876,
-          "endLine": 880,
+          "startLine": 922,
+          "endLine": 926,
           "local": 0
         },
         {
           "name": "Orient2D",
-          "startLine": 881,
-          "endLine": 884,
+          "startLine": 927,
+          "endLine": 930,
           "local": 1
         },
         {
           "name": "OnSegment2D",
-          "startLine": 885,
-          "endLine": 889,
+          "startLine": 931,
+          "endLine": 935,
           "local": 1
         },
         {
           "name": "PluribusHivePathfinder:SegmentsIntersect",
-          "startLine": 890,
-          "endLine": 1417,
+          "startLine": 936,
+          "endLine": 1463,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:SegmentHitsBarrier",
-          "startLine": 1418,
-          "endLine": 1429,
+          "startLine": 1464,
+          "endLine": 1475,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:GetZoneContinent",
-          "startLine": 1430,
-          "endLine": 1442,
+          "startLine": 1476,
+          "endLine": 1488,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:ComputeIntraZonePath",
-          "startLine": 1443,
-          "endLine": 1484,
+          "startLine": 1489,
+          "endLine": 1530,
           "local": 0
         },
         {
           "name": "AddLocalEdge",
-          "startLine": 1485,
-          "endLine": 1605,
+          "startLine": 1531,
+          "endLine": 1651,
           "local": 1
         },
         {
           "name": "PluribusHivePathfinder:FindNearestNode",
-          "startLine": 1606,
-          "endLine": 1640,
+          "startLine": 1652,
+          "endLine": 1686,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:ComputeRoute",
-          "startLine": 1641,
-          "endLine": 1778,
+          "startLine": 1687,
+          "endLine": 1840,
           "local": 0
         },
         {
           "name": "AddEdge",
-          "startLine": 1779,
-          "endLine": 2047,
+          "startLine": 1841,
+          "endLine": 2109,
           "local": 1
         },
         {
           "name": "PluribusHivePathfinder:GetDiscoveredFlightCount",
-          "startLine": 2048,
-          "endLine": 2056,
+          "startLine": 2110,
+          "endLine": 2118,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:GetTravelProfile",
-          "startLine": 2057,
-          "endLine": 2074,
+          "startLine": 2119,
+          "endLine": 2136,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:BuildRouteSummary",
-          "startLine": 2075,
-          "endLine": 2157,
+          "startLine": 2137,
+          "endLine": 2222,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:ProjectCoordToViewedMap",
-          "startLine": 2158,
-          "endLine": 2179,
+          "startLine": 2223,
+          "endLine": 2259,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:GetRoutePathForMap",
-          "startLine": 2180,
-          "endLine": 2245,
+          "startLine": 2260,
+          "endLine": 2341,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:SetRouteTo",
-          "startLine": 2246,
-          "endLine": 2305,
+          "startLine": 2342,
+          "endLine": 2403,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:ClearRoute",
-          "startLine": 2306,
-          "endLine": 2318,
+          "startLine": 2404,
+          "endLine": 2418,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:GetActiveLeg",
-          "startLine": 2319,
-          "endLine": 2367,
+          "startLine": 2419,
+          "endLine": 2473,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:FormatLegSummary",
-          "startLine": 2368,
-          "endLine": 2391,
+          "startLine": 2474,
+          "endLine": 2497,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:FindNearestNodeByKinds",
-          "startLine": 2392,
-          "endLine": 2407,
+          "startLine": 2498,
+          "endLine": 2513,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:PollLiveTransit",
-          "startLine": 2408,
-          "endLine": 2494,
+          "startLine": 2514,
+          "endLine": 2600,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:DetectShipCrossing",
-          "startLine": 2495,
-          "endLine": 2538,
+          "startLine": 2601,
+          "endLine": 2644,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:BuildPrecomputeQueue",
-          "startLine": 2539,
-          "endLine": 2553,
+          "startLine": 2645,
+          "endLine": 2659,
           "local": 0
         },
         {
           "name": "EnqueueTarget",
-          "startLine": 2554,
-          "endLine": 2613,
+          "startLine": 2660,
+          "endLine": 2719,
           "local": 1
         },
         {
           "name": "PluribusHivePathfinder:ScheduleRouteRefinement",
-          "startLine": 2614,
-          "endLine": 2621,
+          "startLine": 2720,
+          "endLine": 2727,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:StepBackgroundPrecompute",
-          "startLine": 2622,
-          "endLine": 2653,
+          "startLine": 2728,
+          "endLine": 2759,
           "local": 0
         },
         {
           "name": "PluribusHivePathfinder:Initialize",
-          "startLine": 2654,
-          "endLine": 2819,
+          "startLine": 2760,
+          "endLine": 2925,
           "local": 0
         }
       ]
     },
     "PluribusNavigation/Modules/HiveTerrainMesh.lua": {
-      "hash": "5976fdf51ecf452f7b50096a641cc76e60e2065c47391af03e76d6deb64de396",
+      "hash": "4e64bd22379ef0659a4d39bc0ec277da82802cbf1b76caa0f143c7e4caf22cac",
       "addon": "PluribusNavigation",
       "lang": "lua",
-      "bytes": 115433,
-      "lines": 2900,
+      "bytes": 116353,
+      "lines": 2925,
       "summary": "PluribusHive Terrain NavMesh, Complete Azeroth Road/Barrier Topology & Game-Internal Map Integration — Replaces straight-line navigation with true terrain-, road-, and obstacle-awa",
       "globals": [
         "PluribusHiveTerrainMesh"
@@ -11050,109 +11302,109 @@
         {
           "name": "PluribusHiveTerrainMesh:GetPlayerFallSurvivalState",
           "startLine": 1708,
-          "endLine": 1762,
+          "endLine": 1787,
           "local": 0
         },
         {
           "name": "PluribusHiveTerrainMesh:EstimateFallDamagePct",
-          "startLine": 1763,
-          "endLine": 1773,
+          "startLine": 1788,
+          "endLine": 1798,
           "local": 0
         },
         {
           "name": "PluribusHiveTerrainMesh:ComputeConvexPolyPath",
-          "startLine": 1774,
-          "endLine": 1797,
+          "startLine": 1799,
+          "endLine": 1822,
           "local": 0
         },
         {
           "name": "SpeedForSurf",
-          "startLine": 1798,
-          "endLine": 1832,
+          "startLine": 1823,
+          "endLine": 1857,
           "local": 1
         },
         {
           "name": "RunPolyAStar",
-          "startLine": 1833,
-          "endLine": 1835,
+          "startLine": 1858,
+          "endLine": 1860,
           "local": 1
         },
         {
           "name": "HeapPush",
-          "startLine": 1836,
-          "endLine": 1847,
+          "startLine": 1861,
+          "endLine": 1872,
           "local": 1
         },
         {
           "name": "HeapPop",
-          "startLine": 1848,
-          "endLine": 2182,
+          "startLine": 1873,
+          "endLine": 2207,
           "local": 1
         },
         {
           "name": "PluribusHiveTerrainMesh:GetBackendStatus",
-          "startLine": 2183,
-          "endLine": 2245,
+          "startLine": 2208,
+          "endLine": 2270,
           "local": 0
         },
         {
           "name": "PluribusHiveTerrainMesh:AddSessionObstacle",
-          "startLine": 2246,
-          "endLine": 2271,
+          "startLine": 2271,
+          "endLine": 2296,
           "local": 0
         },
         {
           "name": "PluribusHiveTerrainMesh:SegmentHitsSessionObstacle",
-          "startLine": 2272,
-          "endLine": 2289,
+          "startLine": 2297,
+          "endLine": 2314,
           "local": 0
         },
         {
           "name": "PluribusHiveTerrainMesh:SegmentBlocked",
-          "startLine": 2290,
-          "endLine": 2302,
+          "startLine": 2315,
+          "endLine": 2327,
           "local": 0
         },
         {
           "name": "PluribusHiveTerrainMesh:SyncNativeWaypointToActiveLeg",
-          "startLine": 2303,
-          "endLine": 2341,
+          "startLine": 2328,
+          "endLine": 2366,
           "local": 0
         },
         {
           "name": "PluribusHiveTerrainMesh:ComputeTerrainPath",
-          "startLine": 2342,
-          "endLine": 2438,
+          "startLine": 2367,
+          "endLine": 2463,
           "local": 0
         },
         {
           "name": "AddLocalEdge",
-          "startLine": 2439,
-          "endLine": 2671,
+          "startLine": 2464,
+          "endLine": 2696,
           "local": 1
         },
         {
           "name": "PluribusHiveTerrainMesh:PollPlayerTerrain",
-          "startLine": 2672,
-          "endLine": 2771,
+          "startLine": 2697,
+          "endLine": 2796,
           "local": 0
         },
         {
           "name": "PluribusHiveTerrainMesh:MergeTopologyIntoPathfinder",
-          "startLine": 2772,
-          "endLine": 2846,
+          "startLine": 2797,
+          "endLine": 2871,
           "local": 0
         },
         {
           "name": "pf.CanonicalZone",
-          "startLine": 2847,
-          "endLine": 2856,
+          "startLine": 2872,
+          "endLine": 2881,
           "local": 0
         },
         {
           "name": "PluribusHiveTerrainMesh:Initialize",
-          "startLine": 2857,
-          "endLine": 2900,
+          "startLine": 2882,
+          "endLine": 2925,
           "local": 0
         }
       ]
