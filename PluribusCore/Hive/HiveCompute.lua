@@ -348,35 +348,486 @@ function PluribusHiveCompute:BuildActiveGuideSteps()
 	return steps, checkpoints
 end
 
+local function StepStorageKey(step)
+	return tostring(step and step.lvl or 0) .. ":" .. tostring(step and step.t or "")
+end
+
 local function IsStepDone(step, cdb)
-	if step.q and C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted and C_QuestLog.IsQuestFlaggedCompleted(step.q) then
-		return true
+	if not step then return false end
+	if step.q and C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted then
+		local ok, done = pcall(C_QuestLog.IsQuestFlaggedCompleted, step.q)
+		if ok and done then return true end
 	end
-	if step.q and IsQuestFlaggedCompleted and IsQuestFlaggedCompleted(step.q) then
-		return true
+	if step.q and IsQuestFlaggedCompleted then
+		local ok, done = pcall(IsQuestFlaggedCompleted, step.q)
+		if ok and done then return true end
 	end
 	if step.k == "attune" and step.item and GetItemCount and (GetItemCount(step.item, true) or 0) > 0 then
 		return true
 	end
-	local key = tostring(step.lvl or 0) .. ":" .. tostring(step.t or "")
-	return cdb.completedSteps and cdb.completedSteps[key] == true
+	local key = StepStorageKey(step)
+	return cdb and cdb.completedSteps and cdb.completedSteps[key] == true
+end
+
+local function GetStepBadge(st)
+	if not st then return "|cffffd100", "Q" end
+	if st.k == "checkpoint" then return "|cff00ffff", "CP"
+	elseif st.k == "sleepingbag" then return "|cffcc88ff", "SCHLAF"
+	elseif st.k == "ah" then return "|cff00ff88", "AH"
+	elseif st.k == "attune" then return "|cff38bdf8", "ATTUNE"
+	elseif st.k == "recipe" then return "|cffffaa44", "REZEPT"
+	elseif st.k == "prof" or st.k == "sec" then return "|cff66ccff", "BERUF"
+	elseif st.k == "class" then return "|cffff77cc", "KLASSE"
+	elseif st.k == "dungeon" then return "|cffff6644", "INI"
+	end
+	return "|cffffd100", "Q"
 end
 
 function PluribusHiveCompute:NavigateToStep(step)
-	if not step then return end
+	if not step then return false end
 	if step.inst and _G.PluribusCodex and _G.PluribusCodex.StartDungeonQuestPrepRoute then
 		for _, inst in ipairs(_G.PluribusCodex.INSTANCES or {}) do
 			if inst.id == step.inst then
 				_G.PluribusCodex:StartDungeonQuestPrepRoute(inst)
-				return
+				return true
 			end
 		end
 	end
+	local sx = tonumber(step.x) or 50
+	local sy = tonumber(step.y) or 50
+	local label = tostring(step.t or "Guide-Schritt")
 	if _G.PluribusHiveForever and _G.PluribusHiveForever.PlanJourneyTo and step.z and step.z ~= "" then
-		_G.PluribusHiveForever:PlanJourneyTo(step.z, tonumber(step.x) or 50, tonumber(step.y) or 50, step.t or "Guide-Schritt")
+		pcall(_G.PluribusHiveForever.PlanJourneyTo, _G.PluribusHiveForever, step.z, sx, sy, label)
+		return true
+	elseif _G.PluribusNavigationUI and _G.PluribusNavigationUI.SetWaypoint and step.z and step.z ~= "" then
+		pcall(_G.PluribusNavigationUI.SetWaypoint, _G.PluribusNavigationUI, label, step.z, sx, sy)
+		return true
 	elseif _G.PluribusHive then
-		_G.PluribusHive:Print(string.format("|cff00ccffGuide-Ziel:|r %s (%s %.1f, %.1f)", tostring(step.t), tostring(step.z), tonumber(step.x) or 50, tonumber(step.y) or 50))
+		_G.PluribusHive:Print(string.format("|cff00ccffGuide-Ziel:|r %s (%s %.1f, %.1f)", label, tostring(step.z or ""), sx, sy))
+		return true
 	end
+	return false
+end
+
+-- ============================================================================
+-- ACTIVE GUIDE ROUTE & ON-SCREEN GUIDE TRACKER HUD (Issues #6 & #7)
+-- ============================================================================
+function PluribusHiveCompute:GetFilteredGuideSteps()
+	local steps, checkpoints = self:BuildActiveGuideSteps()
+	local cpMinLvl = 1
+	for _, cp in ipairs(checkpoints or {}) do
+		if self.activeCheckpoint == cp.id then
+			cpMinLvl = tonumber(cp.lvl) or 1
+			break
+		end
+	end
+	local filtered = {}
+	for _, st in ipairs(steps or {}) do
+		if st.k ~= "checkpoint" and ((tonumber(st.lvl) or 1) >= cpMinLvl or self.customWoWProSteps) then
+			table.insert(filtered, st)
+		end
+	end
+	return filtered, checkpoints
+end
+
+function PluribusHiveCompute:GetActiveGuideTitle()
+	if self.customWoWProSteps and #self.customWoWProSteps > 0 then
+		return "WoW-Pro Import-Guide"
+	end
+	local sLbl = START_LABELS[self.selectedStart] or tostring(self.selectedStart or "1-60")
+	return string.format("1-60 Guide (%s · %s)", sLbl:gsub("%s*%b()", ""), tostring(self.selectedClass or ""))
+end
+
+function PluribusHiveCompute:StartGuideRoute(startAtStep)
+	DetectPlayerDefaults(self)
+	local cdb = self:GetComputeDB()
+	local routeSteps = self:GetFilteredGuideSteps()
+	if #routeSteps == 0 then
+		if _G.PluribusUIFramework and _G.PluribusUIFramework.ShowNotification then
+			_G.PluribusUIFramework:ShowNotification("|cfffbbf24Keine Guide-Schritte verfügbar (bitte PluribusDB prüfen).|r", 2.8)
+		end
+		return false
+	end
+
+	local startIdx = nil
+	if type(startAtStep) == "number" then
+		startIdx = math.max(1, math.min(#routeSteps, math.floor(startAtStep)))
+	elseif type(startAtStep) == "table" then
+		local targetKey = StepStorageKey(startAtStep)
+		for i, st in ipairs(routeSteps) do
+			if StepStorageKey(st) == targetKey then
+				startIdx = i
+				break
+			end
+		end
+	end
+	if not startIdx then
+		for i, st in ipairs(routeSteps) do
+			if not IsStepDone(st, cdb) then
+				startIdx = i
+				break
+			end
+		end
+		startIdx = startIdx or 1
+	end
+
+	self.activeGuideRoute = {
+		active = true,
+		title = self:GetActiveGuideTitle(),
+		steps = routeSteps,
+		currentIdx = startIdx,
+		startedAt = time and time() or 0,
+	}
+	cdb.activeGuideRoute = {
+		active = true,
+		currentIdx = startIdx,
+		selectedStart = self.selectedStart,
+		selectedClass = self.selectedClass,
+		activeCheckpoint = self.activeCheckpoint,
+	}
+
+	local cur = routeSteps[startIdx]
+	if cur then
+		self:NavigateToStep(cur)
+	end
+	self:RefreshGuideTrackerHUD(true)
+	if _G.PluribusHiveForever and _G.PluribusHiveForever.UpdateTracker then
+		pcall(_G.PluribusHiveForever.UpdateTracker, _G.PluribusHiveForever)
+	end
+	if _G.PluribusUIFramework and _G.PluribusUIFramework.ShowNotification and cur then
+		_G.PluribusUIFramework:ShowNotification(
+			string.format("|cff00ccffGuide-Route gestartet (%d/%d):|r %s", startIdx, #routeSteps, tostring(cur.t or "")),
+			3.2
+		)
+	end
+	self:RefreshUI()
+	return true
+end
+
+function PluribusHiveCompute:StopGuideRoute()
+	local cdb = self:GetComputeDB()
+	self.activeGuideRoute = nil
+	cdb.activeGuideRoute = nil
+	if self.guideTrackerFrame then
+		self.guideTrackerFrame:Hide()
+	end
+	if _G.PluribusHiveForever and _G.PluribusHiveForever.ClearJourney then
+		pcall(_G.PluribusHiveForever.ClearJourney, _G.PluribusHiveForever)
+	end
+	if _G.PluribusHiveForever and _G.PluribusHiveForever.UpdateTracker then
+		pcall(_G.PluribusHiveForever.UpdateTracker, _G.PluribusHiveForever)
+	end
+	self:RefreshUI()
+end
+
+function PluribusHiveCompute:GetActiveGuideSummary()
+	local r = self.activeGuideRoute
+	if not r or not r.active or not r.steps or #r.steps == 0 then
+		return nil
+	end
+	local cdb = self:GetComputeDB()
+	local total = #r.steps
+	local idx = math.max(1, math.min(total, tonumber(r.currentIdx) or 1))
+	r.currentIdx = idx
+	local doneCount = 0
+	for _, st in ipairs(r.steps) do
+		if IsStepDone(st, cdb) then doneCount = doneCount + 1 end
+	end
+	local upcoming = {}
+	for i = idx + 1, math.min(total, idx + 4) do
+		table.insert(upcoming, { idx = i, step = r.steps[i], done = IsStepDone(r.steps[i], cdb) })
+	end
+	return {
+		active = true,
+		title = r.title or self:GetActiveGuideTitle(),
+		currentIdx = idx,
+		totalSteps = total,
+		doneCount = doneCount,
+		currentStep = r.steps[idx],
+		currentDone = IsStepDone(r.steps[idx], cdb),
+		upcomingSteps = upcoming,
+	}
+end
+
+function PluribusHiveCompute:AdvanceGuideStep(delta)
+	local r = self.activeGuideRoute
+	if not r or not r.active or not r.steps or #r.steps == 0 then return false end
+	local cdb = self:GetComputeDB()
+	local nextIdx = math.max(1, math.min(#r.steps, (tonumber(r.currentIdx) or 1) + (tonumber(delta) or 1)))
+	r.currentIdx = nextIdx
+	if cdb.activeGuideRoute then cdb.activeGuideRoute.currentIdx = nextIdx end
+	local cur = r.steps[nextIdx]
+	if cur then
+		self:NavigateToStep(cur)
+	end
+	self:RefreshGuideTrackerHUD()
+	if _G.PluribusHiveForever and _G.PluribusHiveForever.UpdateTracker then
+		pcall(_G.PluribusHiveForever.UpdateTracker, _G.PluribusHiveForever)
+	end
+	self:RefreshUI()
+	return true
+end
+
+function PluribusHiveCompute:JumpToGuideStep(idx)
+	local r = self.activeGuideRoute
+	if not r or not r.active or not r.steps or #r.steps == 0 then return false end
+	local cdb = self:GetComputeDB()
+	local targetIdx = math.max(1, math.min(#r.steps, math.floor(tonumber(idx) or 1)))
+	r.currentIdx = targetIdx
+	if cdb.activeGuideRoute then cdb.activeGuideRoute.currentIdx = targetIdx end
+	local cur = r.steps[targetIdx]
+	if cur then
+		self:NavigateToStep(cur)
+	end
+	self:RefreshGuideTrackerHUD()
+	if _G.PluribusHiveForever and _G.PluribusHiveForever.UpdateTracker then
+		pcall(_G.PluribusHiveForever.UpdateTracker, _G.PluribusHiveForever)
+	end
+	self:RefreshUI()
+	return true
+end
+
+function PluribusHiveCompute:CompleteCurrentGuideStep()
+	local r = self.activeGuideRoute
+	if not r or not r.active or not r.steps or #r.steps == 0 then return false end
+	local cdb = self:GetComputeDB()
+	local cur = r.steps[r.currentIdx]
+	if cur then
+		cdb.completedSteps[StepStorageKey(cur)] = true
+	end
+
+	-- Find next incomplete step
+	local foundNext = nil
+	for i = r.currentIdx + 1, #r.steps do
+		if not IsStepDone(r.steps[i], cdb) then
+			foundNext = i
+			break
+		end
+	end
+	if foundNext then
+		r.currentIdx = foundNext
+		if cdb.activeGuideRoute then cdb.activeGuideRoute.currentIdx = foundNext end
+		local nxt = r.steps[foundNext]
+		self:NavigateToStep(nxt)
+		if _G.PluribusUIFramework and _G.PluribusUIFramework.ShowNotification then
+			_G.PluribusUIFramework:ShowNotification(
+				string.format("|cff4ade80Schritt erledigt!|r Nächster Schritt (%d/%d): |cfffbbf24%s|r", foundNext, #r.steps, tostring(nxt.t or "")),
+				3.0
+			)
+		end
+	else
+		if _G.PluribusUIFramework and _G.PluribusUIFramework.ShowNotification then
+			_G.PluribusUIFramework:ShowNotification("|cff4ade80Alle Schritte dieser Guide-Route abgeschlossen!|r", 3.5)
+		end
+	end
+	self:RefreshGuideTrackerHUD()
+	if _G.PluribusHiveForever and _G.PluribusHiveForever.UpdateTracker then
+		pcall(_G.PluribusHiveForever.UpdateTracker, _G.PluribusHiveForever)
+	end
+	self:RefreshUI()
+	return true
+end
+
+function PluribusHiveCompute:CheckAutoAdvance()
+	local r = self.activeGuideRoute
+	if not r or not r.active or not r.steps or #r.steps == 0 then return false end
+	local cdb = self:GetComputeDB()
+	local cur = r.steps[r.currentIdx]
+	if not cur then return false end
+	if IsStepDone(cur, cdb) then
+		for i = r.currentIdx + 1, #r.steps do
+			if not IsStepDone(r.steps[i], cdb) then
+				r.currentIdx = i
+				if cdb.activeGuideRoute then cdb.activeGuideRoute.currentIdx = i end
+				local nxt = r.steps[i]
+				self:NavigateToStep(nxt)
+				if _G.PluribusUIFramework and _G.PluribusUIFramework.ShowNotification then
+					_G.PluribusUIFramework:ShowNotification(
+						string.format("|cff4ade80Auto-Fortschritt:|r Nächster Guide-Schritt -> |cfffbbf24%s|r", tostring(nxt.t or "")),
+						3.0
+					)
+				end
+				self:RefreshGuideTrackerHUD()
+				if _G.PluribusHiveForever and _G.PluribusHiveForever.UpdateTracker then
+					pcall(_G.PluribusHiveForever.UpdateTracker, _G.PluribusHiveForever)
+				end
+				self:RefreshUI()
+				return true
+			end
+		end
+	end
+	return false
+end
+
+function PluribusHiveCompute:EnsureGuideTrackerHUD()
+	if self.guideTrackerFrame then return self.guideTrackerFrame end
+	local UI = _G.PluribusUIFramework
+	if not UI then return nil end
+
+	local cdb = self:GetComputeDB()
+	local f = CreateFrame("Frame", "PluribusGuideTrackerHUD", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+	f:SetSize(288, 224)
+	local pt = cdb.trackerPoint or { "TOPRIGHT", -22, -410 }
+	f:SetPoint(pt[1] or "TOPRIGHT", UIParent, pt[1] or "TOPRIGHT", pt[2] or -22, pt[3] or -410)
+	f:SetFrameStrata("MEDIUM")
+	f:SetMovable(true)
+	f:EnableMouse(true)
+	f:SetClampedToScreen(true)
+	f:RegisterForDrag("LeftButton")
+	f:SetScript("OnDragStart", function(selfF) selfF:StartMoving() end)
+	f:SetScript("OnDragStop", function(selfF)
+		selfF:StopMovingOrSizing()
+		local p, _, _, x, y = selfF:GetPoint()
+		local db = PluribusHiveCompute:GetComputeDB()
+		db.trackerPoint = { p or "TOPRIGHT", math.floor(x or -22), math.floor(y or -410) }
+	end)
+	UI:ApplyBackdrop(f, 0.05, 0.08, 0.13, 0.94, 0.22, 0.58, 0.88, 0.92)
+
+	local hdr = UI:CreateLabel(f, "|cff00ccffGuide-Tracker|r", 1, 1, 1, "GameFontHighlightSmall")
+	hdr:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -7)
+	f.hdr = hdr
+
+	local closeBtn = UI:CreateButton(f, "x", 18, 16, function()
+		PluribusHiveCompute:StopGuideRoute()
+	end)
+	closeBtn:SetPoint("TOPRIGHT", f, "TOPRIGHT", -5, -5)
+
+	local colBtn = UI:CreateButton(f, "-", 18, 16, function()
+		local db = PluribusHiveCompute:GetComputeDB()
+		db.trackerCollapsed = not db.trackerCollapsed
+		PluribusHiveCompute:RefreshGuideTrackerHUD()
+	end)
+	colBtn:SetPoint("RIGHT", closeBtn, "LEFT", -3, 0)
+	f.colBtn = colBtn
+
+	local body = CreateFrame("Frame", nil, f)
+	body:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -26)
+	body:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, 6)
+	f.body = body
+
+	if UI.MakeResizable then
+		UI:MakeResizable(f, {
+			storageKey = "PluribusGuideTrackerHUD",
+			minWidth = 248,
+			minHeight = 140,
+			maxWidth = 520,
+			maxHeight = 460,
+			defaultWidth = 288,
+			defaultHeight = 224,
+			onResize = function(_, _, isFinal)
+				if isFinal and f:IsShown() then
+					PluribusHiveCompute:RefreshGuideTrackerHUD()
+				end
+			end,
+		})
+	end
+
+	f:Hide()
+	self.guideTrackerFrame = f
+	return f
+end
+
+function PluribusHiveCompute:RefreshGuideTrackerHUD(forceShow)
+	local summary = self:GetActiveGuideSummary()
+	if not summary then
+		if self.guideTrackerFrame then self.guideTrackerFrame:Hide() end
+		return
+	end
+	local f = self:EnsureGuideTrackerHUD()
+	local UI = _G.PluribusUIFramework
+	if not f or not UI then return end
+	if forceShow then f:Show() end
+	if not f:IsShown() then return end
+
+	local cdb = self:GetComputeDB()
+	f.hdr:SetText(string.format("|cff00ccffGuide|r |cff94a3b8(%d/%d · %d OK)|r", summary.currentIdx, summary.totalSteps, summary.doneCount))
+
+	if cdb.trackerCollapsed then
+		f.body:Hide()
+		if f._plbResizeGrip then f._plbResizeGrip:Hide() end
+		f:SetHeight(26)
+		if f.colBtn and f.colBtn.label then f.colBtn.label:SetText("+") end
+		return
+	end
+
+	f.body:Show()
+	if f._plbResizeGrip then f._plbResizeGrip:Show() end
+	if f.colBtn and f.colBtn.label then f.colBtn.label:SetText("-") end
+
+	local p = f.body
+	UI:ClearContainer(p)
+	local innerW = math.max(220, math.floor((f:GetWidth() or 288) - 18))
+
+	local cur = summary.currentStep
+	local bCol, bTxt = GetStepBadge(cur)
+	local curCard = CreateFrame("Frame", nil, p, BackdropTemplateMixin and "BackdropTemplate" or nil)
+	curCard:SetSize(innerW, 66)
+	curCard:SetPoint("TOPLEFT", p, "TOPLEFT", 0, 0)
+	UI:ApplyBackdrop(curCard, 0.08, 0.14, 0.22, 0.96, 0.22, 0.68, 0.96, 0.95)
+
+	local curTitle = UI:CreateLabel(curCard,
+		string.format("%s[%s L%d]|r |cffffffff%s|r", bCol, bTxt, tonumber(cur.lvl) or 1, tostring(cur.t or "Schritt")),
+		1, 1, 1, "GameFontHighlightSmall")
+	curTitle:SetPoint("TOPLEFT", curCard, "TOPLEFT", 7, -5)
+	curTitle:SetWidth(innerW - 14)
+	if curTitle.SetWordWrap then curTitle:SetWordWrap(false) end
+
+	local locParts = {}
+	if cur.z and cur.z ~= "" then
+		table.insert(locParts, string.format("|cfffbbf24%s (%.1f, %.1f)|r", cur.z, tonumber(cur.x) or 50, tonumber(cur.y) or 50))
+	end
+	if cur.note and cur.note ~= "" then
+		table.insert(locParts, tostring(cur.note))
+	end
+	local curSub = UI:CreateLabel(curCard, table.concat(locParts, " · "), 0.78, 0.86, 0.94, "GameFontHighlightSmall")
+	curSub:SetPoint("TOPLEFT", curCard, "TOPLEFT", 7, -21)
+	curSub:SetWidth(innerW - 14)
+	if curSub.SetWordWrap then curSub:SetWordWrap(false) end
+
+	local okBtn = UI:CreateButton(curCard, "Erledigt", 72, 20, function()
+		PluribusHiveCompute:CompleteCurrentGuideStep()
+	end, true)
+	okBtn:SetPoint("BOTTOMLEFT", curCard, "BOTTOMLEFT", 6, 5)
+
+	local prevBtn = UI:CreateButton(curCard, "<", 24, 20, function()
+		PluribusHiveCompute:AdvanceGuideStep(-1)
+	end)
+	prevBtn:SetPoint("LEFT", okBtn, "RIGHT", 4, 0)
+
+	local nextBtn = UI:CreateButton(curCard, ">", 24, 20, function()
+		PluribusHiveCompute:AdvanceGuideStep(1)
+	end)
+	nextBtn:SetPoint("LEFT", prevBtn, "RIGHT", 3, 0)
+
+	local routeBtn = UI:CreateButton(curCard, "Route", 56, 20, function()
+		if cur then PluribusHiveCompute:NavigateToStep(cur) end
+	end)
+	routeBtn:SetPoint("BOTTOMRIGHT", curCard, "BOTTOMRIGHT", -6, 5)
+
+	-- Next upcoming steps list
+	local y = -72
+	local upHdr = UI:CreateLabel(p, "|cff94a3b8Nächste Schritte:|r", 0.72, 0.80, 0.90, "GameFontHighlightSmall")
+	upHdr:SetPoint("TOPLEFT", p, "TOPLEFT", 2, y)
+	y = y - 16
+
+	for _, u in ipairs(summary.upcomingSteps or {}) do
+		local st = u.step
+		local uCol, uTag = GetStepBadge(st)
+		local row = UI:CreateListRow(p, innerW, 24, u.idx, function()
+			PluribusHiveCompute:JumpToGuideStep(u.idx)
+		end)
+		row:SetPoint("TOPLEFT", p, "TOPLEFT", 0, y)
+		local prefix = u.done and "|cff4ade80[OK]|r " or (uCol .. "[" .. uTag .. "]|r ")
+		local zHint = (st.z and st.z ~= "") and (" |cff64748b(" .. tostring(st.z):sub(1, 12) .. ")|r") or ""
+		local rl = UI:CreateLabel(row, prefix .. tostring(st.t or ""):sub(1, 26) .. zHint, 0.86, 0.90, 0.96, "GameFontHighlightSmall")
+		rl:SetPoint("LEFT", row, "LEFT", 6, 0)
+		rl:SetWidth(innerW - 12)
+		if rl.SetWordWrap then rl:SetWordWrap(false) end
+		y = y - 26
+	end
+
+	local targetH = math.max(140, 34 + math.abs(y) + 6)
+	f:SetHeight(targetH)
 end
 
 -- ============================================================================
@@ -496,14 +947,42 @@ function PluribusHiveCompute:RenderPanel(parent)
 	header:SetPoint("TOPLEFT", 12, -10)
 	header:SetText("|cff00ccff1-60 WoW-Pro Leveling- & Berufe-Guides|r |cff888888(Offline vorkompiliert · 0% In-Game CPU)|r")
 
-	-- Sub-view tabs: [1-60 WoW-Pro Guide] | [DataDump & Client-Sync]
-	local tabGuide = UI:CreateButton(parent, "1-60 WoW-Pro Guide", 155, 24, self.subView == "guide" and "primary" or "default")
+	-- Sub-view tabs + Guide Route Launch/Stop controls
+	local tabGuide = UI:CreateButton(parent, "1-60 WoW-Pro Guide", 148, 24, self.subView == "guide" and "primary" or "default")
 	tabGuide:SetPoint("TOPLEFT", 12, -36)
 	tabGuide:SetScript("OnClick", function() self.subView = "guide"; self:RenderPanel(parent) end)
 
-	local tabDump = UI:CreateButton(parent, "DataDump & Client-Sync", 170, 24, self.subView == "datadump" and "primary" or "default")
+	local tabDump = UI:CreateButton(parent, "DataDump & Sync", 136, 24, self.subView == "datadump" and "primary" or "default")
 	tabDump:SetPoint("LEFT", tabGuide, "RIGHT", 6, 0)
 	tabDump:SetScript("OnClick", function() self.subView = "datadump"; self:RenderPanel(parent) end)
+
+	local isRouteActive = (self.activeGuideRoute and self.activeGuideRoute.active) == true
+	local btnGuideRoute = UI:CreateButton(parent,
+		isRouteActive and "Guide-Route stoppen" or "Als Route starten",
+		154, 24, isRouteActive and "default" or "primary")
+	btnGuideRoute:SetPoint("LEFT", tabDump, "RIGHT", 8, 0)
+	btnGuideRoute:SetScript("OnClick", function()
+		if self.activeGuideRoute and self.activeGuideRoute.active then
+			self:StopGuideRoute()
+		else
+			self:StartGuideRoute()
+		end
+	end)
+
+	local btnTracker = UI:CreateButton(parent, "Tracker HUD", 96, 24,
+		(self.guideTrackerFrame and self.guideTrackerFrame:IsShown()) and "primary" or "default")
+	btnTracker:SetPoint("LEFT", btnGuideRoute, "RIGHT", 5, 0)
+	btnTracker:SetScript("OnClick", function()
+		if self.guideTrackerFrame and self.guideTrackerFrame:IsShown() then
+			self.guideTrackerFrame:Hide()
+			self:RenderPanel(parent)
+		elseif self.activeGuideRoute and self.activeGuideRoute.active then
+			self:RefreshGuideTrackerHUD(true)
+			self:RenderPanel(parent)
+		else
+			self:StartGuideRoute()
+		end
+	end)
 
 	if self.subView == "datadump" then
 		self:RenderDataDumpSubPanel(parent)
@@ -598,47 +1077,44 @@ function PluribusHiveCompute:RenderPanel(parent)
 	content:SetWidth(math.max(540, (parent:GetWidth() or 620) - 48))
 	sf:SetScrollChild(content)
 
+	local activeSummary = self:GetActiveGuideSummary()
+	local activeStepKey = (activeSummary and activeSummary.currentStep) and StepStorageKey(activeSummary.currentStep) or nil
+
 	local cy = -4
 	local shown = 0
 	for idx, st in ipairs(steps) do
 		if (tonumber(st.lvl) or 1) >= cpMinLvl or self.customWoWProSteps then
 			shown = shown + 1
 			local done = IsStepDone(st, cdb)
+			local isActiveStep = (activeStepKey ~= nil and st.k ~= "checkpoint" and StepStorageKey(st) == activeStepKey)
 			local row = CreateFrame("Frame", nil, content, BackdropTemplateMixin and "BackdropTemplate" or nil)
 			row:SetPoint("TOPLEFT", 2, cy)
 			row:SetPoint("TOPRIGHT", -2, cy)
 			row:SetHeight(st.k == "checkpoint" and 28 or 38)
 			if UI and UI.ApplyBackdrop then
-				if st.k == "checkpoint" then
+				if isActiveStep then
+					UI:ApplyBackdrop(row, 0.08, 0.16, 0.26, 0.96, 0.22, 0.72, 0.98, 0.96)
+				elseif st.k == "checkpoint" then
 					UI:ApplyBackdrop(row, 0.08, 0.15, 0.24, 0.94, 0.22, 0.62, 0.85, 0.85)
 				else
 					UI:ApplyBackdrop(row, 0.07, 0.10, 0.16, 0.88, 0.18, 0.26, 0.38, 0.70)
 				end
 			end
 
-			local badgeColor = "|cffffd100"
-			local badgeText = "Q"
-			if st.k == "checkpoint" then badgeColor = "|cff00ffff"; badgeText = "CP"
-			elseif st.k == "sleepingbag" then badgeColor = "|cffcc88ff"; badgeText = "SCHLAF"
-			elseif st.k == "ah" then badgeColor = "|cff00ff88"; badgeText = "AH"
-			elseif st.k == "attune" then badgeColor = "|cff38bdf8"; badgeText = "ATTUNE"
-			elseif st.k == "recipe" then badgeColor = "|cffffaa44"; badgeText = "REZEPT"
-			elseif st.k == "prof" or st.k == "sec" then badgeColor = "|cff66ccff"; badgeText = "BERUF"
-			elseif st.k == "class" then badgeColor = "|cffff77cc"; badgeText = "KLASSE"
-			elseif st.k == "dungeon" then badgeColor = "|cffff6644"; badgeText = "INI"
-			end
+			local badgeColor, badgeText = GetStepBadge(st)
 
 			local txt = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 			txt:SetPoint("TOPLEFT", 8, -5)
-			txt:SetPoint("TOPRIGHT", -135, -5)
+			txt:SetPoint("TOPRIGHT", -142, -5)
 			txt:SetJustifyH("LEFT")
+			local activeTag = isActiveStep and "|cff00ccff> |r" or ""
 			local prefix = done and "|cff666666[✓] " or (badgeColor .. "[" .. badgeText .. " L" .. tostring(st.lvl or 1) .. "]|r ")
-			txt:SetText(prefix .. tostring(st.t or "Schritt"))
+			txt:SetText(activeTag .. prefix .. tostring(st.t or "Schritt"))
 
 			if st.k ~= "checkpoint" then
 				local sub = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 				sub:SetPoint("BOTTOMLEFT", 8, 4)
-				sub:SetPoint("BOTTOMRIGHT", -135, 4)
+				sub:SetPoint("BOTTOMRIGHT", -142, 4)
 				sub:SetJustifyH("LEFT")
 				local meta = {}
 				if st.spell and st.spell ~= "" then table.insert(meta, "|cffff99ddZauber: " .. tostring(st.spell) .. "|r") end
@@ -651,17 +1127,22 @@ function PluribusHiveCompute:RenderPanel(parent)
 				sub:SetText(table.concat(meta, " · "))
 
 				local doneBtn = UI:CreateButton(row, done and "✓" or "OK", 38, 22, done and "default" or "primary")
-				doneBtn:SetPoint("RIGHT", -80, 0)
+				doneBtn:SetPoint("RIGHT", -86, 0)
 				doneBtn:SetScript("OnClick", function()
-					local key = tostring(st.lvl or 0) .. ":" .. tostring(st.t or "")
+					local key = StepStorageKey(st)
 					cdb.completedSteps[key] = not done
-					self:RenderPanel(parent)
+					if isActiveStep and not done then
+						self:CompleteCurrentGuideStep()
+					else
+						self:RefreshGuideTrackerHUD()
+						self:RenderPanel(parent)
+					end
 				end)
 
-				local navBtn = UI:CreateButton(row, "Route", 68, 22, "primary")
+				local navBtn = UI:CreateButton(row, isActiveStep and "Aktiv" or "Ab hier", 74, 22, "primary")
 				navBtn:SetPoint("RIGHT", -6, 0)
 				navBtn:SetScript("OnClick", function()
-					self:NavigateToStep(st)
+					self:StartGuideRoute(st)
 				end)
 			else
 				local setCpBtn = UI:CreateButton(row, "Checkpoint", 84, 20, "default")
@@ -734,7 +1215,43 @@ end
 function PluribusHiveCompute:Initialize()
 	if self.initialized then return end
 	self.initialized = true
-	self:GetComputeDB()
+	local cdb = self:GetComputeDB()
+
+	if not self._eventFrame then
+		local ef = CreateFrame("Frame")
+		for _, ev in ipairs({ "QUEST_TURNED_IN", "QUEST_ACCEPTED", "QUEST_LOG_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD" }) do
+			pcall(ef.RegisterEvent, ef, ev)
+		end
+		ef:SetScript("OnEvent", function(_, event)
+			if event == "PLAYER_ENTERING_WORLD" then
+				local saved = PluribusHiveCompute:GetComputeDB().activeGuideRoute
+				if saved and saved.active and not PluribusHiveCompute.activeGuideRoute then
+					if saved.selectedStart then PluribusHiveCompute.selectedStart = saved.selectedStart end
+					if saved.selectedClass then PluribusHiveCompute.selectedClass = saved.selectedClass end
+					if saved.activeCheckpoint then PluribusHiveCompute.activeCheckpoint = saved.activeCheckpoint end
+					if C_Timer and C_Timer.After then
+						C_Timer.After(2.0, function()
+							if not PluribusHiveCompute.activeGuideRoute then
+								PluribusHiveCompute:StartGuideRoute(saved.currentIdx)
+							end
+						end)
+					end
+				end
+				return
+			end
+			if PluribusHiveCompute.activeGuideRoute and PluribusHiveCompute.activeGuideRoute.active then
+				PluribusHiveCompute:CheckAutoAdvance()
+			end
+		end)
+		self._eventFrame = ef
+	end
+
+	-- Restore active route immediately if data is already loaded
+	if cdb.activeGuideRoute and cdb.activeGuideRoute.active and not self.activeGuideRoute then
+		if cdb.activeGuideRoute.selectedStart then self.selectedStart = cdb.activeGuideRoute.selectedStart end
+		if cdb.activeGuideRoute.selectedClass then self.selectedClass = cdb.activeGuideRoute.selectedClass end
+		if cdb.activeGuideRoute.activeCheckpoint then self.activeCheckpoint = cdb.activeGuideRoute.activeCheckpoint end
+	end
 end
 
 return PluribusHiveCompute

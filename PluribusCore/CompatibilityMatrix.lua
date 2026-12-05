@@ -85,6 +85,7 @@ local CompatibilityMatrix = {
 		PluribusHiveNetworkDB = true,
 		PluribusHiveDataDump = true,
 		PluribusHiveCompute = true,
+		PluribusGuideTrackerHUD = true,
 		PluribusHiveMentions = true,
 		PluribusHiveUI = true,
 		PluribusHiveNativeTabs = true,

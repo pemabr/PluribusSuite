@@ -300,8 +300,15 @@ function PluribusUtils:SafeUnitHealth(unit)
 		return rawHp, rawMax, pctF, true
 	end
 	local hp = (type(rawHp) == "number") and rawHp or 1
-	local maxHp = (type(rawMax) == "number" and rawMax > 0) and rawMax or 1
-	local pctF = math.max(0, math.min(1, hp / maxHp))
+	local maxHp = 1
+	local okCalc, pctF = pcall(function()
+		local m = (type(rawMax) == "number" and rawMax > 0) and rawMax or 1
+		maxHp = m
+		return math.max(0, math.min(1, hp / m))
+	end)
+	if not okCalc then
+		return rawHp, rawMax, nil, true
+	end
 	return hp, maxHp, pctF, false
 end
 
@@ -320,8 +327,15 @@ function PluribusUtils:SafeUnitPower(unit, powerType)
 		return rawCur, rawMax, nil, true
 	end
 	local curP = (type(rawCur) == "number") and rawCur or 0
-	local maxP = (type(rawMax) == "number" and rawMax > 0) and rawMax or 1
-	local pctF = math.max(0, math.min(1, curP / maxP))
+	local maxP = 1
+	local okCalc, pctF = pcall(function()
+		local m = (type(rawMax) == "number" and rawMax > 0) and rawMax or 1
+		maxP = m
+		return math.max(0, math.min(1, curP / m))
+	end)
+	if not okCalc then
+		return rawCur, rawMax, nil, true
+	end
 	return curP, maxP, pctF, false
 end
 

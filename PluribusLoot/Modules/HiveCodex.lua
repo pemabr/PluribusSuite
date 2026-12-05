@@ -577,7 +577,97 @@ PluribusCodex.INSTANCES = {
 }
 
 -- ============================================================================
--- Helpers: Quest Status, Instance Matching & Config Persistence
+-- 2B. REAL WOW DUNGEON MAP DEFINITIONS (Blizzard C_Map uiMapIDs & Classic Tiles)
+-- ============================================================================
+PluribusCodex.INSTANCE_MAP_FLOORS = {
+	rfc = {
+		{ mapID = 213, label = "Flammenschlund", folder = "Ragefire", prefix = "Ragefire1_" },
+	},
+	wc = {
+		{ mapID = 279, label = "Höhlen des Wehklagens", folder = "WailingCaverns", prefix = "WailingCaverns1_" },
+	},
+	dm = {
+		{ mapID = 291, label = "Todesminen (Ebene 1)", folder = "TheDeadmines", prefix = "TheDeadmines1_" },
+		{ mapID = 292, label = "Eiserne Bucht (Ebene 2)", folder = "TheDeadmines", prefix = "TheDeadmines2_" },
+	},
+	sfk = {
+		{ mapID = 310, label = "Innenhof (Ebene 1)", folder = "ShadowfangKeep", prefix = "ShadowfangKeep1_" },
+		{ mapID = 311, label = "Speisesaal (Ebene 2)", folder = "ShadowfangKeep", prefix = "ShadowfangKeep2_" },
+		{ mapID = 316, label = "Arugals Turm (Ebene 6)", folder = "ShadowfangKeep", prefix = "ShadowfangKeep6_" },
+	},
+	bfd = {
+		{ mapID = 221, label = "Teich von Ask'ar", folder = "BlackFathomDeeps", prefix = "BlackFathomDeeps1_" },
+		{ mapID = 222, label = "Mondschrein-Sanktum", folder = "BlackFathomDeeps", prefix = "BlackFathomDeeps2_" },
+		{ mapID = 223, label = "Vergessene Teiche", folder = "BlackFathomDeeps", prefix = "BlackFathomDeeps3_" },
+	},
+	stockades = {
+		{ mapID = 225, label = "Das Verlies", folder = "TheStockade", prefix = "TheStockade1_" },
+	},
+	gnomer = {
+		{ mapID = 226, label = "Halle der Zahnräder", folder = "Gnomeregan", prefix = "Gnomeregan1_" },
+		{ mapID = 227, label = "Schlafquartiere", folder = "Gnomeregan", prefix = "Gnomeregan2_" },
+		{ mapID = 228, label = "Startrampe", folder = "Gnomeregan", prefix = "Gnomeregan3_" },
+		{ mapID = 229, label = "Tüftlerhof", folder = "Gnomeregan", prefix = "Gnomeregan4_" },
+	},
+	rfk = {
+		{ mapID = 301, label = "Kral der Klingenhauer", folder = "RazorfenKraul", prefix = "RazorfenKraul1_" },
+	},
+	sm = {
+		{ mapID = 302, label = "Friedhof", folder = "ScarletMonastery", prefix = "ScarletMonastery1_" },
+		{ mapID = 303, label = "Bibliothek", folder = "ScarletMonastery", prefix = "ScarletMonastery2_" },
+		{ mapID = 304, label = "Waffenkammer", folder = "ScarletMonastery", prefix = "ScarletMonastery3_" },
+		{ mapID = 305, label = "Kathedrale", folder = "ScarletMonastery", prefix = "ScarletMonastery4_" },
+	},
+	rfd = {
+		{ mapID = 300, label = "Hügel der Klingenhauer", folder = "RazorfenDowns", prefix = "RazorfenDowns1_" },
+	},
+	ulda = {
+		{ mapID = 230, label = "Halle der Bewahrer", folder = "Uldaman", prefix = "Uldaman1_" },
+		{ mapID = 231, label = "Khaz'goroths Sitz", folder = "Uldaman", prefix = "Uldaman2_" },
+	},
+	zf = {
+		{ mapID = 219, label = "Zul'Farrak", folder = "ZulFarrak", prefix = "ZulFarrak1_" },
+	},
+	mara = {
+		{ mapID = 280, label = "Höhlen von Maraudon", folder = "Maraudon", prefix = "Maraudon1_" },
+		{ mapID = 281, label = "Zaetars Grab", folder = "Maraudon", prefix = "Maraudon2_" },
+	},
+	st = {
+		{ mapID = 220, label = "Tempel von Atal'Hakkar", folder = "TempleOfAtalHakkar", prefix = "TempleOfAtalHakkar1_" },
+	},
+	brd = {
+		{ mapID = 242, label = "Gefangenenblock", folder = "BlackrockDepths", prefix = "BlackrockDepths1_" },
+		{ mapID = 243, label = "Schattenburg", folder = "BlackrockDepths", prefix = "BlackrockDepths2_" },
+	},
+	lbrs = {
+		{ mapID = 250, label = "Tazz'Alor (Ebene 1)", folder = "BlackrockSpire", prefix = "BlackrockSpire1_" },
+		{ mapID = 251, label = "Spinnenbau (Ebene 2)", folder = "BlackrockSpire", prefix = "BlackrockSpire2_" },
+		{ mapID = 252, label = "Hordemar (Ebene 3)", folder = "BlackrockSpire", prefix = "BlackrockSpire3_" },
+	},
+	ubrs = {
+		{ mapID = 253, label = "Schwarzfausthalle (Ebene 4)", folder = "BlackrockSpire", prefix = "BlackrockSpire4_" },
+		{ mapID = 254, label = "Halle der Bindung (Ebene 5)", folder = "BlackrockSpire", prefix = "BlackrockSpire5_" },
+		{ mapID = 255, label = "Drakkisaths Kammer (Ebene 6)", folder = "BlackrockSpire", prefix = "BlackrockSpire6_" },
+	},
+	diremaul = {
+		{ mapID = 239, label = "Ost (Wucherborken)", folder = "DireMaul", prefix = "DireMaul6_" },
+		{ mapID = 235, label = "West (Hauptstadtgärten)", folder = "DireMaul", prefix = "DireMaul2_" },
+		{ mapID = 234, label = "Nord (Gordokhallen)", folder = "DireMaul", prefix = "DireMaul1_" },
+	},
+	strat = {
+		{ mapID = 317, label = "Lebend (Kreuzzüglerplatz)", folder = "Stratholme", prefix = "Stratholme1_" },
+		{ mapID = 318, label = "Untot (Spießrutenlauf)", folder = "Stratholme", prefix = "Stratholme2_" },
+	},
+	scholo = {
+		{ mapID = 306, label = "Reliquiar (Ebene 1)", folder = "Scholomance", prefix = "Scholomance1_" },
+		{ mapID = 307, label = "Kammer der Beschwörung", folder = "Scholomance", prefix = "Scholomance2_" },
+		{ mapID = 308, label = "Oberes Arbeitszimmer", folder = "Scholomance", prefix = "Scholomance3_" },
+		{ mapID = 309, label = "Dunkelmeisters Arbeitsz.", folder = "Scholomance", prefix = "Scholomance4_" },
+	},
+}
+
+-- ============================================================================
+-- Helpers: Quest Status, Key/Item Ownership, Instance Matching & Config Persistence
 -- ============================================================================
 function PluribusCodex:SaveConfig()
 	if PluribusStorageManager and PluribusStorageManager.SetAddonSetting then
@@ -594,15 +684,76 @@ function PluribusCodex:LoadConfig()
 	end
 end
 
+function PluribusCodex:HasItemAnywhere(itemID)
+	itemID = tonumber(itemID)
+	if not itemID then return false end
+
+	-- 1. C_Item.GetItemCount or global GetItemCount (bags + bank + equipped)
+	local countFn = (C_Item and C_Item.GetItemCount) or GetItemCount
+	if countFn then
+		local ok, cnt = pcall(countFn, itemID, true)
+		if ok and tonumber(cnt) and tonumber(cnt) > 0 then
+			return true
+		end
+	end
+
+	-- 2. Equipped items (e.g. Drakefire Amulet 16309, Seal of Ascension 12344)
+	if IsEquippedItem then
+		local okEq, eq = pcall(IsEquippedItem, itemID)
+		if okEq and eq then return true end
+	end
+	if GetInventoryItemID then
+		for slot = 1, 19 do
+			local okS, eqId = pcall(GetInventoryItemID, "player", slot)
+			if okS and tonumber(eqId) == itemID then return true end
+		end
+	end
+
+	-- 3. Classic Keyring container (bag -2: Scarlet Key, Shadowforge Key, Crescent Key, etc.)
+	local function ScanKeyring(numSlotsFn, getItemIdFn, getItemInfoFn)
+		if not numSlotsFn then return false end
+		local okSlots, slots = pcall(numSlotsFn, -2)
+		if okSlots and tonumber(slots) and tonumber(slots) > 0 then
+			for s = 1, tonumber(slots) do
+				if getItemIdFn then
+					local okI, id = pcall(getItemIdFn, -2, s)
+					if okI and tonumber(id) == itemID then return true end
+				end
+				if getItemInfoFn then
+					local okInfo, info = pcall(getItemInfoFn, -2, s)
+					if okInfo and type(info) == "table" and tonumber(info.itemID) == itemID then
+						return true
+					end
+				end
+			end
+		end
+		return false
+	end
+
+	if C_Container and ScanKeyring(C_Container.GetContainerNumSlots, C_Container.GetContainerItemID, C_Container.GetContainerItemInfo) then
+		return true
+	end
+	if ScanKeyring(GetContainerNumSlots, GetContainerItemID, nil) then
+		return true
+	end
+
+	return false
+end
+
 function PluribusCodex:IsQuestCompleted(questID)
 	questID = tonumber(questID)
 	if not questID then return false end
 	if C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted then
 		local ok, done = pcall(C_QuestLog.IsQuestFlaggedCompleted, questID)
 		if ok and done then return true end
-	elseif IsQuestFlaggedCompleted then
+	end
+	if IsQuestFlaggedCompleted then
 		local ok, done = pcall(IsQuestFlaggedCompleted, questID)
 		if ok and done then return true end
+	end
+	if GetQuestsCompleted then
+		local ok, tbl = pcall(GetQuestsCompleted)
+		if ok and type(tbl) == "table" and tbl[questID] then return true end
 	end
 	return false
 end
@@ -645,27 +796,54 @@ function PluribusCodex:IsQuestInLog(questID, titleHint)
 	return false
 end
 
-function PluribusCodex:IsStepComplete(step)
+function PluribusCodex:IsStepComplete(step, chain, stepIdx)
 	if not step then return false end
-	if step.itemID and GetItemCount then
-		local cnt = GetItemCount(step.itemID, true) or 0
-		if cnt > 0 then return true end
+	if step.itemID and self:HasItemAnywhere(step.itemID) then
+		return true
 	end
-	if step.questID then
-		return self:IsQuestCompleted(step.questID)
+	if step.questID and self:IsQuestCompleted(step.questID) then
+		return true
+	end
+	-- Linear attunement chains: if final key item is owned or a later quest in the chain is done/in-log,
+	-- earlier prerequisite steps are inherently complete!
+	if chain and chain.category == "Raid" then
+		if chain.itemKey and self:HasItemAnywhere(chain.itemKey) then
+			return true
+		end
+		if stepIdx and chain.steps then
+			for j = stepIdx + 1, #chain.steps do
+				local later = chain.steps[j]
+				if later and later.questID and (self:IsQuestCompleted(later.questID) or self:IsQuestInLog(later.questID, later.title)) then
+					return true
+				end
+			end
+		end
 	end
 	return false
 end
 
+function PluribusCodex:GetVisibleAttunements()
+	local myFaction = UnitFactionGroup and UnitFactionGroup("player") or nil
+	local out = {}
+	for _, ch in ipairs(self.ATTUNEMENTS or {}) do
+		if not myFaction or not ch.faction or ch.faction == "Neutral" or ch.faction == myFaction then
+			table.insert(out, ch)
+		end
+	end
+	if #out == 0 then return self.ATTUNEMENTS or {} end
+	return out
+end
+
 function PluribusCodex:GetChainProgress(chain)
 	if not chain then return 0, 0, 0 end
-	if chain.itemKey and GetItemCount and (GetItemCount(chain.itemKey, true) or 0) > 0 then
-		local tot = #(chain.steps or {})
+	local steps = chain.steps or {}
+	local tot = #steps
+	if chain.itemKey and self:HasItemAnywhere(chain.itemKey) then
 		return tot, tot, 100
 	end
-	local done, tot = 0, #(chain.steps or {})
-	for _, st in ipairs(chain.steps or {}) do
-		if self:IsStepComplete(st) then done = done + 1 end
+	local done = 0
+	for idx, st in ipairs(steps) do
+		if self:IsStepComplete(st, chain, idx) then done = done + 1 end
 	end
 	local pct = tot > 0 and math.floor((done / tot) * 100 + 0.5) or 0
 	return done, tot, pct
@@ -739,67 +917,227 @@ function PluribusCodex:HandleHiveAttuneMessage(sender, payload)
 end
 
 -- ============================================================================
--- 3. SCHEMATIC ATLAS DUNGEON MAP RENDERER (Reusable for WorldMap & Codex Tab)
+-- 3. REAL BLIZZARD DUNGEON MAP RENDERER (C_Map Art Tiles + Classic WorldMap Tiles)
 -- ============================================================================
-local function DrawCorridorLine(canvas, x1, y1, x2, y2, thickness)
-	local dx = x2 - x1
-	local dy = y2 - y1
-	local steps = math.max(4, math.floor(math.sqrt(dx * dx + dy * dy) / 6))
-	local thick = thickness or 5
-	for i = 0, steps do
-		local t = i / steps
-		local px = x1 + dx * t
-		local py = y1 + dy * t
-		local seg = canvas:CreateTexture(nil, "ARTWORK")
-		seg:SetSize(thick, thick)
-		seg:SetPoint("CENTER", canvas, "TOPLEFT", px, -py)
-		if seg.SetColorTexture then
-			seg:SetColorTexture(0.22, 0.42, 0.62, 0.65)
-		else
-			seg:SetTexture("Interface\\Buttons\\WHITE8X8")
-			seg:SetVertexColor(0.22, 0.42, 0.62, 0.65)
-		end
-	end
+function PluribusCodex:GetInstanceFloors(inst)
+	if not inst then return {} end
+	local floors = self.INSTANCE_MAP_FLOORS and self.INSTANCE_MAP_FLOORS[inst.id]
+	if floors and #floors > 0 then return floors end
+	return {}
 end
 
-function PluribusCodex:RenderAtlasMapInto(canvas, inst, w, h)
+function PluribusCodex:GetActiveFloorForInstance(inst)
+	local floors = self:GetInstanceFloors(inst)
+	if #floors == 0 then return nil, 1 end
+	self.selectedFloorByInst = self.selectedFloorByInst or {}
+	local idx = self.selectedFloorByInst[inst.id]
+
+	-- Auto-match player's live dungeon floor if inside this instance and user hasn't picked another floor
+	if not idx and C_Map and C_Map.GetBestMapForUnit then
+		local okM, playerMapID = pcall(C_Map.GetBestMapForUnit, "player")
+		if okM and playerMapID then
+			for i, fl in ipairs(floors) do
+				if fl.mapID == playerMapID then
+					idx = i
+					break
+				end
+			end
+		end
+	end
+	idx = math.max(1, math.min(#floors, tonumber(idx) or 1))
+	return floors[idx], idx, floors
+end
+
+function PluribusCodex:ResolveRealMapTiles(floorDef)
+	if not floorDef then return nil end
+
+	-- 1. Preferred: Official Blizzard C_Map art layers & tile FileDataIDs (WoW 1.60.1 / Modern Classic engine)
+	if floorDef.mapID and C_Map and C_Map.GetMapArtLayers and C_Map.GetMapArtLayerTextures then
+		local okL, layers = pcall(C_Map.GetMapArtLayers, floorDef.mapID)
+		if okL and type(layers) == "table" and layers[1] then
+			local layer = layers[1]
+			local okT, textures = pcall(C_Map.GetMapArtLayerTextures, floorDef.mapID, 1)
+			if okT and type(textures) == "table" and #textures > 0 then
+				local tw = tonumber(layer.tileWidth) or 256
+				local th = tonumber(layer.tileHeight) or 256
+				local lw = tonumber(layer.layerWidth) or 1002
+				local lh = tonumber(layer.layerHeight) or 668
+				local cols = math.max(1, math.ceil(lw / tw))
+				local rows = math.max(1, math.ceil(lh / th))
+				return {
+					source = "C_Map",
+					mapID = floorDef.mapID,
+					textures = textures,
+					cols = cols,
+					rows = rows,
+					tileW = tw,
+					tileH = th,
+					layerW = lw,
+					layerH = lh,
+				}
+			end
+		end
+	end
+
+	-- 2. Classic Blizzard Interface\WorldMap\<Folder>\<Prefix><1..12> 4x3 tile grid (1002x668)
+	if floorDef.folder and floorDef.prefix then
+		local textures = {}
+		for i = 1, 12 do
+			textures[i] = string.format("Interface\\WorldMap\\%s\\%s%d", floorDef.folder, floorDef.prefix, i)
+		end
+		return {
+			source = "WorldMapTiles",
+			mapID = floorDef.mapID,
+			textures = textures,
+			cols = 4,
+			rows = 3,
+			tileW = 256,
+			tileH = 256,
+			layerW = 1002,
+			layerH = 668,
+		}
+	end
+	return nil
+end
+
+function PluribusCodex:RenderAtlasMapInto(canvas, inst, w, h, onFloorChanged)
 	local UI = _G.PluribusUIFramework
 	if not canvas or not inst or not UI then return end
 	UI:ClearContainer(canvas)
-	local cw = math.max(220, w or canvas:GetWidth() or 440)
-	local ch = math.max(150, h or canvas:GetHeight() or 220)
+	local cw = math.max(240, w or canvas:GetWidth() or 460)
+	local ch = math.max(170, h or canvas:GetHeight() or 260)
 
-	-- Subtle blueprint grid lines
-	for gx = 1, 4 do
-		local ln = canvas:CreateTexture(nil, "BACKGROUND")
-		ln:SetSize(1, ch - 8)
-		ln:SetPoint("TOPLEFT", canvas, "TOPLEFT", math.floor(cw * gx / 5), -4)
-		if ln.SetColorTexture then ln:SetColorTexture(0.14, 0.20, 0.30, 0.45)
-		else ln:SetTexture("Interface\\Buttons\\WHITE8X8"); ln:SetVertexColor(0.14, 0.20, 0.30, 0.45) end
-	end
-	for gy = 1, 3 do
-		local ln = canvas:CreateTexture(nil, "BACKGROUND")
-		ln:SetSize(cw - 8, 1)
-		ln:SetPoint("TOPLEFT", canvas, "TOPLEFT", 4, -math.floor(ch * gy / 4))
-		if ln.SetColorTexture then ln:SetColorTexture(0.14, 0.20, 0.30, 0.45)
-		else ln:SetTexture("Interface\\Buttons\\WHITE8X8"); ln:SetVertexColor(0.14, 0.20, 0.30, 0.45) end
+	local floorDef, floorIdx, floors = self:GetActiveFloorForInstance(inst)
+	local topOffset = 0
+
+	-- Multi-floor / Multi-wing selector bar at top of real dungeon map
+	if floors and #floors > 1 then
+		topOffset = 26
+		local fx = 6
+		for idxF, fl in ipairs(floors) do
+			local lbl = tostring(fl.label or ("Ebene " .. idxF))
+			local bw = math.min(138, math.max(66, #lbl * 6 + 18))
+			local fb = UI:CreateButton(canvas, lbl, bw, 20, function()
+				PluribusCodex.selectedFloorByInst = PluribusCodex.selectedFloorByInst or {}
+				PluribusCodex.selectedFloorByInst[inst.id] = idxF
+				if type(onFloorChanged) == "function" then
+					onFloorChanged(idxF)
+				else
+					PluribusCodex:RenderAtlasMapInto(canvas, inst, cw, ch)
+				end
+			end, idxF == floorIdx)
+			fb:SetPoint("TOPLEFT", canvas, "TOPLEFT", fx, -4)
+			fx = fx + bw + 4
+		end
 	end
 
-	-- Corridors
-	for _, seg in ipairs(inst.corridors or {}) do
-		DrawCorridorLine(canvas,
-			(seg[1] / 100) * cw, (seg[2] / 100) * ch,
-			(seg[3] / 100) * cw, (seg[4] / 100) * ch, 6)
+	-- Aspect-preserving viewport for the real 1002x668 (3:2) Blizzard dungeon map
+	local availW = cw - 8
+	local availH = ch - topOffset - 8
+	local mapTileInfo = self:ResolveRealMapTiles(floorDef)
+	local aspect = (mapTileInfo and mapTileInfo.layerW and mapTileInfo.layerH and mapTileInfo.layerH > 0)
+		and (mapTileInfo.layerW / mapTileInfo.layerH) or (1002 / 668)
+
+	local mapW = availW
+	local mapH = math.floor(mapW / aspect)
+	if mapH > availH then
+		mapH = availH
+		mapW = math.floor(mapH * aspect)
+	end
+	local offX = math.floor((cw - mapW) / 2)
+	local offY = topOffset + math.floor((availH - mapH) / 2) + 4
+
+	local mapViewport = CreateFrame("Frame", nil, canvas)
+	mapViewport:SetSize(mapW, mapH)
+	mapViewport:SetPoint("TOPLEFT", canvas, "TOPLEFT", offX, -offY)
+	canvas.mapViewport = mapViewport
+	canvas.renderedMapSource = nil
+
+	-- Subtle dark parchment frame behind map tiles
+	local bg = mapViewport:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints(mapViewport)
+	if bg.SetColorTexture then
+		bg:SetColorTexture(0.06, 0.08, 0.12, 0.96)
+	else
+		bg:SetTexture("Interface\\Buttons\\WHITE8X8")
+		bg:SetVertexColor(0.06, 0.08, 0.12, 0.96)
 	end
 
-	-- Entrance Marker [E]
+	-- Render real Blizzard Dungeon Map Tiles (4x3 grid cropped cleanly to exact layerW x layerH)
+	local tilesRendered = 0
+	if mapTileInfo and mapTileInfo.textures and #mapTileInfo.textures > 0 then
+		local scaleX = mapW / (mapTileInfo.layerW or 1002)
+		local scaleY = mapH / (mapTileInfo.layerH or 668)
+		local cols = mapTileInfo.cols or 4
+		local rows = mapTileInfo.rows or 3
+		local tw = mapTileInfo.tileW or 256
+		local th = mapTileInfo.tileH or 256
+
+		for r = 1, rows do
+			for c = 1, cols do
+				local tIdx = (r - 1) * cols + c
+				local texRef = mapTileInfo.textures[tIdx]
+				if texRef then
+					local rawX = (c - 1) * tw
+					local rawY = (r - 1) * th
+					local visW = math.min(tw, (mapTileInfo.layerW or 1002) - rawX)
+					local visH = math.min(th, (mapTileInfo.layerH or 668) - rawY)
+					if visW > 0 and visH > 0 then
+						local tile = mapViewport:CreateTexture(nil, "ARTWORK")
+						tile:SetPoint("TOPLEFT", mapViewport, "TOPLEFT", rawX * scaleX, -(rawY * scaleY))
+						tile:SetSize(visW * scaleX + 0.5, visH * scaleY + 0.5)
+						tile:SetTexture(texRef)
+						if tile.SetTexCoord then
+							tile:SetTexCoord(0, visW / tw, 0, visH / th)
+						end
+						tilesRendered = tilesRendered + 1
+					end
+				end
+			end
+		end
+		canvas.renderedMapSource = mapTileInfo.source
+		canvas.renderedTileCount = tilesRendered
+		canvas.renderedMapID = mapTileInfo.mapID
+	end
+
+	-- Small floor/map badge in bottom-left of real dungeon map
+	local badgeTxt = (floorDef and floorDef.label) and (tostring(floorDef.label) .. (floorDef.mapID and (" · Map #" .. floorDef.mapID) or "")) or tostring(inst.name)
+	local mapTag = mapViewport:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	mapTag:SetPoint("BOTTOMLEFT", mapViewport, "BOTTOMLEFT", 6, 4)
+	mapTag:SetText("|cff94a3b8" .. badgeTxt .. "|r")
+
+	-- Live Player Position Arrow when currently inside this dungeon floor!
+	if floorDef and floorDef.mapID and C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition then
+		local okM, curMapID = pcall(C_Map.GetBestMapForUnit, "player")
+		if okM and curMapID == floorDef.mapID then
+			local okPos, pos = pcall(C_Map.GetPlayerMapPosition, curMapID, "player")
+			if okPos and pos and pos.GetXY then
+				local px, py = pos:GetXY()
+				if type(px) == "number" and type(py) == "number" and (px > 0 or py > 0) then
+					local pPin = mapViewport:CreateTexture(nil, "OVERLAY")
+					pPin:SetSize(18, 18)
+					pPin:SetPoint("CENTER", mapViewport, "TOPLEFT", px * mapW, -(py * mapH))
+					pPin:SetTexture("Interface\\Minimap\\MinimapArrow")
+					if GetPlayerFacing and pPin.SetRotation then
+						local okF, facing = pcall(GetPlayerFacing)
+						if okF and type(facing) == "number" then
+							pcall(pPin.SetRotation, pPin, facing)
+						end
+					end
+				end
+			end
+		end
+	end
+
+	-- Entrance Portal Marker [E]
 	if inst.entrancePin then
-		local ex = (inst.entrancePin.x / 100) * cw
-		local ey = (inst.entrancePin.y / 100) * ch
-		local ep = CreateFrame("Button", nil, canvas, BackdropTemplateMixin and "BackdropTemplate" or nil)
-		ep:SetSize(24, 24)
-		ep:SetPoint("CENTER", canvas, "TOPLEFT", ex, -ey)
-		UI:ApplyBackdrop(ep, 0.08, 0.36, 0.24, 0.96, 0.29, 0.87, 0.50, 1)
+		local ex = (inst.entrancePin.x / 100) * mapW
+		local ey = (inst.entrancePin.y / 100) * mapH
+		local ep = CreateFrame("Button", nil, mapViewport, BackdropTemplateMixin and "BackdropTemplate" or nil)
+		ep:SetSize(22, 22)
+		ep:SetPoint("CENTER", mapViewport, "TOPLEFT", ex, -ey)
+		ep:SetFrameLevel((mapViewport:GetFrameLevel() or 5) + 4)
+		UI:ApplyBackdrop(ep, 0.06, 0.34, 0.22, 0.94, 0.29, 0.87, 0.50, 1)
 		local et = ep:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		et:SetPoint("CENTER")
 		et:SetText("|cff4ade80E|r")
@@ -816,21 +1154,22 @@ function PluribusCodex:RenderAtlasMapInto(canvas, inst, w, h)
 		end)
 	end
 
-	-- Numbered Interactive Boss Pins
+	-- Interactive Boss Pins overlaid directly on the real Blizzard dungeon map
 	for idx, boss in ipairs(inst.bosses or {}) do
-		local bx = ((boss.x or (20 + idx * 16)) / 100) * cw
-		local by = ((boss.y or 50) / 100) * ch
-		local pin = CreateFrame("Button", nil, canvas, BackdropTemplateMixin and "BackdropTemplate" or nil)
-		pin:SetSize(24, 24)
-		pin:SetPoint("CENTER", canvas, "TOPLEFT", bx, -by)
-		UI:ApplyBackdrop(pin, 0.18, 0.10, 0.28, 0.96, 0.96, 0.65, 0.18, 1)
+		local bx = ((boss.x or (20 + idx * 16)) / 100) * mapW
+		local by = ((boss.y or 50) / 100) * mapH
+		local pin = CreateFrame("Button", nil, mapViewport, BackdropTemplateMixin and "BackdropTemplate" or nil)
+		pin:SetSize(22, 22)
+		pin:SetPoint("CENTER", mapViewport, "TOPLEFT", bx, -by)
+		pin:SetFrameLevel((mapViewport:GetFrameLevel() or 5) + 5)
+		UI:ApplyBackdrop(pin, 0.14, 0.08, 0.22, 0.92, 0.96, 0.72, 0.20, 1)
 		local pt = pin:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		pt:SetPoint("CENTER")
 		pt:SetText("|cfffbbf24" .. tostring(boss.num or idx) .. "|r")
 
-		local lbl = canvas:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		lbl:SetPoint("TOP", pin, "BOTTOM", 0, -2)
-		lbl:SetText("|cffe2e8f0" .. tostring(boss.name or ""):sub(1, 18) .. "|r")
+		local lbl = mapViewport:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		lbl:SetPoint("TOP", pin, "BOTTOM", 0, -1)
+		lbl:SetText("|cfff8fafc" .. tostring(boss.name or ""):sub(1, 16) .. "|r")
 
 		pin:SetScript("OnEnter", function(selfBtn)
 			GameTooltip:SetOwner(selfBtn, "ANCHOR_RIGHT")
@@ -1401,9 +1740,10 @@ function PluribusCodex:RefreshWindow()
 		local leftCard = UI:CreateSection(p, "Schlüssel & Einstimmungen", leftW, h)
 		leftCard:SetPoint("TOPLEFT", p, "TOPLEFT", 2, -2)
 
-		local activeChain = self.ATTUNEMENTS[1]
+		local visibleChains = self:GetVisibleAttunements()
+		local activeChain = visibleChains[1] or self.ATTUNEMENTS[1]
 		local ly = -28
-		for _, ch in ipairs(self.ATTUNEMENTS) do
+		for _, ch in ipairs(visibleChains) do
 			if ch.id == self.selectedChain then activeChain = ch end
 			local _, _, pct = self:GetChainProgress(ch)
 			local col = pct >= 100 and "|cff4ade80" or (pct > 0 and "|cfffbbf24" or "|cff94a3b8")
@@ -1412,9 +1752,10 @@ function PluribusCodex:RefreshWindow()
 				PluribusCodex:RefreshWindow()
 			end)
 			btn:SetPoint("TOPLEFT", leftCard, "TOPLEFT", 9, ly)
-			if btn.SetActiveState then btn:SetActiveState(ch.id == self.selectedChain) end
+			if btn.SetActiveState then btn:SetActiveState(ch.id == activeChain.id) end
 			ly = ly - 30
 		end
+		self.selectedChain = activeChain.id
 
 		local d, t, pct = self:GetChainProgress(activeChain)
 		local rightCard = UI:CreateSection(p, string.format("%s — %d/%d (%d%%)", activeChain.name, d, t, pct), rightW, h)
@@ -1430,10 +1771,11 @@ function PluribusCodex:RefreshWindow()
 		local sc = scroll.content
 		local sy = -4
 		for idx, st in ipairs(activeChain.steps or {}) do
-			local done = self:IsStepComplete(st)
+			local done = self:IsStepComplete(st, activeChain, idx)
+			local inLog = (not done and st.questID) and self:IsQuestInLog(st.questID, st.title) or false
 			local row = UI:CreateListRow(sc, rightW - 42, 38, idx)
 			row:SetPoint("TOPLEFT", sc, "TOPLEFT", 2, sy)
-			local icon = done and "|cff4ade80[OK]|r " or string.format("|cfffbbf24[%d]|r ", idx)
+			local icon = done and "|cff4ade80[OK]|r " or (inLog and "|cff38bdf8[LOG]|r " or string.format("|cfffbbf24[%d]|r ", idx))
 			local idTag = st.questID and (" |cff64748bQ#" .. st.questID .. "|r") or (st.itemID and (" |cff64748bItem#" .. st.itemID .. "|r") or "")
 			local l1 = UI:CreateLabel(row, icon .. "|cffffffff" .. st.title .. "|r" .. idTag, 1, 1, 1, "GameFontHighlightSmall")
 			l1:SetPoint("TOPLEFT", row, "TOPLEFT", 8, -4)
@@ -1494,14 +1836,17 @@ function PluribusCodex:RefreshWindow()
 		local innerW = rightW - 42
 		local ry = -4
 
-		-- Interactive Schematic Atlas Dungeon Map
+		-- Real Blizzard Dungeon Map (with Multi-Floor Selector & Boss Pins)
 		if tab == "atlas" then
+			local mapH = 268
 			local mapBox = CreateFrame("Frame", nil, rsc, BackdropTemplateMixin and "BackdropTemplate" or nil)
-			mapBox:SetSize(innerW, 188)
+			mapBox:SetSize(innerW, mapH)
 			mapBox:SetPoint("TOPLEFT", rsc, "TOPLEFT", 2, ry)
 			UI:ApplyBackdrop(mapBox, 0.04, 0.07, 0.11, 0.98, 0.22, 0.34, 0.48, 0.92)
-			self:RenderAtlasMapInto(mapBox, activeInst, innerW, 188)
-			ry = ry - 196
+			self:RenderAtlasMapInto(mapBox, activeInst, innerW, mapH, function()
+				PluribusCodex:RefreshWindow()
+			end)
+			ry = ry - (mapH + 8)
 		end
 
 		-- Entrance & Layout Summary Card
@@ -1598,7 +1943,7 @@ function PluribusCodex:Initialize()
 	end
 
 	local ev = CreateFrame("Frame")
-	for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_LOG_UPDATE" }) do
+	for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_LOG_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED" }) do
 		pcall(ev.RegisterEvent, ev, e)
 	end
 	ev:SetScript("OnEvent", function(_, event)
@@ -1611,9 +1956,16 @@ function PluribusCodex:Initialize()
 		elseif event == "ZONE_CHANGED_NEW_AREA" then
 			PluribusCodex.manualWorldMapOverride = false
 			PluribusCodex:UpdateWorldMapOverlay()
+		elseif event == "BAG_UPDATE_DELAYED" or event == "PLAYER_EQUIPMENT_CHANGED" then
+			if PluribusCodex.window and PluribusCodex.window:IsVisible() and PluribusCodex.activeTab == "attune" then
+				PluribusCodex:RefreshWindow()
+			end
 		elseif event == "QUEST_ACCEPTED" or event == "QUEST_TURNED_IN" or event == "QUEST_LOG_UPDATE" then
 			if event == "QUEST_TURNED_IN" then
 				PluribusCodex:BroadcastMyAttunements()
+			end
+			if PluribusCodex.window and PluribusCodex.window:IsVisible() and PluribusCodex.activeTab == "attune" then
+				PluribusCodex:RefreshWindow()
 			end
 			if PluribusCodex.prepState and PluribusCodex.prepFrame and PluribusCodex.prepFrame:IsShown() then
 				PluribusCodex:RefreshPrepTracker(true)

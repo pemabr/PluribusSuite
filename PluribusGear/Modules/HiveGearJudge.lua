@@ -14,6 +14,14 @@ PluribusGearAdvisor = {
 	lootMinQuality = 0,  -- 0 = All, 2 = Uncommon+, 3 = Rare+
 	scanTooltip = nil,
 	statCache = {},
+	_gearRevision = 1,
+	_evalCache = {},
+	_capTotalsCache = nil,
+	_capTotalsRev = 0,
+	_setCountsCache = nil,
+	_setCountsRev = 0,
+	_simProfCache = {},
+	_bagArrowRefreshPending = false,
 	session = {
 		startedAt = 0,
 		xpGained = 0,
@@ -862,8 +870,21 @@ function PluribusGearAdvisor:ParseTooltipLine(line, stats)
 	end
 end
 
+function PluribusGearAdvisor:InvalidateGearCaches(clearStats)
+	self._gearRevision = (self._gearRevision or 1) + 1
+	self._evalCache = {}
+	self._capTotalsCache = nil
+	self._capTotalsRev = 0
+	self._setCountsCache = nil
+	self._setCountsRev = 0
+	self._simProfCache = {}
+	if clearStats then
+		self.statCache = {}
+	end
+end
+
 function PluribusGearAdvisor:ExtractItemStats(itemLinkOrID)
-	local stats = {
+	local emptyStats = {
 		STR = 0, AGI = 0, STA = 0, INT = 0, SPI = 0,
 		AP = 0, RAP = 0, CRIT = 0, HIT = 0,
 		SP = 0, HEAL = 0, SHADOW = 0, FROST = 0, FIRE = 0, NATURE = 0, ARCANE = 0,
@@ -871,16 +892,53 @@ function PluribusGearAdvisor:ExtractItemStats(itemLinkOrID)
 		DEF = 0, DODGE = 0, PARRY = 0, BLOCK = 0,
 		ARMOR = 0, DPS = 0, SPEED = 0,
 	}
-	if not itemLinkOrID then return stats, nil, 0, 0, 1, nil, nil end
+	if not itemLinkOrID then return emptyStats, nil, 0, 0, 1, nil, nil end
+
+	local rawKey = tostring(itemLinkOrID)
+	if self.statCache[rawKey] then
+		local c = self.statCache[rawKey]
+		return c.stats, c.equipLoc, c.ilvl, c.reqLevel, c.quality, c.name, c.link
+	end
 
 	local name, link, quality, ilvl, reqLevel, _, _, _, equipLoc = PluribusUtils:GetItemInfo(itemLinkOrID)
+	if (not equipLoc or equipLoc == "") then
+		local getInstant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+		if getInstant then
+			local okI, _, _, _, instantLoc = pcall(getInstant, link or itemLinkOrID)
+			if okI and instantLoc and instantLoc ~= "" then
+				equipLoc = instantLoc
+			end
+		end
+	end
+
 	local target = link or itemLinkOrID
 	local cacheKey = tostring(target)
 
 	if self.statCache[cacheKey] then
 		local c = self.statCache[cacheKey]
+		self.statCache[rawKey] = c
 		return c.stats, c.equipLoc, c.ilvl, c.reqLevel, c.quality, c.name, c.link
 	end
+
+	local resIlvl = tonumber(ilvl) or 0
+	local resReq = tonumber(reqLevel) or 0
+	local resQual = tonumber(quality) or 1
+
+	-- FAST PATH (Issue #11): Never trigger synchronous ScanTT:SetHyperlink tooltip layout for non-equippable items
+	-- (food, potions, reagents, trade goods, quest items, bags, gray trash)!
+	if not equipLoc or equipLoc == "" or not EQUIP_SLOTS[equipLoc] then
+		if name or equipLoc then
+			local rec = {
+				stats = emptyStats, equipLoc = equipLoc, ilvl = resIlvl,
+				reqLevel = resReq, quality = resQual, name = name, link = link,
+			}
+			self.statCache[cacheKey] = rec
+			self.statCache[rawKey] = rec
+		end
+		return emptyStats, equipLoc, resIlvl, resReq, resQual, name, link
+	end
+
+	local stats = emptyStats
 
 	-- Pass 1: Scan real rendered item tooltip text (accurate in Classic 1.60.1 EN + DE!)
 	-- Guarded with _scanningTooltip so TooltipDataProcessor never re-enters ExtractItemStats
@@ -936,21 +994,28 @@ function PluribusGearAdvisor:ExtractItemStats(itemLinkOrID)
 		end
 	end
 
-	local resIlvl = tonumber(ilvl) or 0
-	local resReq = tonumber(reqLevel) or 0
-	local resQual = tonumber(quality) or 1
 	if ttParsedAny or resIlvl > 0 then
-		self.statCache[cacheKey] = {
+		local rec = {
 			stats = stats, equipLoc = equipLoc, ilvl = resIlvl,
 			reqLevel = resReq, quality = resQual, name = name, link = link,
 		}
+		self.statCache[cacheKey] = rec
+		self.statCache[rawKey] = rec
 	end
 	return stats, equipLoc, resIlvl, resReq, resQual, name, link
 end
 
 function PluribusGearAdvisor:GetCurrentCapTotals()
+	local rev = self._gearRevision or 1
+	if self._capTotalsCache and self._capTotalsRev == rev then
+		return self._capTotalsCache
+	end
 	local totals = { hit = 0, spellHit = 0, defense = (UnitLevel and UnitLevel("player") or 60) * 5, crit = 0, avgIlvl = 0, equippedCount = 0 }
-	if not GetInventoryItemLink then return totals end
+	if not GetInventoryItemLink then
+		self._capTotalsCache = totals
+		self._capTotalsRev = rev
+		return totals
+	end
 	local ilvlSum = 0
 	for slot = 1, 18 do
 		if slot ~= 4 then
@@ -971,6 +1036,8 @@ function PluribusGearAdvisor:GetCurrentCapTotals()
 	if totals.equippedCount > 0 then
 		totals.avgIlvl = math.floor(ilvlSum / totals.equippedCount + 0.5)
 	end
+	self._capTotalsCache = totals
+	self._capTotalsRev = rev
 	return totals
 end
 
@@ -1100,8 +1167,8 @@ function PluribusGearAdvisor:CycleSimRole()
 			break
 		end
 	end
-	self.statCache = {}
-	self:RefreshBagUpgradeArrows()
+	self:InvalidateGearCaches(false)
+	self:ScheduleBagUpgradeArrowsRefresh()
 	self:RefreshCharacterDrawer()
 	self:RefreshTalentOverlay()
 	return gdb.simRole
@@ -1114,6 +1181,12 @@ function PluribusGearAdvisor:GetActiveGearSimProfile(levelOverride)
 	cls = cls or "WARRIOR"
 	local role = self:GetSelectedSimRole()
 	local myLvl = tonumber(levelOverride) or (UnitLevel and UnitLevel("player")) or 60
+	local pCacheKey = cls .. ":" .. role .. ":" .. tostring(myLvl)
+	self._simProfCache = self._simProfCache or {}
+	local cached = self._simProfCache[pCacheKey]
+	if cached ~= nil then
+		return (cached ~= false and cached or nil), gs
+	end
 	local bestLvl, bestProf = -1, nil
 	local prefix = cls .. ":" .. role .. ":"
 	for pKey, prof in pairs(gs.profiles) do
@@ -1135,13 +1208,22 @@ function PluribusGearAdvisor:GetActiveGearSimProfile(levelOverride)
 			end
 		end
 	end
+	self._simProfCache[pCacheKey] = bestProf or false
 	return bestProf, gs
 end
 
 function PluribusGearAdvisor:GetEquippedSetCounts()
+	local rev = self._gearRevision or 1
+	if self._setCountsCache and self._setCountsRev == rev then
+		return self._setCountsCache
+	end
 	local gs = self:GetGearSimDB()
 	local counts = {}
-	if not gs or not gs.items or not GetInventoryItemLink then return counts end
+	if not gs or not gs.items or not GetInventoryItemLink then
+		self._setCountsCache = counts
+		self._setCountsRev = rev
+		return counts
+	end
 	for invSlot = 1, 18 do
 		local lnk = GetInventoryItemLink("player", invSlot)
 		local iid = lnk and tonumber(lnk:match("item:(%d+)"))
@@ -1150,6 +1232,8 @@ function PluribusGearAdvisor:GetEquippedSetCounts()
 			counts[it.set] = (counts[it.set] or 0) + 1
 		end
 	end
+	self._setCountsCache = counts
+	self._setCountsRev = rev
 	return counts
 end
 
@@ -1213,15 +1297,41 @@ end
 
 -- Accurate Slot Comparison: Uses Pre-Simulated Python GearSim Ranking + Live Set-Bonus Delta + Level Awareness!
 function PluribusGearAdvisor:EvaluateItem(itemLinkOrID)
+	if not itemLinkOrID then return nil end
+
 	local specKey, profile = self:GetActiveProfile()
+	local myLvl = UnitLevel and UnitLevel("player") or 60
+	local simRole = self:GetSelectedSimRole()
+	local evalKey = tostring(self._gearRevision or 1) .. "|" .. tostring(specKey or "") .. "|" .. tostring(simRole or "") .. "|" .. tostring(myLvl) .. "|" .. tostring(itemLinkOrID)
+	self._evalCache = self._evalCache or {}
+	local cachedEval = self._evalCache[evalKey]
+	if cachedEval ~= nil then
+		return cachedEval ~= false and cachedEval or nil
+	end
+
+	-- Fast bailout for non-equippable items BEFORE scanning 17 equipped slots!
+	local getInstant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+	if getInstant then
+		local okI, _, _, _, instantLoc = pcall(getInstant, itemLinkOrID)
+		if okI and instantLoc ~= nil and (instantLoc == "" or not EQUIP_SLOTS[instantLoc]) then
+			self._evalCache[evalKey] = false
+			return nil
+		end
+	end
+
 	local capTotals = self:GetCurrentCapTotals()
 	local cand = self:ScoreItem(itemLinkOrID, profile, capTotals)
-	if not cand then return nil end
+	if not cand then
+		self._evalCache[evalKey] = false
+		return nil
+	end
 
 	local slotIds = EQUIP_SLOTS[cand.equipLoc]
-	if not slotIds then return nil end
+	if not slotIds then
+		self._evalCache[evalKey] = false
+		return nil
+	end
 
-	local myLvl = UnitLevel and UnitLevel("player") or 60
 	local _, myCls = UnitClass and UnitClass("player")
 	local candID = cand.id or (cand.link and tonumber(tostring(cand.link):match("item:(%d+)")))
 	local simProf, gs = self:GetActiveGearSimProfile(myLvl)
@@ -1336,7 +1446,7 @@ function PluribusGearAdvisor:EvaluateItem(itemLinkOrID)
 		end
 	end
 
-	return {
+	local result = {
 		equippable = canUse,
 		specName = (simProf and simProf.role) or specKey,
 		simRank = candSimInfo and candSimInfo.rank or nil,
@@ -1353,6 +1463,8 @@ function PluribusGearAdvisor:EvaluateItem(itemLinkOrID)
 		isEquipped = isEquipped,
 		capWarning = capWarning,
 	}
+	self._evalCache[evalKey] = result
+	return result
 end
 
 function PluribusGearAdvisor:SnapshotMyGearForAlts()
@@ -1479,8 +1591,8 @@ end
 local bagUpgradeArrows = setmetatable({}, { __mode = "k" })
 
 -- Taint-free Upgrade (▲ green) / Downgrade (▼ red) / Future-Level (▲ gold) arrow badge for ANY equippable item button!
-function PluribusGearAdvisor:UpdateItemArrowBadge(btn, link)
-	if not btn then return end
+function PluribusGearAdvisor:UpdateItemArrowBadge(btn, link, precomputedEval)
+	if not btn then return false end
 	local arr = bagUpgradeArrows[btn]
 	if not arr then
 		arr = btn:CreateTexture(nil, "OVERLAY")
@@ -1489,14 +1601,14 @@ function PluribusGearAdvisor:UpdateItemArrowBadge(btn, link)
 		arr:Hide()
 		bagUpgradeArrows[btn] = arr
 	end
-	if not link then
+	if not link or precomputedEval == false then
 		arr:Hide()
-		return
+		return false
 	end
-	local ev = self:EvaluateItem(link)
+	local ev = (precomputedEval ~= nil) and precomputedEval or self:EvaluateItem(link)
 	if not ev or not ev.equippable or ev.isEquipped then
 		arr:Hide()
-		return
+		return false
 	end
 	local myLvl = UnitLevel and UnitLevel("player") or 60
 	local reqLvl = (ev.candidate and ev.candidate.reqLevel) or 0
@@ -1508,12 +1620,29 @@ function PluribusGearAdvisor:UpdateItemArrowBadge(btn, link)
 			arr:SetVertexColor(0.98, 0.78, 0.16, 0.95) -- Gold Up: Upgrade at higher level!
 		end
 		arr:Show()
+		return true
 	elseif ev.isDowngrade then
 		arr:SetTexture("Interface\\Buttons\\Arrow-Down-Up")
 		arr:SetVertexColor(0.96, 0.26, 0.26, 0.92) -- Red Down: Downgrade!
 		arr:Show()
+		return true
 	else
 		arr:Hide()
+		return false
+	end
+end
+
+function PluribusGearAdvisor:ScheduleBagUpgradeArrowsRefresh(delay)
+	if self._bagArrowRefreshPending then return end
+	self._bagArrowRefreshPending = true
+	local function RunRefresh()
+		PluribusGearAdvisor._bagArrowRefreshPending = false
+		PluribusGearAdvisor:RefreshBagUpgradeArrows()
+	end
+	if C_Timer and C_Timer.After then
+		C_Timer.After(delay or 0, RunRefresh)
+	else
+		RunRefresh()
 	end
 end
 
@@ -2881,17 +3010,13 @@ function PluribusGearAdvisor:Initialize()
 				PluribusGearAdvisor:ToggleLootTracker(true)
 			end
 		elseif event == "PLAYER_EQUIPMENT_CHANGED" or event == "CHARACTER_POINTS_CHANGED" or event == "ACTIVE_TALENT_GROUP_CHANGED" or event == "PLAYER_LEVEL_UP" then
-			PluribusGearAdvisor.statCache = {}
+			PluribusGearAdvisor:InvalidateGearCaches(false)
 			PluribusGearAdvisor:SnapshotMyGearForAlts()
-			PluribusGearAdvisor:RefreshBagUpgradeArrows()
+			PluribusGearAdvisor:ScheduleBagUpgradeArrowsRefresh(0.02)
 			PluribusGearAdvisor:RefreshCharacterDrawer()
 			PluribusGearAdvisor:RefreshTalentOverlay()
 		elseif event == "BAG_UPDATE_DELAYED" or event == "LOOT_OPENED" or event == "START_LOOT_ROLL" or event == "MERCHANT_SHOW" or event == "MERCHANT_UPDATE" then
-			if C_Timer and C_Timer.After then
-				C_Timer.After(0.05, function() PluribusGearAdvisor:RefreshBagUpgradeArrows() end)
-			else
-				PluribusGearAdvisor:RefreshBagUpgradeArrows()
-			end
+			PluribusGearAdvisor:ScheduleBagUpgradeArrowsRefresh(0.05)
 		elseif event == "QUEST_COMPLETE" or event == "QUEST_DETAIL" then
 			if C_Timer and C_Timer.After then
 				C_Timer.After(0.1, function() PluribusGearAdvisor:RefreshQuestRewardBadges() end)
@@ -2946,12 +3071,12 @@ function PluribusGearAdvisor:Initialize()
 
 	if hooksecurefunc and _G.ContainerFrame_Update then
 		pcall(hooksecurefunc, "ContainerFrame_Update", function()
-			PluribusGearAdvisor:RefreshBagUpgradeArrows()
+			PluribusGearAdvisor:ScheduleBagUpgradeArrowsRefresh(0)
 		end)
 	end
 	if hooksecurefunc and _G.MerchantFrame_UpdateMerchantInfo then
 		pcall(hooksecurefunc, "MerchantFrame_UpdateMerchantInfo", function()
-			PluribusGearAdvisor:RefreshBagUpgradeArrows()
+			PluribusGearAdvisor:ScheduleBagUpgradeArrowsRefresh(0)
 		end)
 	end
 end

@@ -2194,8 +2194,9 @@ function PluribusMarket:BuildSellView(panel)
 	container:Hide()
 
 	-- Row 1: Bag filter + Show Hidden toggle + Scan + Quick Undercut Tab button
-	local bagFilterBox = UI:CreateInputBox(container, 148, 22, function(txt)
-		PluribusMarket.sellBagFilter = txt or ""
+	local bagFilterBox = UI:CreateInputBox(container, 148, 22, function(selfBox)
+		local txt = (type(selfBox) == "table" and selfBox.GetText and selfBox:GetText()) or (type(selfBox) == "string" and selfBox) or ""
+		PluribusMarket.sellBagFilter = txt
 		PluribusMarket:ScanSellableBagItems()
 		PluribusMarket:RefreshActiveView()
 	end)

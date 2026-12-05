@@ -17,6 +17,8 @@ PluribusHivePathfinder = {
 	precomputeQueue = {},
 	precomputeCursor = 1,
 	backgroundRunning = false,
+	routeRevision = 0,
+	_routePathCache = {},
 }
 _G.PluribusHivePathfinder = PluribusHivePathfinder
 
@@ -115,8 +117,8 @@ local ZONE_ALIASES = {
 	["das arathihochland"] = "Arathi Highlands",
 	["vorgebirge des hügellands"] = "Hillsbrad Foothills",
 	["vorgebirge von hillsbrad"] = "Hillsbrad Foothills",
-	["alteracgebirge"] = "Hillsbrad Foothills",
-	["alterac mountains"] = "Hillsbrad Foothills",
+	["alteracgebirge"] = "Alterac Mountains",
+	["alterac mountains"] = "Alterac Mountains",
 	["silberwald"] = "Silverpine Forest",
 	["der silberwald"] = "Silverpine Forest",
 	["tirisfal"] = "Tirisfal Glades",
@@ -137,8 +139,8 @@ local ZONE_ALIASES = {
 	["die sümpfe des elends"] = "Swamp of Sorrows",
 	["verwüstete lande"] = "Blasted Lands",
 	["die verwüsteten lande"] = "Blasted Lands",
-	["gebirgspass der totenwinde"] = "Duskwood",
-	["deadwind pass"] = "Duskwood",
+	["gebirgspass der totenwinde"] = "Deadwind Pass",
+	["deadwind pass"] = "Deadwind Pass",
 	["durotar"] = "Durotar",
 	["orgrimmar"] = "Orgrimmar",
 	["brachland"] = "The Barrens",
@@ -167,8 +169,8 @@ local ZONE_ALIASES = {
 	["teufelswald"] = "Felwood",
 	["der teufelswald"] = "Felwood",
 	["winterquell"] = "Winterspring",
-	["mondlichtung"] = "Felwood",
-	["moonglade"] = "Felwood",
+	["mondlichtung"] = "Moonglade",
+	["moonglade"] = "Moonglade",
 	["azshara"] = "Azshara",
 	["östliche königreiche"] = "Eastern Kingdoms",
 	["eastern kingdoms"] = "Eastern Kingdoms",
@@ -224,7 +226,12 @@ PluribusHivePathfinder.NODES = {
 	gromgol_zep    = { zone = "Stranglethorn Vale",  cont = 1, x = 31.6, y = 29.2, kind = "zeppelin", label = "Grom'gol Zeppelin",    minL = 32, maxL = 42, faction = "HORDE",    fpNames = { "grom'gol" } },
 	stv_water_cross= { zone = "Stranglethorn Vale",  cont = 1, x = 28.0, y = 56.0, kind = "water",    label = "STV West Coast Swim",  minL = 35, maxL = 43, faction = "NEUTRAL" },
 	bb_dock        = { zone = "Stranglethorn Vale",  cont = 1, x = 26.8, y = 73.6, kind = "boat",     label = "Booty Bay Dock",       minL = 30, maxL = 45, faction = "NEUTRAL",  fpNames = { "booty bay", "beutebucht" } },
-	ironforge      = { zone = "Dun Morogh",          cont = 1, x = 55.6, y = 47.8, kind = "flight",   label = "Ironforge",            minL = 1,  maxL = 12, faction = "ALLIANCE", fpNames = { "ironforge", "eisenschmiede" } },
+	ironforge      = { zone = "Dun Morogh",          cont = 1, x = 53.3, y = 34.8, kind = "flight",   label = "Ironforge Gate (Dun Morogh)", minL = 1, maxL = 12, faction = "ALLIANCE", fpNames = { "ironforge", "eisenschmiede" } },
+	ironforge_city = { zone = "Ironforge",           cont = 1, x = 55.6, y = 47.8, kind = "flight",   label = "Ironforge (Gryphon Master)",  minL = 1, maxL = 12, faction = "ALLIANCE", fpNames = { "ironforge", "eisenschmiede" } },
+	ironforge_gate = { zone = "Ironforge",           cont = 1, x = 14.5, y = 84.5, kind = "road",     label = "Ironforge City Gates",        minL = 1, maxL = 12, faction = "ALLIANCE" },
+	stormwind_city = { zone = "Stormwind City",      cont = 1, x = 66.3, y = 62.1, kind = "flight",   label = "Stormwind (Gryphon Master)",  minL = 1, maxL = 12, faction = "ALLIANCE", fpNames = { "stormwind", "sturmwind" } },
+	stormwind_gate = { zone = "Stormwind City",      cont = 1, x = 69.5, y = 83.0, kind = "road",     label = "Stormwind Valley of Heroes",  minL = 1, maxL = 12, faction = "ALLIANCE" },
+	undercity_city = { zone = "Undercity",           cont = 1, x = 63.3, y = 48.5, kind = "flight",   label = "Undercity (Bat Handler)",     minL = 1, maxL = 12, faction = "HORDE",    fpNames = { "undercity", "unterstadt" } },
 	thelsamar      = { zone = "Loch Modan",          cont = 1, x = 33.9, y = 50.9, kind = "flight",   label = "Thelsamar",            minL = 10, maxL = 20, faction = "ALLIANCE", fpNames = { "thelsamar" } },
 	menethil_dock  = { zone = "Wetlands",            cont = 1, x = 6.2,  y = 60.4, kind = "boat",     label = "Menethil Harbor",      minL = 20, maxL = 30, faction = "ALLIANCE", fpNames = { "menethil" } },
 	wetlands_water = { zone = "Wetlands",            cont = 1, x = 18.0, y = 48.0, kind = "water",    label = "Wetlands Marsh Swim",  minL = 22, maxL = 28, faction = "NEUTRAL" },
@@ -233,6 +240,8 @@ PluribusHivePathfinder.NODES = {
 	hammerfall     = { zone = "Arathi Highlands",    cont = 1, x = 73.1, y = 32.7, kind = "flight",   label = "Hammerfall",           minL = 30, maxL = 40, faction = "HORDE",    fpNames = { "hammerfall" } },
 	southshore     = { zone = "Hillsbrad Foothills", cont = 1, x = 49.4, y = 52.3, kind = "flight",   label = "Southshore",           minL = 20, maxL = 32, faction = "ALLIANCE", fpNames = { "southshore", "süderstade" } },
 	tarren_mill    = { zone = "Hillsbrad Foothills", cont = 1, x = 60.2, y = 18.7, kind = "flight",   label = "Tarren Mill",          minL = 20, maxL = 32, faction = "HORDE",    fpNames = { "tarren mill", "tarrens mühle" } },
+	alterac_pass   = { zone = "Alterac Mountains",   cont = 1, x = 51.0, y = 58.0, kind = "road",     label = "Alterac Pass",         minL = 30, maxL = 40, faction = "NEUTRAL" },
+	deadwind_pass  = { zone = "Deadwind Pass",       cont = 1, x = 47.0, y = 62.0, kind = "road",     label = "Deadwind Pass",        minL = 50, maxL = 60, faction = "NEUTRAL" },
 	sepulcher      = { zone = "Silverpine Forest",   cont = 1, x = 45.6, y = 42.6, kind = "flight",   label = "The Sepulcher",        minL = 10, maxL = 20, faction = "HORDE",    fpNames = { "sepulcher", "grabmal" } },
 	uc_zep         = { zone = "Tirisfal Glades",     cont = 1, x = 61.6, y = 58.8, kind = "zeppelin", label = "Undercity Zeppelin",   minL = 1,  maxL = 12, faction = "HORDE",    fpNames = { "undercity", "unterstadt" } },
 	aerie_peak     = { zone = "The Hinterlands",     cont = 1, x = 11.1, y = 46.2, kind = "flight",   label = "Aerie Peak",           minL = 42, maxL = 50, faction = "ALLIANCE", fpNames = { "aerie peak", "nistgipfel" } },
@@ -245,12 +254,15 @@ PluribusHivePathfinder.NODES = {
 
 	-- Kalimdor (cont = 2)
 	org_zep        = { zone = "Durotar",             cont = 2, x = 50.8, y = 13.8, kind = "zeppelin", label = "Orgrimmar Zeppelin",   minL = 1,  maxL = 12, faction = "HORDE",    fpNames = { "orgrimmar" } },
+	orgrimmar_city = { zone = "Orgrimmar",           cont = 2, x = 45.2, y = 63.9, kind = "flight",   label = "Orgrimmar (Wind Rider)", minL = 1, maxL = 12, faction = "HORDE",   fpNames = { "orgrimmar" } },
 	razor_hill     = { zone = "Durotar",             cont = 2, x = 52.0, y = 41.6, kind = "road",     label = "Razor Hill Road",      minL = 5,  maxL = 12, faction = "NEUTRAL" },
 	crossroads     = { zone = "The Barrens",         cont = 2, x = 51.5, y = 30.3, kind = "flight",   label = "The Crossroads",       minL = 10, maxL = 22, faction = "HORDE",    fpNames = { "crossroads", "wegekreuz" } },
 	ratchet_dock   = { zone = "The Barrens",         cont = 2, x = 63.1, y = 37.2, kind = "boat",     label = "Ratchet Dock",         minL = 12, maxL = 22, faction = "NEUTRAL",  fpNames = { "ratchet", "ratschet" } },
 	camp_taurajo   = { zone = "The Barrens",         cont = 2, x = 44.5, y = 59.1, kind = "flight",   label = "Camp Taurajo",         minL = 18, maxL = 26, faction = "HORDE",    fpNames = { "taurajo" } },
-	thunder_bluff  = { zone = "Mulgore",             cont = 2, x = 47.0, y = 49.8, kind = "flight",   label = "Thunder Bluff",        minL = 1,  maxL = 12, faction = "HORDE",    fpNames = { "thunder bluff", "donnerfels" } },
+	thunder_bluff  = { zone = "Mulgore",             cont = 2, x = 47.0, y = 49.8, kind = "flight",   label = "Thunder Bluff Lift",   minL = 1,  maxL = 12, faction = "HORDE",    fpNames = { "thunder bluff", "donnerfels" } },
+	thunder_bluff_city = { zone = "Thunder Bluff",   cont = 2, x = 46.8, y = 50.0, kind = "flight",   label = "Thunder Bluff",        minL = 1,  maxL = 12, faction = "HORDE",    fpNames = { "thunder bluff", "donnerfels" } },
 	darnassus      = { zone = "Teldrassil",          cont = 2, x = 58.4, y = 94.0, kind = "flight",   label = "Darnassus / Rut'theran", minL = 1, maxL = 12, faction = "ALLIANCE", fpNames = { "rut'theran", "darnassus", "teldrassil" } },
+	darnassus_city = { zone = "Darnassus",           cont = 2, x = 30.5, y = 41.5, kind = "road",     label = "Darnassus Portal",     minL = 1,  maxL = 12, faction = "ALLIANCE", fpNames = { "rut'theran", "darnassus", "teldrassil" } },
 	auberdine_dock = { zone = "Darkshore",           cont = 2, x = 33.2, y = 40.2, kind = "boat",     label = "Auberdine Dock",       minL = 10, maxL = 20, faction = "ALLIANCE", fpNames = { "auberdine" } },
 	astranaar      = { zone = "Ashenvale",           cont = 2, x = 34.4, y = 48.0, kind = "flight",   label = "Astranaar",            minL = 18, maxL = 30, faction = "ALLIANCE", fpNames = { "astranaar" } },
 	splintertree   = { zone = "Ashenvale",           cont = 2, x = 73.2, y = 61.6, kind = "flight",   label = "Splintertree Post",    minL = 20, maxL = 30, faction = "HORDE",    fpNames = { "splintertree", "splitterholz" } },
@@ -262,7 +274,8 @@ PluribusHivePathfinder.NODES = {
 	nijels_point   = { zone = "Desolace",            cont = 2, x = 64.7, y = 10.5, kind = "flight",   label = "Nijel's Point",        minL = 30, maxL = 40, faction = "ALLIANCE", fpNames = { "nijel", "schattenflucht" } },
 	marshals_refuge= { zone = "Un'Goro Crater",      cont = 2, x = 45.2, y = 5.8,  kind = "flight",   label = "Marshal's Refuge",     minL = 48, maxL = 55, faction = "NEUTRAL",  fpNames = { "marshal" } },
 	cenarion_hold  = { zone = "Silithus",            cont = 2, x = 50.6, y = 34.5, kind = "flight",   label = "Cenarion Hold",        minL = 55, maxL = 60, faction = "NEUTRAL",  fpNames = { "cenarion", "burg cenarius" } },
-	emerald_sanc   = { zone = "Felwood",             cont = 2, x = 51.5, y = 82.2, kind = "flight",   label = "Emerald Sanctuary",    minL = 48, maxL = 55, faction = "NEUTRAL",  fpNames = { "talonbranch", "blutgift", "nachthaven" } },
+	emerald_sanc   = { zone = "Felwood",             cont = 2, x = 51.5, y = 82.2, kind = "flight",   label = "Emerald Sanctuary",    minL = 48, maxL = 55, faction = "NEUTRAL",  fpNames = { "talonbranch", "blutgift" } },
+	moonglade_nh   = { zone = "Moonglade",           cont = 2, x = 48.1, y = 67.3, kind = "flight",   label = "Moonglade (Nighthaven)", minL = 10, maxL = 60, faction = "NEUTRAL", fpNames = { "moonglade", "mondlichtung", "nighthaven", "nachthaven" } },
 	everlook       = { zone = "Winterspring",        cont = 2, x = 62.3, y = 36.6, kind = "flight",   label = "Everlook",             minL = 54, maxL = 60, faction = "NEUTRAL",  fpNames = { "everlook", "ewige warte" } },
 	azshara_road   = { zone = "Azshara",             cont = 2, x = 11.9, y = 77.6, kind = "flight",   label = "Azshara Entrance",     minL = 48, maxL = 55, faction = "NEUTRAL",  fpNames = { "talrendis", "valormok" } },
 }
@@ -374,6 +387,39 @@ PluribusHivePathfinder.EDGES = {
 	{ "theramore_dock", "gadgetzan",mode = "flight", dist = 2600, faction = "ALLIANCE" },
 	{ "gadgetzan", "marshals_refuge", mode = "flight", dist = 1700, faction = "NEUTRAL" },
 	{ "marshals_refuge", "cenarion_hold", mode = "flight", dist = 1600, faction = "NEUTRAL" },
+
+	-- City interiors <-> surrounding outdoor gate & flight connectors
+	{ "ironforge_city", "ironforge_gate", mode = "road", dist = 360, isRoad = true, minL = 1, faction = "ALLIANCE" },
+	{ "ironforge_gate", "ironforge",      mode = "road", dist = 160, isRoad = true, minL = 1, faction = "ALLIANCE" },
+	{ "ironforge_city", "ironforge",      mode = "road", dist = 260, isRoad = true, minL = 1, faction = "ALLIANCE" },
+	{ "stormwind_city", "stormwind_gate", mode = "road", dist = 320, isRoad = true, minL = 1, faction = "ALLIANCE" },
+	{ "stormwind_gate", "sw_gate",        mode = "road", dist = 150, isRoad = true, minL = 1, faction = "ALLIANCE" },
+	{ "stormwind_city", "sw_gate",        mode = "road", dist = 260, isRoad = true, minL = 1, faction = "ALLIANCE" },
+	{ "undercity_city", "uc_zep",         mode = "road", dist = 320, isRoad = true, minL = 1, faction = "HORDE" },
+	{ "orgrimmar_city", "org_zep",        mode = "road", dist = 320, isRoad = true, minL = 1, faction = "HORDE" },
+	{ "thunder_bluff_city", "thunder_bluff", mode = "road", dist = 260, isRoad = true, minL = 1, faction = "HORDE" },
+	{ "darnassus_city", "darnassus",      mode = "road", dist = 260, isRoad = true, minL = 1, faction = "ALLIANCE" },
+	-- Alterac Mountains, Deadwind Pass & Moonglade (Timbermaw Hold Tunnel) roads
+	{ "alterac_pass", "tarren_mill",      mode = "road", dist = 900,  isRoad = true, minL = 30 },
+	{ "alterac_pass", "southshore",       mode = "road", dist = 1350, isRoad = true, minL = 30 },
+	{ "alterac_pass", "chillwind",        mode = "road", dist = 1150, isRoad = true, minL = 45 },
+	{ "deadwind_pass", "darkshire",       mode = "road", dist = 1100, isRoad = true, minL = 45 },
+	{ "deadwind_pass", "nethergarde",     mode = "road", dist = 1400, isRoad = true, minL = 48 },
+	{ "deadwind_pass", "lakeshire",       mode = "road", dist = 1550, isRoad = true, minL = 45 },
+	{ "emerald_sanc", "moonglade_nh",     mode = "road", dist = 1450, isRoad = true, minL = 48 },
+	{ "moonglade_nh", "everlook",         mode = "road", dist = 1350, isRoad = true, minL = 52 },
+	-- Moonglade & City Flight Connections
+	{ "moonglade_nh", "auberdine_dock",   mode = "flight", dist = 2100, faction = "ALLIANCE" },
+	{ "moonglade_nh", "darnassus",        mode = "flight", dist = 2400, faction = "ALLIANCE" },
+	{ "moonglade_nh", "everlook",         mode = "flight", dist = 1200, faction = "NEUTRAL" },
+	{ "moonglade_nh", "emerald_sanc",     mode = "flight", dist = 1300, faction = "NEUTRAL" },
+	{ "moonglade_nh", "org_zep",          mode = "flight", dist = 3600, faction = "HORDE" },
+	{ "ironforge_city", "menethil_dock",  mode = "flight", dist = 1900, faction = "ALLIANCE" },
+	{ "ironforge_city", "stormwind_city", mode = "flight", dist = 2900, faction = "ALLIANCE" },
+	{ "ironforge_city", "thelsamar",      mode = "flight", dist = 1600, faction = "ALLIANCE" },
+	{ "ironforge_city", "southshore",     mode = "flight", dist = 3600, faction = "ALLIANCE" },
+	{ "ironforge_city", "chillwind",      mode = "flight", dist = 4800, faction = "ALLIANCE" },
+	{ "ironforge_city", "lights_hope",    mode = "flight", dist = 6200, faction = "ALLIANCE" },
 
 	-- Boat & Zeppelin Crossings (costs dynamically include guild-synced wait time!)
 	{ "bb_dock", "ratchet_dock",      mode = "boat",     routeId = "booty_ratchet",      faction = "NEUTRAL" },
@@ -1595,28 +1641,21 @@ function PluribusHivePathfinder:ComputeIntraZonePath(zone, sx, sy, dx, dy, speed
 end
 
 local CITY_HUB_FALLBACK = {
-	["Stormwind City"] = "sw_gate",
-	["Ironforge"]      = "ironforge",
-	["Darnassus"]      = "darnassus",
-	["Orgrimmar"]      = "org_zep",
-	["Undercity"]      = "uc_zep",
-	["Thunder Bluff"]  = "thunder_bluff",
+	["Stormwind City"] = "stormwind_city",
+	["Ironforge"]      = "ironforge_city",
+	["Darnassus"]      = "darnassus_city",
+	["Orgrimmar"]      = "orgrimmar_city",
+	["Undercity"]      = "undercity_city",
+	["Thunder Bluff"]  = "thunder_bluff_city",
 }
 
 function PluribusHivePathfinder:FindNearestNode(zone, x, y, faction)
 	local canon = self:CanonicalZone(zone)
-	local cityNodeId = CITY_HUB_FALLBACK[canon]
-	if cityNodeId and self.NODES[cityNodeId] then
-		local cn = self.NODES[cityNodeId]
-		if cn.faction == "NEUTRAL" or cn.faction == faction then
-			return cityNodeId, 60
-		end
-	end
 	local bestId, bestDist = nil, 999999
 	for id, n in pairs(self.NODES) do
 		if n.faction == "NEUTRAL" or n.faction == faction then
 			if n.zone == canon then
-				local d = NodeDistanceYards(x, y, n.x, n.y)
+				local d = NodeDistanceYards(x, y, n.x, n.y, canon)
 				if d < bestDist then
 					bestDist = d
 					bestId = id
@@ -1625,10 +1664,17 @@ function PluribusHivePathfinder:FindNearestNode(zone, x, y, faction)
 		end
 	end
 	if bestId then return bestId, bestDist end
+	local cityNodeId = CITY_HUB_FALLBACK[canon]
+	if cityNodeId and self.NODES[cityNodeId] then
+		local cn = self.NODES[cityNodeId]
+		if cn.faction == "NEUTRAL" or cn.faction == faction then
+			return cityNodeId, 60
+		end
+	end
 	-- Fallback: pick any node matching zone regardless of faction (road entrance)
 	for id, n in pairs(self.NODES) do
 		if n.zone == canon then
-			local d = NodeDistanceYards(x, y, n.x, n.y)
+			local d = NodeDistanceYards(x, y, n.x, n.y, canon)
 			if d < bestDist then
 				bestDist = d
 				bestId = id
@@ -1671,12 +1717,28 @@ function PluribusHivePathfinder:ComputeRoute(startZone, startX, startY, destZone
 	local endNodeId, endFromNodeDist = self:FindNearestNode(dZone, dx, dy, faction)
 
 	if not startNodeId or not endNodeId or startNodeId == endNodeId then
-		local intraLegs, intraEta, avoidedBarrier = self:ComputeIntraZonePath(dZone, sx, sy, dx, dy, speeds, { destName = opts.destName or dZone })
+		-- Cross-zone fallback: NEVER pass startZone's (sx, sy) into destZone's intra-zone terrain mesh!
+		local fallbackDist = 1800
+		local sCont = self:GetZoneContinent(sZone)
+		local dCont = self:GetZoneContinent(dZone)
+		if sCont and dCont and sCont ~= dCont then fallbackDist = 5400 end
+		local fallbackEta = math.max(15, math.floor(fallbackDist / (speeds.landSpeed or BASE_RUN_SPEED)))
 		return {
-			legs = intraLegs,
-			totalEtaSec = intraEta,
-			avoidsHazard = avoidedBarrier == true,
-			avoidedBarrier = avoidedBarrier == true,
+			legs = {
+				{
+					label = opts.destName or dZone,
+					zone = dZone,
+					x = dx,
+					y = dy,
+					mode = "road",
+					crossZone = true,
+					distYards = fallbackDist,
+					etaSec = fallbackEta,
+				},
+			},
+			totalEtaSec = fallbackEta,
+			avoidsHazard = false,
+			avoidedBarrier = false,
 			speeds = speeds,
 			destName = opts.destName or dZone,
 			destZone = dZone,
@@ -1711,7 +1773,7 @@ function PluribusHivePathfinder:ComputeRoute(startZone, startX, startY, destZone
 				local legs = {}
 				local totalEta = 0
 				local firstN = self.NODES[startNodeId]
-				if firstN and startToNodeDist > 45 then
+				if firstN and firstN.zone == sZone and startToNodeDist > 45 then
 					local entryLegs, entryEta = self:ComputeIntraZonePath(firstN.zone, sx, sy, firstN.x, firstN.y, speeds, { destName = firstN.label })
 					for idxE, el in ipairs(entryLegs) do
 						if idxE == #entryLegs then el.nodeId = startNodeId end
@@ -1911,9 +1973,9 @@ function PluribusHivePathfinder:ComputeRoute(startZone, startX, startY, destZone
 	local hasGuildTransit = false
 
 	if #pathNodes > 1 then
-		-- First leg: route along zone roads & around barriers onto start node
+		-- First leg: route along start zone roads & around barriers onto start node (ONLY when same zone!)
 		local firstN = self.NODES[pathNodes[1].id]
-		if firstN and startToNodeDist > 45 then
+		if firstN and firstN.zone == sZone and startToNodeDist > 45 then
 			local entryLegs, entryEta = self:ComputeIntraZonePath(firstN.zone, sx, sy, firstN.x, firstN.y, speeds, { destName = firstN.label })
 			for idxE, el in ipairs(entryLegs) do
 				if idxE == #entryLegs then el.nodeId = pathNodes[1].id end
@@ -2152,14 +2214,32 @@ PluribusHivePathfinder.ZONE_CONTINENT_BOUNDS = {
 	["Tanaris"]              = { cont = 2, l = 50.0, t = 73.5, w = 12.5, h = 12.5 },
 	["Un'Goro Crater"]       = { cont = 2, l = 43.0, t = 75.5, w = 9.0,  h = 9.5  },
 	["Silithus"]             = { cont = 2, l = 35.0, t = 76.0, w = 9.5,  h = 11.0 },
+	["Alterac Mountains"]    = { cont = 1, l = 45.0, t = 31.5, w = 8.5,  h = 7.0  },
+	["Deadwind Pass"]        = { cont = 1, l = 51.0, t = 76.5, w = 5.0,  h = 6.5  },
+	["Moonglade"]            = { cont = 2, l = 50.5, t = 18.0, w = 6.5,  h = 6.0  },
 }
 
--- Project a zone coordinate (0..100) onto either a matching zone map or a continent map ("Eastern Kingdoms" / "Kalimdor")
+-- Project a zone coordinate (0..100) onto either a matching zone map, a continent map ("Eastern Kingdoms" / "Kalimdor"), or the Azeroth world map
 function PluribusHivePathfinder:ProjectCoordToViewedMap(zoneName, x, y, viewedZone)
 	local cz = self:CanonicalZone(zoneName)
 	local vz = self:CanonicalZone(viewedZone)
 	if cz == vz then
 		return tonumber(x) or 50, tonumber(y) or 50
+	end
+	if vz == "Azeroth" then
+		local b = self.ZONE_CONTINENT_BOUNDS[cz]
+		if b then
+			local cx = b.l + ((tonumber(x) or 50) / 100) * b.w
+			local cy = b.t + ((tonumber(y) or 50) / 100) * b.h
+			if b.cont == 2 then
+				-- Kalimdor sits on the left half of the Azeroth world map
+				return 11.0 + (cx / 100) * 34.0, 12.0 + (cy / 100) * 76.0
+			elseif b.cont == 1 then
+				-- Eastern Kingdoms sits on the right half of the Azeroth world map
+				return 56.0 + (cx / 100) * 34.0, 12.0 + (cy / 100) * 76.0
+			end
+		end
+		return nil, nil
 	end
 	local wantCont = nil
 	if vz == "Eastern Kingdoms" then wantCont = 1
@@ -2176,11 +2256,20 @@ function PluribusHivePathfinder:ProjectCoordToViewedMap(zoneName, x, y, viewedZo
 end
 
 -- Returns { segments = { {x1,y1,x2,y2,mode,leg,legIdx}... }, pins = { {x,y,mode,label,zone,etaSec,waitSec,isSynced,isFinal,isNext,legIdx}... } }
--- for the currently viewed World Map (zone OR continent) or Minimap!
+-- for the currently viewed World Map (zone, continent, or Azeroth) or Minimap!
 function PluribusHivePathfinder:GetRoutePathForMap(viewedZone, curZone, playerX, playerY)
 	local route = self.activeRoute
 	if not route or not route.legs or #route.legs == 0 then
 		return { segments = {}, pins = {} }
+	end
+
+	local vz = self:CanonicalZone(viewedZone or "")
+	local cz = self:CanonicalZone(curZone or "")
+	local rpx = playerX and math.floor(playerX * 4 + 0.5) or -1
+	local rpy = playerY and math.floor(playerY * 4 + 0.5) or -1
+	local cacheKey = tostring(self.routeRevision or 0) .. "|" .. tostring(self.activeLegIndex or 1) .. "|" .. vz .. "|" .. cz .. "|" .. rpx .. "|" .. rpy
+	if self._routePathCache and self._routePathCache[cacheKey] then
+		return self._routePathCache[cacheKey]
 	end
 
 	local legs = route.legs
@@ -2238,7 +2327,14 @@ function PluribusHivePathfinder:GetRoutePathForMap(viewedZone, curZone, playerX,
 		end
 	end
 
-	return { segments = segments, pins = pins }
+	local result = { segments = segments, pins = pins }
+	self._routePathCache = self._routePathCache or {}
+	-- Keep cache bounded to 16 recent views
+	local nCached = 0
+	for _ in pairs(self._routePathCache) do nCached = nCached + 1 end
+	if nCached >= 16 then self._routePathCache = {} end
+	self._routePathCache[cacheKey] = result
+	return result
 end
 
 -- Supports BOTH SetRouteTo(destName, destZone, destX, destY)
@@ -2290,6 +2386,8 @@ function PluribusHivePathfinder:SetRouteTo(a1, a2, a3, a4, a5, a6, a7)
 	self.activeRoute = route
 	self.activeLegIndex = 1
 	self.activeLegStartedAt = time()
+	self.routeRevision = (self.routeRevision or 0) + 1
+	self._routePathCache = {}
 	if route and route.legs and route.legs[1] and _G.PluribusHiveTerrainMesh and _G.PluribusHiveTerrainMesh.SyncNativeWaypointToActiveLeg then
 		_G.PluribusHiveTerrainMesh.lastNativeSyncKey = nil
 		_G.PluribusHiveTerrainMesh:SyncNativeWaypointToActiveLeg(route.legs[1])
@@ -2307,6 +2405,8 @@ function PluribusHivePathfinder:ClearRoute()
 	self.activeRoute = nil
 	self.activeLegIndex = 1
 	self.activeLegStartedAt = 0
+	self.routeRevision = (self.routeRevision or 0) + 1
+	self._routePathCache = {}
 	if _G.PluribusHiveTerrainMesh and _G.PluribusHiveTerrainMesh.ClearSPFRoute then
 		_G.PluribusHiveTerrainMesh:ClearSPFRoute()
 	end
@@ -2346,6 +2446,8 @@ function PluribusHivePathfinder:GetActiveLeg(curZone, px, py)
 			end
 			self.activeLegIndex = self.activeLegIndex + 1
 			self.activeLegStartedAt = time()
+			self.routeRevision = (self.routeRevision or 0) + 1
+			self._routePathCache = {}
 			advanced = true
 		else
 			break
@@ -2356,7 +2458,11 @@ function PluribusHivePathfinder:GetActiveLeg(curZone, px, py)
 	if activeLeg and _G.PluribusHiveTerrainMesh and _G.PluribusHiveTerrainMesh.SyncNativeWaypointToActiveLeg then
 		_G.PluribusHiveTerrainMesh:SyncNativeWaypointToActiveLeg(activeLeg)
 	end
-	if advanced and _G.PluribusNavigationUI and _G.PluribusNavigationUI.RefreshWorldMapRoutePath then
+	if advanced and _G.PluribusNavigationUI and _G.PluribusNavigationUI.ScheduleWorldMapRefresh then
+		if _G.WorldMapFrame and _G.WorldMapFrame:IsShown() then
+			_G.PluribusNavigationUI:ScheduleWorldMapRefresh()
+		end
+	elseif advanced and _G.PluribusNavigationUI and _G.PluribusNavigationUI.RefreshWorldMapRoutePath then
 		if _G.WorldMapFrame and _G.WorldMapFrame:IsShown() then
 			_G.PluribusNavigationUI:RefreshWorldMapRoutePath()
 		end

@@ -610,5 +610,188 @@ test("First-startup Config Walkthrough & Tutorial wizard auto-opens once, walks 
   assert.equal(res.out, "true|false|always|5|group|false|false|true|0");
 });
 
+test("Issue #8: CreateEditBox placeholder string, secret UnitHealth in HiveTerrainMesh, and HiveInventory sBox scoping all succeed cleanly", () => {
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/UI/UIFramework.lua",
+      "PluribusNavigation/Modules/HiveTerrainMesh.lua",
+    ],
+    `
+      local UI = _G.PluribusUIFramework
+      local parent = CreateFrame("Frame", nil, UIParent)
+
+      -- 1. CreateEditBox with placeholder string (formerly crashed SetScript with bad argument #3)
+      local eb = UI:CreateEditBox(parent, 240, 24, "Zauber, Target, Menu...")
+      assert(eb ~= nil, "EditBox should be created")
+      assert(eb.placeholder ~= nil, "Placeholder FontString should exist")
+      local phBefore = eb.placeholder:IsShown()
+      eb:SetText("Flash Heal")
+      local fnChanged = eb:GetScript("OnTextChanged")
+      if fnChanged then fnChanged(eb, true) end
+      local phAfter = eb.placeholder:IsShown()
+
+      -- 2. Secret number value in UnitHealth (formerly crashed HiveTerrainMesh:1713)
+      local secretSentinel = setmetatable({}, {
+        __div = function() error("attempt to perform arithmetic on local 'hp' (a secret number value)") end,
+      })
+      _G.issecretvalue = function(v) return v == secretSentinel end
+      _G.UnitHealth = function() return secretSentinel end
+      _G.UnitHealthMax = function() return 1000 end
+      _G.UnitHealthPercent = nil
+      local stateSecret = _G.PluribusHiveTerrainMesh:GetPlayerFallSurvivalState()
+
+      -- Clean up secret mock
+      _G.issecretvalue = nil
+      _G.UnitHealth = function() return 750 end
+      local stateNormal = _G.PluribusHiveTerrainMesh:GetPlayerFallSurvivalState()
+
+      __TEST_OUT = table.concat({
+        tostring(phBefore),
+        tostring(phAfter),
+        tostring(stateSecret.hpPct),
+        tostring(math.floor(stateNormal.hpPct)),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "true|false|100|75");
+});
+
+test("Issues #6 & #7: Starting a Guide as a Route drives navigation, opens On-Screen Guide Tracker HUD, and auto-advances to next steps", () => {
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/UI/UIFramework.lua",
+      "PluribusCore/Hive/HiveCompute.lua",
+    ],
+    `
+      local HC = _G.PluribusHiveCompute
+      _G.PluribusCoreDB = {}
+      HC:Initialize()
+
+      local routed = {}
+      _G.PluribusHiveForever = {
+        PlanJourneyTo = function(_, zone, x, y, label)
+          table.insert(routed, tostring(zone) .. ":" .. tostring(label))
+        end,
+        ClearJourney = function() end,
+        UpdateTracker = function() end,
+      }
+
+      -- Load a 3-step WoW-Pro guide
+      HC.customWoWProSteps = HC:ParseWoWProGuide(table.concat({
+        "A Eine Bedrohung im Westen |QID|783| |M|48.9,41.6| |Z|Elwynn Forest| |LVL|1| |N|Bei Marschall McBride|",
+        "C Koboldlager säubern |QID|7| |M|50.2,35.4| |Z|Elwynn Forest| |LVL|2| |N|10 Koboldungeziefer|",
+        "T Bericht an Goldhain |QID|54| |M|42.1,65.9| |Z|Elwynn Forest| |LVL|4| |N|Bei Marschall Dughan|",
+      }, "\\n"))
+
+      local started = HC:StartGuideRoute()
+      local sum1 = HC:GetActiveGuideSummary()
+      local hudShown = (HC.guideTrackerFrame ~= nil) and HC.guideTrackerFrame:IsShown()
+      local upcoming1 = sum1 and #sum1.upcomingSteps or 0
+
+      -- Complete step 1 -> automatically advances and routes to step 2!
+      HC:CompleteCurrentGuideStep()
+      local sum2 = HC:GetActiveGuideSummary()
+
+      -- Simulate WoW quest turn-in for step 2 (QID 7) -> auto-advances to step 3!
+      _G.C_QuestLog.IsQuestFlaggedCompleted = function(qid) return qid == 7 end
+      HC:CheckAutoAdvance()
+      local sum3 = HC:GetActiveGuideSummary()
+
+      __TEST_OUT = table.concat({
+        tostring(started),
+        tostring(hudShown),
+        tostring(sum1.currentIdx),
+        tostring(upcoming1),
+        tostring(sum2.currentIdx),
+        tostring(sum3.currentIdx),
+        tostring(#routed),
+        tostring(routed[1]),
+        tostring(routed[3]),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(
+    res.out,
+    "true|true|1|2|2|3|3|Elwynn Forest:Eine Bedrohung im Westen|Elwynn Forest:Bericht an Goldhain"
+  );
+});
+
+test("Issues #5 & #7: PluribusCodex fixes attunement keyring/equipped/chain detection and renders real WoW dungeon map tiles", () => {
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/UI/UIFramework.lua",
+      "PluribusLoot/Modules/HiveCodex.lua",
+    ],
+    `
+      local C = _G.PluribusCodex
+
+      -- 1. Keyring detection (Scarlet Key 7146 in bag -2) + Equipped Drakefire Amulet (16309)
+      _G.GetItemCount = function() return 0 end
+      _G.C_Item = { GetItemCount = function() return 0 end }
+      _G.GetContainerNumSlots = function(bag) return bag == -2 and 4 or 0 end
+      _G.GetContainerItemID = function(bag, slot) return (bag == -2 and slot == 2) and 7146 or nil end
+      _G.GetInventoryItemID = function(unit, slot) return (slot == 2) and 16309 or nil end
+
+      local hasScarletKey = C:HasItemAnywhere(7146)
+      local hasDrakefire = C:HasItemAnywhere(16309)
+
+      -- Onyxia Alliance should be 100% because Drakefire Amulet (16309) is equipped!
+      local onyA = nil
+      for _, ch in ipairs(C.ATTUNEMENTS) do
+        if ch.id == "onyxia_a" then onyA = ch end
+      end
+      local onyDone, onyTot, onyPct = C:GetChainProgress(onyA)
+
+      -- 2. Real Blizzard C_Map dungeon map tile resolution & rendering
+      _G.C_Map = {
+        GetMapArtLayers = function(mapID)
+          if mapID == 291 then
+            return { { layerWidth = 1002, layerHeight = 668, tileWidth = 256, tileHeight = 256 } }
+          end
+          return nil
+        end,
+        GetMapArtLayerTextures = function(mapID, layerIdx)
+          if mapID == 291 then
+            local t = {}
+            for i = 1, 12 do t[i] = 100000 + i end
+            return t
+          end
+          return nil
+        end,
+      }
+      local dmInst = C:GetInstanceById("dm")
+      local canvas = CreateFrame("Frame", nil, UIParent)
+      canvas:SetSize(480, 268)
+      C:RenderAtlasMapInto(canvas, dmInst, 480, 268)
+      local srcCMap = canvas.renderedMapSource
+      local tilesCMap = canvas.renderedTileCount
+
+      -- 3. Classic WorldMap 4x3 tile fallback when C_Map art layers return nil
+      local stratInst = C:GetInstanceById("strat")
+      C:RenderAtlasMapInto(canvas, stratInst, 480, 268)
+      local srcClassic = canvas.renderedMapSource
+      local tilesClassic = canvas.renderedTileCount
+
+      __TEST_OUT = table.concat({
+        tostring(hasScarletKey),
+        tostring(hasDrakefire),
+        tostring(onyDone == onyTot),
+        tostring(onyPct),
+        tostring(srcCMap),
+        tostring(tilesCMap),
+        tostring(srcClassic),
+        tostring(tilesClassic),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "true|true|true|100|C_Map|12|WorldMapTiles|12");
+});
+
 
 

@@ -1708,15 +1708,40 @@ local SAFE_FALL_BUFF_PATTERNS = {
 function PluribusHiveTerrainMesh:GetPlayerFallSurvivalState()
 	local hpPct = 100
 	if _G.PluribusUtils and _G.PluribusUtils.SafeUnitHealth then
-		local hp, maxHp = _G.PluribusUtils:SafeUnitHealth("player")
-		if hp and maxHp and maxHp > 0 then
-			hpPct = math.max(0, math.min(100, (hp / maxHp) * 100))
+		local hp, maxHp, pctF, isSecret = _G.PluribusUtils:SafeUnitHealth("player")
+		if type(pctF) == "number" and not _G.PluribusUtils:IsSecret(pctF) then
+			local okPct, computed = pcall(function() return math.max(0, math.min(100, pctF * 100)) end)
+			if okPct and type(computed) == "number" then
+				hpPct = computed
+			end
+		elseif not isSecret and type(hp) == "number" and type(maxHp) == "number" then
+			local okDiv, computed = pcall(function()
+				if maxHp > 0 then
+					return math.max(0, math.min(100, (hp / maxHp) * 100))
+				end
+				return 100
+			end)
+			if okDiv and type(computed) == "number" then
+				hpPct = computed
+			end
 		end
 	elseif UnitHealth and UnitHealthMax then
 		local okH, hp = pcall(UnitHealth, "player")
 		local okM, maxHp = pcall(UnitHealthMax, "player")
-		if okH and okM and hp and maxHp and maxHp > 0 then
-			hpPct = math.max(0, math.min(100, (hp / maxHp) * 100))
+		if okH and okM and hp ~= nil and maxHp ~= nil then
+			local secret = (issecretvalue ~= nil and (issecretvalue(hp) or issecretvalue(maxHp)))
+				or (canaccessvalue ~= nil and (not canaccessvalue(hp) or not canaccessvalue(maxHp)))
+			if not secret and type(hp) == "number" and type(maxHp) == "number" then
+				local okDiv, computed = pcall(function()
+					if maxHp > 0 then
+						return math.max(0, math.min(100, (hp / maxHp) * 100))
+					end
+					return 100
+				end)
+				if okDiv and type(computed) == "number" then
+					hpPct = computed
+				end
+			end
 		end
 	end
 

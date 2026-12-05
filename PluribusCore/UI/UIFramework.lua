@@ -2187,6 +2187,14 @@ function PluribusUIFramework:AttachPlayerInput(input, opts)
 end
 
 function PluribusUIFramework:CreateInputBox(parent, width, height, onchange, opts)
+	local placeholderText = nil
+	if type(onchange) == "string" then
+		placeholderText = onchange
+		onchange = nil
+	elseif type(opts) == "table" and type(opts.placeholder) == "string" then
+		placeholderText = opts.placeholder
+	end
+
 	local p = self.palette
 	local input = CreateFrame("EditBox", nil, parent, BACKDROP_TEMPLATE)
 	input:SetSize(width or 160, height or 24)
@@ -2194,6 +2202,29 @@ function PluribusUIFramework:CreateInputBox(parent, width, height, onchange, opt
 	input:SetFontObject("ChatFontNormal")
 	input:SetTextInsets(6, 6, 0, 0)
 	self:ApplyBackdrop(input, 0.04, 0.06, 0.09, 1, p.border[1], p.border[2], p.border[3], 1)
+
+	local placeholderFS = nil
+	if placeholderText and placeholderText ~= "" then
+		placeholderFS = input:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		placeholderFS:SetPoint("LEFT", input, "LEFT", 7, 0)
+		placeholderFS:SetPoint("RIGHT", input, "RIGHT", -7, 0)
+		if placeholderFS.SetJustifyH then placeholderFS:SetJustifyH("LEFT") end
+		if placeholderFS.SetWordWrap then placeholderFS:SetWordWrap(false) end
+		placeholderFS:SetTextColor(0.50, 0.58, 0.68, 0.85)
+		placeholderFS:SetText(placeholderText)
+		input.placeholder = placeholderFS
+	end
+
+	local function UpdatePlaceholder(selfBox)
+		if not placeholderFS then return end
+		local txt = (selfBox and selfBox.GetText and selfBox:GetText()) or ""
+		local hasFocus = (selfBox and selfBox.HasFocus and selfBox:HasFocus()) or false
+		if txt ~= "" or hasFocus then
+			placeholderFS:Hide()
+		else
+			placeholderFS:Show()
+		end
+	end
 
 	input:SetScript("OnMouseDown", function(selfBox)
 		PluribusUIFramework:BringOwnerToFront(selfBox)
@@ -2210,8 +2241,24 @@ function PluribusUIFramework:CreateInputBox(parent, width, height, onchange, opt
 		selfBox:ClearFocus()
 	end)
 
-	if onchange then
-		input:SetScript("OnTextChanged", onchange)
+	if placeholderFS then
+		input:SetScript("OnEditFocusGained", function(selfBox)
+			UpdatePlaceholder(selfBox)
+		end)
+		input:SetScript("OnEditFocusLost", function(selfBox)
+			UpdatePlaceholder(selfBox)
+		end)
+	end
+
+	if type(onchange) == "function" then
+		input:SetScript("OnTextChanged", function(selfBox, isUser)
+			UpdatePlaceholder(selfBox)
+			onchange(selfBox, isUser)
+		end)
+	elseif placeholderFS then
+		input:SetScript("OnTextChanged", function(selfBox)
+			UpdatePlaceholder(selfBox)
+		end)
 	end
 
 	-- Expose convenient methods directly on every created input box
@@ -2752,6 +2799,70 @@ function PluribusUIFramework:CreateCheckbox(parent, text, checked, onchange)
 	return checkbox
 end
 
+local function GetMinimapOrbitRadius()
+	local mw = (Minimap and Minimap.GetWidth and Minimap:GetWidth()) or 0
+	if mw < 60 then mw = 140 end
+	return mw * 0.5 + 8
+end
+
+local function ConfigureMinimapButtonLayer(btn)
+	if not btn or not Minimap then return end
+	btn:SetFrameStrata("HIGH")
+	local mLvl = (Minimap.GetFrameLevel and Minimap:GetFrameLevel()) or 5
+	btn:SetFrameLevel(math.max(30, mLvl + 25))
+	if btn.SetFixedFrameStrata then pcall(btn.SetFixedFrameStrata, btn, true) end
+	if btn.SetFixedFrameLevel then pcall(btn.SetFixedFrameLevel, btn, true) end
+	btn:EnableMouse(true)
+	btn:SetClampedToScreen(true)
+	btn:RegisterForClicks("AnyUp")
+	btn:RegisterForDrag("LeftButton")
+end
+
+local function SafeInvokeMinimapClick(label, fn, mouseButton)
+	if not fn then return end
+	local ok, err = pcall(fn, mouseButton or "LeftButton")
+	if not ok then
+		local msg = tostring(label or "MinimapButton") .. ": " .. tostring(err)
+		if _G.PluribusUtils and _G.PluribusUtils.Error then
+			_G.PluribusUtils:Error(msg)
+		end
+		if _G.PluribusErrorLogger and _G.PluribusErrorLogger.Log then
+			pcall(_G.PluribusErrorLogger.Log, _G.PluribusErrorLogger, "UIFramework", msg)
+		end
+	end
+end
+
+function PluribusUIFramework:RepositionAllMinimapButtons()
+	if not Minimap then return end
+	if _G.PluribusMinimapButton and _G.PluribusMinimapButton._repositionOnRim then
+		ConfigureMinimapButtonLayer(_G.PluribusMinimapButton)
+		_G.PluribusMinimapButton._repositionOnRim()
+	end
+	for _, btn in pairs(self.minimapQuickButtons or {}) do
+		if btn and btn._repositionOnRim then
+			ConfigureMinimapButtonLayer(btn)
+			btn._repositionOnRim()
+		end
+	end
+end
+
+function PluribusUIFramework:EnsureMinimapLayoutWatcher()
+	if self._minimapLayoutWatcher then return end
+	local watcher = CreateFrame("Frame")
+	pcall(watcher.RegisterEvent, watcher, "PLAYER_ENTERING_WORLD")
+	pcall(watcher.RegisterEvent, watcher, "DISPLAY_SIZE_CHANGED")
+	pcall(watcher.RegisterEvent, watcher, "UI_SCALE_CHANGED")
+	watcher:SetScript("OnEvent", function()
+		PluribusUIFramework:RepositionAllMinimapButtons()
+		if C_Timer and C_Timer.After then
+			C_Timer.After(1.0, function()
+				PluribusUIFramework:RepositionAllMinimapButtons()
+			end)
+		end
+	end)
+	self._minimapLayoutWatcher = watcher
+end
+
 -- Draggable Minimap Suite Launcher Button
 function PluribusUIFramework:CreateMinimapButton()
 	if _G.PluribusMinimapButton or not Minimap then
@@ -2761,15 +2872,17 @@ function PluribusUIFramework:CreateMinimapButton()
 	-- True circular minimap orb with custom glowing Pluribus emblem (zero ugly square box!)
 	local btn = CreateFrame("Button", "PluribusMinimapButton", Minimap)
 	btn:SetSize(32, 32)
-	btn:SetFrameStrata("MEDIUM")
-	btn:SetFrameLevel(8)
+	ConfigureMinimapButtonLayer(btn)
 
+	local savedAngle = (_G.PluribusHive and _G.PluribusHive.GetConfig and tonumber(_G.PluribusHive:GetConfig().minimapAngle)) or math.rad(215)
 	local function PositionOnRim(angleRad)
-		local r = (Minimap:GetWidth() or 140) * 0.5 + 8
+		local r = GetMinimapOrbitRadius()
 		btn:ClearAllPoints()
 		btn:SetPoint("CENTER", Minimap, "CENTER", math.cos(angleRad) * r, math.sin(angleRad) * r)
 	end
-	local savedAngle = (_G.PluribusHive and _G.PluribusHive.GetConfig and tonumber(_G.PluribusHive:GetConfig().minimapAngle)) or math.rad(215)
+	btn._repositionOnRim = function()
+		PositionOnRim(savedAngle)
+	end
 	PositionOnRim(savedAngle)
 
 	-- Circular Pluribus Orb texture (64x64 anti-aliased RGBA TGA)
@@ -2807,59 +2920,78 @@ function PluribusUIFramework:CreateMinimapButton()
 	end
 
 	local orbTick = 0
-	btn:SetScript("OnUpdate", function(_, elapsed)
+	local function IdleOnUpdate(_, elapsed)
 		orbTick = orbTick + (elapsed or 0)
 		if orbTick >= 3 then
 			orbTick = 0
 			RefreshOrbDot()
 		end
-	end)
+	end
+	btn:SetScript("OnUpdate", IdleOnUpdate)
 
-	btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-	btn:RegisterForDrag("LeftButton")
-	btn:SetScript("OnDragStart", function(selfBtn)
-		selfBtn._dragging = true
-		selfBtn:SetScript("OnUpdate", function()
-			local mx, my = Minimap:GetCenter()
-			local cx, cy = GetCursorPosition()
-			local sc = Minimap:GetEffectiveScale() or 1
-			if mx and my and cx and cy then
-				local ang = math.atan2((cy / sc) - my, (cx / sc) - mx)
-				savedAngle = ang
-				PositionOnRim(ang)
-			end
-		end)
-	end)
-	btn:SetScript("OnDragStop", function(selfBtn)
-		selfBtn._dragging = false
-		if _G.PluribusHive and _G.PluribusHive.SetConfig then
-			_G.PluribusHive:SetConfig("minimapAngle", savedAngle)
-		end
-		selfBtn:SetScript("OnUpdate", function(_, elapsed)
-			orbTick = orbTick + (elapsed or 0)
-			if orbTick >= 3 then
-				orbTick = 0
-				RefreshOrbDot()
-			end
-		end)
-	end)
-
-	btn:SetScript("OnClick", function(_, mouseButton)
+	local function HandleOrbClick(mouseButton)
 		if mouseButton == "RightButton" then
 			if IsShiftKeyDown and IsShiftKeyDown() then
 				if _G.PluribusOfficerDashboard and _G.PluribusOfficerDashboard.Toggle then
 					_G.PluribusOfficerDashboard:Toggle()
+				else
+					PluribusUIFramework:ShowNotification("|cfffbbf24PluribusGuild (Officer Console) ist nicht geladen.|r", 3)
 				end
-			elseif _G.PluribusSettingsPanel and _G.PluribusSettingsPanel.Open then
-				_G.PluribusSettingsPanel:Open()
 			elseif _G.PluribusSettingsPanel and _G.PluribusSettingsPanel.Toggle then
 				_G.PluribusSettingsPanel:Toggle()
+			elseif _G.PluribusSettingsPanel and _G.PluribusSettingsPanel.Open then
+				_G.PluribusSettingsPanel:Open()
 			end
 		else
 			if _G.PluribusMainFrame and _G.PluribusMainFrame.Toggle then
 				_G.PluribusMainFrame:Toggle()
 			end
 		end
+	end
+
+	-- Drag threshold (>6px movement): tiny jitter during click never cancels clicks!
+	local dragStartX, dragStartY, dragMoved = 0, 0, false
+	btn:SetScript("OnDragStart", function(selfBtn)
+		selfBtn._dragging = true
+		dragMoved = false
+		dragStartX, dragStartY = (GetCursorPosition and GetCursorPosition()) or 0, 0
+		if GetCursorPosition then
+			dragStartX, dragStartY = GetCursorPosition()
+		end
+		selfBtn:SetScript("OnUpdate", function()
+			local mx, my = Minimap:GetCenter()
+			local cx, cy = GetCursorPosition and GetCursorPosition()
+			local sc = (Minimap.GetEffectiveScale and Minimap:GetEffectiveScale()) or 1
+			if cx and cy then
+				local ddx = (cx - dragStartX) / sc
+				local ddy = (cy - dragStartY) / sc
+				if not dragMoved and ((ddx * ddx + ddy * ddy) >= 36) then
+					dragMoved = true
+				end
+				if dragMoved and mx and my then
+					savedAngle = math.atan2((cy / sc) - my, (cx / sc) - mx)
+					PositionOnRim(savedAngle)
+				end
+			end
+		end)
+	end)
+	btn:SetScript("OnDragStop", function(selfBtn)
+		local wasMoved = dragMoved
+		selfBtn._dragging = false
+		dragMoved = false
+		selfBtn:SetScript("OnUpdate", IdleOnUpdate)
+		if wasMoved then
+			if _G.PluribusHive and _G.PluribusHive.SetConfig then
+				_G.PluribusHive:SetConfig("minimapAngle", savedAngle)
+			end
+		else
+			-- Mouse moved <6px: user intended a click, not a drag!
+			SafeInvokeMinimapClick("PluribusMinimapButton", HandleOrbClick, "LeftButton")
+		end
+	end)
+
+	btn:SetScript("OnClick", function(_, mouseButton)
+		SafeInvokeMinimapClick("PluribusMinimapButton", HandleOrbClick, mouseButton)
 	end)
 
 	btn:SetScript("OnEnter", function(selfBtn)
@@ -2890,6 +3022,12 @@ function PluribusUIFramework:CreateMinimapButton()
 
 	-- Create compact circular satellite Minimap buttons for standalone HUD tools
 	self:CreateMinimapQuickButtons()
+	self:EnsureMinimapLayoutWatcher()
+	if C_Timer and C_Timer.After then
+		C_Timer.After(0.5, function()
+			PluribusUIFramework:RepositionAllMinimapButtons()
+		end)
+	end
 
 	return btn
 end
@@ -2901,8 +3039,7 @@ function PluribusUIFramework:CreateSatelliteMinimapButton(opts)
 
 	local btn = CreateFrame("Button", opts.globalName, Minimap)
 	btn:SetSize(26, 26)
-	btn:SetFrameStrata("MEDIUM")
-	btn:SetFrameLevel(8)
+	ConfigureMinimapButtonLayer(btn)
 
 	local function GetSavedAngle()
 		local cfg = (_G.PluribusHive and _G.PluribusHive.GetConfig) and _G.PluribusHive:GetConfig() or nil
@@ -2915,17 +3052,25 @@ function PluribusUIFramework:CreateSatelliteMinimapButton(opts)
 
 	local savedAngle = GetSavedAngle()
 	local function PositionOnRim(angleRad)
-		local r = (Minimap:GetWidth() or 140) * 0.5 + 8
+		local r = GetMinimapOrbitRadius()
 		btn:ClearAllPoints()
 		btn:SetPoint("CENTER", Minimap, "CENTER", math.cos(angleRad) * r, math.sin(angleRad) * r)
 	end
+	btn._repositionOnRim = function()
+		PositionOnRim(savedAngle)
+	end
 	PositionOnRim(savedAngle)
 
-	-- Dark circular backing + icon + round border ring
+	-- Dark circular backing + icon + round border ring (with WHITE8X8 fallback for 1.12/1.60.1)
 	local bg = btn:CreateTexture(nil, "BACKGROUND")
 	bg:SetSize(20, 20)
 	bg:SetPoint("CENTER")
-	bg:SetColorTexture(0.06, 0.09, 0.14, 0.92)
+	if bg.SetColorTexture then
+		bg:SetColorTexture(0.06, 0.09, 0.14, 0.92)
+	else
+		bg:SetTexture("Interface\\Buttons\\WHITE8X8")
+		bg:SetVertexColor(0.06, 0.09, 0.14, 0.92)
+	end
 
 	local icon = btn:CreateTexture(nil, "ARTWORK")
 	icon:SetSize(16, 16)
@@ -2945,33 +3090,49 @@ function PluribusUIFramework:CreateSatelliteMinimapButton(opts)
 	hl:SetTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
 	hl:SetBlendMode("ADD")
 
-	btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-	btn:RegisterForDrag("LeftButton")
+	local dragStartX, dragStartY, dragMoved = 0, 0, false
 	btn:SetScript("OnDragStart", function(selfBtn)
+		dragMoved = false
+		if GetCursorPosition then
+			dragStartX, dragStartY = GetCursorPosition()
+		else
+			dragStartX, dragStartY = 0, 0
+		end
 		selfBtn:SetScript("OnUpdate", function()
 			local mx, my = Minimap:GetCenter()
-			local cx, cy = GetCursorPosition()
-			local sc = Minimap:GetEffectiveScale() or 1
-			if mx and my and cx and cy then
-				savedAngle = math.atan2((cy / sc) - my, (cx / sc) - mx)
-				PositionOnRim(savedAngle)
+			local cx, cy = GetCursorPosition and GetCursorPosition()
+			local sc = (Minimap.GetEffectiveScale and Minimap:GetEffectiveScale()) or 1
+			if cx and cy then
+				local ddx = (cx - dragStartX) / sc
+				local ddy = (cy - dragStartY) / sc
+				if not dragMoved and ((ddx * ddx + ddy * ddy) >= 36) then
+					dragMoved = true
+				end
+				if dragMoved and mx and my then
+					savedAngle = math.atan2((cy / sc) - my, (cx / sc) - mx)
+					PositionOnRim(savedAngle)
+				end
 			end
 		end)
 	end)
 	btn:SetScript("OnDragStop", function(selfBtn)
+		local wasMoved = dragMoved
+		dragMoved = false
 		selfBtn:SetScript("OnUpdate", nil)
-		if _G.PluribusHive and _G.PluribusHive.GetConfig and _G.PluribusHive.SetConfig then
-			local cfg = _G.PluribusHive:GetConfig()
-			local angles = type(cfg.minimapAngles) == "table" and cfg.minimapAngles or {}
-			angles[opts.angleKey] = savedAngle
-			_G.PluribusHive:SetConfig("minimapAngles", angles)
+		if wasMoved then
+			if _G.PluribusHive and _G.PluribusHive.GetConfig and _G.PluribusHive.SetConfig then
+				local cfg = _G.PluribusHive:GetConfig()
+				local angles = type(cfg.minimapAngles) == "table" and cfg.minimapAngles or {}
+				angles[opts.angleKey] = savedAngle
+				_G.PluribusHive:SetConfig("minimapAngles", angles)
+			end
+		else
+			SafeInvokeMinimapClick(opts.globalName, opts.onClick, "LeftButton")
 		end
 	end)
 
 	btn:SetScript("OnClick", function(_, mouseButton)
-		if opts.onClick then
-			pcall(opts.onClick, mouseButton)
-		end
+		SafeInvokeMinimapClick(opts.globalName, opts.onClick, mouseButton)
 	end)
 
 	btn:SetScript("OnEnter", function(selfBtn)
@@ -3015,10 +3176,16 @@ function PluribusUIFramework:CreateMinimapQuickButtons()
 				if mouseButton == "RightButton" then
 					if _G.PluribusHiveAtlasLoot and _G.PluribusHiveAtlasLoot.Toggle then
 						_G.PluribusHiveAtlasLoot:Toggle()
+					else
+						PluribusUIFramework:ShowNotification("|cfffbbf24PluribusLoot (AtlasLoot) ist nicht geladen.|r", 3)
 					end
 				else
 					local gj = _G.PluribusGearAdvisor or _G.PluribusHiveGearJudge
-					if gj and gj.ToggleLootTracker then gj:ToggleLootTracker() end
+					if gj and gj.ToggleLootTracker then
+						gj:ToggleLootTracker()
+					else
+						PluribusUIFramework:ShowNotification("|cfffbbf24PluribusGear (Loot-Tracker) ist nicht geladen.|r", 3)
+					end
 				end
 			end,
 		},
@@ -3034,7 +3201,10 @@ function PluribusUIFramework:CreateMinimapQuickButtons()
 				"Rechtsklick: Kampf-Daten zurücksetzen",
 			},
 			onClick = function(mouseButton)
-				if not _G.PluribusCombatMeter then return end
+				if not _G.PluribusCombatMeter then
+					PluribusUIFramework:ShowNotification("|cfffbbf24PluribusRaid (Combat Meter) ist nicht geladen.|r", 3)
+					return
+				end
 				if mouseButton == "RightButton" then
 					if _G.PluribusCombatMeter.Reset then _G.PluribusCombatMeter:Reset() end
 				elseif _G.PluribusCombatMeter.Toggle then
@@ -3058,13 +3228,19 @@ function PluribusUIFramework:CreateMinimapQuickButtons()
 				if IsShiftKeyDown and IsShiftKeyDown() and mouseButton == "LeftButton" then
 					if _G.PluribusHiveRaidTools and _G.PluribusHiveRaidTools.ToggleMarkerBar then
 						_G.PluribusHiveRaidTools:ToggleMarkerBar()
+					else
+						PluribusUIFramework:ShowNotification("|cfffbbf24PluribusRaid (Marker-Leiste) ist nicht geladen.|r", 3)
 					end
 				elseif mouseButton == "RightButton" then
 					if _G.PluribusRaidCommand and _G.PluribusRaidCommand.Open then
 						_G.PluribusRaidCommand:Open("note")
+					else
+						PluribusUIFramework:ShowNotification("|cfffbbf24PluribusRaid (Raid Command) ist nicht geladen.|r", 3)
 					end
 				elseif _G.PluribusHiveDBM and _G.PluribusHiveDBM.Toggle then
 					_G.PluribusHiveDBM:Toggle()
+				else
+					PluribusUIFramework:ShowNotification("|cfffbbf24PluribusRaid (DBM) ist nicht geladen.|r", 3)
 				end
 			end,
 		},
@@ -3074,18 +3250,33 @@ function PluribusUIFramework:CreateMinimapQuickButtons()
 			configKey = "showMinimapWayfinder",
 			defaultDeg = 240,
 			icon = "Interface\\Icons\\INV_Misc_Map_01",
-			title = "Pluribus Kompass & Wayfinder",
+			title = "Pluribus Navigation & Wayfinder",
 			tooltipLines = {
-				"Linksklick: Navigations-Kompass HUD umschalten",
+				"Linksklick: Navigation & Pathfinder öffnen",
+				"Shift + Linksklick: Navigations-Kompass HUD umschalten",
 				"Rechtsklick: Forever Wayfinder & Sammelrouten öffnen",
 			},
 			onClick = function(mouseButton)
 				if mouseButton == "RightButton" then
 					if _G.PluribusHiveForever and _G.PluribusHiveForever.Toggle then
 						_G.PluribusHiveForever:Toggle()
+					elseif _G.PluribusNavigationUI and _G.PluribusNavigationUI.Toggle then
+						_G.PluribusNavigationUI:Toggle()
+					else
+						PluribusUIFramework:ShowNotification("|cfffbbf24PluribusNavigation ist nicht geladen.|r", 3)
 					end
+				elseif IsShiftKeyDown and IsShiftKeyDown() then
+					if _G.PluribusNavigationUI and _G.PluribusNavigationUI.ToggleCompassHUD then
+						_G.PluribusNavigationUI:ToggleCompassHUD()
+					else
+						PluribusUIFramework:ShowNotification("|cfffbbf24PluribusNavigation ist nicht geladen.|r", 3)
+					end
+				elseif _G.PluribusNavigationUI and _G.PluribusNavigationUI.Toggle then
+					_G.PluribusNavigationUI:Toggle()
 				elseif _G.PluribusNavigationUI and _G.PluribusNavigationUI.ToggleCompassHUD then
 					_G.PluribusNavigationUI:ToggleCompassHUD()
+				else
+					PluribusUIFramework:ShowNotification("|cfffbbf24PluribusNavigation ist nicht geladen.|r", 3)
 				end
 			end,
 		},
@@ -3106,6 +3297,7 @@ function PluribusUIFramework:RefreshMinimapQuickButtons()
 			btn:SetShown(cfg[key] ~= false)
 		end
 	end
+	self:RepositionAllMinimapButtons()
 end
 
 -- Dedicated Shortcuts & Slash-Commands Cheat Sheet Window (replaces inline shortcut hints across all frames)

@@ -725,6 +725,21 @@ function PluribusHiveForever:UpdateTracker()
 	local lines = {}
 	local hasContent = false
 
+	-- 0. Active 1-60 / WoW-Pro Guide Route (with next upcoming steps!)
+	local hc = _G.PluribusHiveCompute
+	local gSum = hc and hc.GetActiveGuideSummary and hc:GetActiveGuideSummary() or nil
+	if gSum and gSum.active and gSum.currentStep then
+		hasContent = true
+		local cur = gSum.currentStep
+		table.insert(lines, string.format("|cff00ccff[Guide %d/%d]|r |cffffffff%s|r", gSum.currentIdx, gSum.totalSteps, tostring(cur.t or "")))
+		if cur.z and cur.z ~= "" then
+			table.insert(lines, string.format("  |cff4ade80>|r %s (%.1f, %.1f)", tostring(cur.z), tonumber(cur.x) or 50, tonumber(cur.y) or 50))
+		end
+		if gSum.upcomingSteps and gSum.upcomingSteps[1] and gSum.upcomingSteps[1].step then
+			table.insert(lines, "  |cff94a3b8Nächster:|r " .. tostring(gSum.upcomingSteps[1].step.t or ""))
+		end
+	end
+
 	-- 1. Active Shortest Path Journey
 	local pf = _G.PluribusHivePathfinder
 	if pf and pf.activeRoute then

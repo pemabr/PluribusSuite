@@ -15,6 +15,7 @@ local PluribusNavigationUI = {
 	worldMapAttached = false,
 	worldMapPinButtons = {},
 	worldMapRouteLayer = nil,
+	worldMapRouteBackLines = {},
 	worldMapRouteLines = {},
 	worldMapRouteDots = {},
 	worldMapRoutePins = {},
@@ -29,6 +30,10 @@ local PluribusNavigationUI = {
 	compassContextMenu = nil,
 	worldMapClickHandlerAdded = false,
 	_lastMapClickAt = 0,
+	_worldMapRefreshPending = false,
+	_worldMapForcePins = false,
+	_worldMapRetryCount = 0,
+	_lastRouteRenderKey = nil,
 }
 _G.PluribusNavigationUI = PluribusNavigationUI
 _G.PluribusHiveNavigation = PluribusNavigationUI
@@ -177,17 +182,63 @@ local function ZonesMatchCanonical(z1, z2)
 	return tostring(c1):lower() == tostring(c2):lower()
 end
 
+local function ApplySolidTexture(tex, r, g, b, a)
+	if not tex then return end
+	if tex.SetColorTexture then
+		tex:SetColorTexture(r, g, b, a or 1)
+	else
+		if tex.SetTexture then tex:SetTexture("Interface\\Buttons\\WHITE8X8") end
+		if tex.SetVertexColor then tex:SetVertexColor(r, g, b, a or 1) end
+	end
+end
+
+function PluribusNavigationUI:ScheduleWorldMapRefresh(forcePins)
+	if forcePins then
+		self._worldMapForcePins = true
+		self._lastRouteRenderKey = nil
+	end
+	if self._worldMapRefreshPending then return end
+	self._worldMapRefreshPending = true
+	local function RunRefresh()
+		PluribusNavigationUI._worldMapRefreshPending = false
+		local doPins = PluribusNavigationUI._worldMapForcePins
+		PluribusNavigationUI._worldMapForcePins = false
+		if doPins then
+			PluribusNavigationUI:RefreshWorldMapPins()
+		else
+			PluribusNavigationUI:RefreshWorldMapRoutePath(false)
+		end
+	end
+	if C_Timer and C_Timer.After then
+		C_Timer.After(0, RunRefresh)
+	else
+		RunRefresh()
+	end
+end
+
 function PluribusNavigationUI:RefreshWorldMapPins()
 	for _, btn in ipairs(self.worldMapPinButtons) do
 		btn:Hide()
 	end
-	if not _G.WorldMapFrame or not _G.WorldMapFrame:IsShown() then return end
+	if not _G.WorldMapFrame or not _G.WorldMapFrame:IsShown() then
+		self._worldMapRetryCount = 0
+		return
+	end
 
 	local canvas = self:GetWorldMapCanvas()
 	if not canvas then return end
 	local cw = canvas:GetWidth() or 0
 	local ch = canvas:GetHeight() or 0
-	if cw <= 10 or ch <= 10 then return end
+	if cw <= 10 or ch <= 10 then
+		if (self._worldMapRetryCount or 0) < 3 and C_Timer and C_Timer.After then
+			self._worldMapRetryCount = (self._worldMapRetryCount or 0) + 1
+			C_Timer.After(0.05, function()
+				PluribusNavigationUI:RefreshWorldMapPins()
+			end)
+		end
+		return
+	end
+	self._worldMapRetryCount = 0
 
 	local viewedZone, viewedMapID = self:GetCurrentViewedMapContext()
 	local pins = self:GetPinsDB()
@@ -227,6 +278,9 @@ function PluribusNavigationUI:RefreshWorldMapPins()
 		end
 	end
 
+	local pinLevel = math.max((canvas:GetFrameLevel() or 5) + 80, 2230)
+	local pinStrata = (canvas.GetFrameStrata and canvas:GetFrameStrata()) or "HIGH"
+
 	for _, pin in ipairs(displayPins) do
 		local matchMap = (viewedMapID > 0 and pin.mapID and pin.mapID > 0 and pin.mapID == viewedMapID)
 			or ZonesMatchCanonical(pin.zone, viewedZone)
@@ -236,8 +290,6 @@ function PluribusNavigationUI:RefreshWorldMapPins()
 			if not btn then
 				btn = CreateFrame("Button", "PluribusWorldMapPin" .. poolIdx, canvas)
 				btn:SetSize(20, 20)
-				btn:SetFrameStrata("HIGH")
-				btn:SetFrameLevel((canvas:GetFrameLevel() or 5) + 20)
 				btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 
 				local tex = btn:CreateTexture(nil, "OVERLAY")
@@ -252,37 +304,44 @@ function PluribusNavigationUI:RefreshWorldMapPins()
 				ring:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
 				ring:SetVertexColor(0.95, 0.75, 0.20, 0.95)
 
+				btn:SetScript("OnClick", function(selfBtn, mouseBtn)
+					local pRef = selfBtn._pinData
+					if not pRef then return end
+					if mouseBtn == "RightButton" then
+						if not pRef.isTracker then
+							PluribusNavigationUI:DeletePin(pRef.id)
+						end
+					else
+						PluribusNavigationUI:SetWaypoint(pRef.name, pRef.zone, pRef.x, pRef.y, pRef.mapID)
+					end
+				end)
+				btn:SetScript("OnEnter", function(selfBtn)
+					local pRef = selfBtn._pinData
+					if not pRef then return end
+					GameTooltip:SetOwner(selfBtn, "ANCHOR_RIGHT")
+					GameTooltip:SetText((pRef.isTracker and "|cfffbbf24" or "|cff38bdf8") .. tostring(pRef.name) .. "|r")
+					GameTooltip:AddLine(string.format("%s (%.1f, %.1f)", tostring(pRef.zone), tonumber(pRef.x) or 50, tonumber(pRef.y) or 50), 0.85, 0.92, 1.0)
+					GameTooltip:AddLine("Linksklick: " .. L("TODO_NAV_ROUTE"), 0.29, 0.87, 0.50)
+					if not pRef.isTracker then
+						GameTooltip:AddLine("Rechtsklick: " .. L("DELETE"), 0.97, 0.44, 0.44)
+					end
+					GameTooltip:Show()
+				end)
+				btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
 				self.worldMapPinButtons[poolIdx] = btn
 			end
 
+			btn._pinData = pin
 			btn:SetParent(canvas)
+			btn:SetFrameStrata(pinStrata)
+			btn:SetFrameLevel(pinLevel)
 			btn:ClearAllPoints()
 			local px = (pin.x / 100) * cw
 			local py = -(pin.y / 100) * ch
 			btn:SetPoint("CENTER", canvas, "TOPLEFT", px, py)
 
-			local pRef = pin
-			btn:SetScript("OnClick", function(_, mouseBtn)
-				if mouseBtn == "RightButton" then
-					if not pRef.isTracker then
-						PluribusNavigationUI:DeletePin(pRef.id)
-					end
-				else
-					PluribusNavigationUI:SetWaypoint(pRef.name, pRef.zone, pRef.x, pRef.y, pRef.mapID)
-				end
-			end)
-			btn:SetScript("OnEnter", function(selfBtn)
-				GameTooltip:SetOwner(selfBtn, "ANCHOR_RIGHT")
-				GameTooltip:SetText((pRef.isTracker and "|cfffbbf24" or "|cff38bdf8") .. tostring(pRef.name) .. "|r")
-				GameTooltip:AddLine(string.format("%s (%.1f, %.1f)", tostring(pRef.zone), tonumber(pRef.x) or 50, tonumber(pRef.y) or 50), 0.85, 0.92, 1.0)
-				GameTooltip:AddLine("Linksklick: " .. L("TODO_NAV_ROUTE"), 0.29, 0.87, 0.50)
-				if not pRef.isTracker then
-					GameTooltip:AddLine("Rechtsklick: " .. L("DELETE"), 0.97, 0.44, 0.44)
-				end
-				GameTooltip:Show()
-			end)
-			btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
-			if pRef.isTracker and btn.tex then
+			if pin.isTracker and btn.tex then
 				btn.tex:SetVertexColor(0.98, 0.78, 0.24, 1.0)
 			elseif btn.tex then
 				btn.tex:SetVertexColor(0.22, 0.85, 1.0, 1.0)
@@ -291,7 +350,7 @@ function PluribusNavigationUI:RefreshWorldMapPins()
 		end
 	end
 
-	self:RefreshWorldMapRoutePath()
+	self:RefreshWorldMapRoutePath(true)
 end
 
 -- Mode colors shared by World Map path, Minimap path, 3D Ground Path, and Compass HUD
@@ -327,6 +386,9 @@ end
 -- WORLD MAP ROUTE PATH OVERLAY (Lines + Breadcrumb Trail + Interactive Leg Pins)
 -- ============================================================================
 function PluribusNavigationUI:HideWorldMapRoutePath()
+	for _, ln in ipairs(self.worldMapRouteBackLines) do
+		if ln and ln.Hide then ln:Hide() end
+	end
 	for _, ln in ipairs(self.worldMapRouteLines) do
 		if ln and ln.Hide then ln:Hide() end
 	end
@@ -350,6 +412,8 @@ function PluribusNavigationUI:RefreshWorldMapDynamicStops(canvas, cw, ch, viewed
 	local vz = (pf and pf.CanonicalZone and pf:CanonicalZone(viewedZone)) or viewedZone
 	local activeWpStopId = self.activeWaypoint and self.activeWaypoint._stopId
 	local poolIdx = 0
+	local dynLevel = math.max((canvas:GetFrameLevel() or 5) + 82, 2235)
+	local dynStrata = (canvas.GetFrameStrata and canvas:GetFrameStrata()) or "HIGH"
 
 	for stopIdx, stop in ipairs(activeStops) do
 		if stop.id ~= activeWpStopId then
@@ -373,62 +437,74 @@ function PluribusNavigationUI:RefreshWorldMapDynamicStops(canvas, cw, ch, viewed
 					local lbl = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 					lbl:SetPoint("CENTER")
 					btn.lbl = lbl
+					btn:SetScript("OnClick", function(selfBtn, mouseBtn)
+						local sRef = selfBtn._stopData
+						if not sRef or not _G.PluribusHiveDynamicRoute then return end
+						if mouseBtn == "RightButton" then
+							_G.PluribusHiveDynamicRoute:SkipStop(sRef.id)
+						else
+							_G.PluribusHiveDynamicRoute:FocusStop(sRef.id)
+						end
+					end)
+					btn:SetScript("OnEnter", function(selfBtn)
+						local sRef = selfBtn._stopData
+						local sIdx = selfBtn._stopIdx or 1
+						if not sRef then return end
+						GameTooltip:SetOwner(selfBtn, "ANCHOR_RIGHT")
+						local tag = (sRef.kind == "todo") and "|cff38bdf8[To-Do]|r "
+							or (sRef.isTurnIn and "|cff4ade80[Abgabe]|r " or "|cfffbbf24[Quest]|r ")
+						GameTooltip:SetText(string.format("#%d %s%s", sIdx, tag, tostring(sRef.title)))
+						if sRef.detail and sRef.detail ~= "" then
+							GameTooltip:AddLine(tostring(sRef.detail), 0.85, 0.92, 1.0)
+						end
+						GameTooltip:AddLine(string.format("%s (%.1f, %.1f)", tostring(sRef.zone), sRef.x, sRef.y), 0.70, 0.80, 0.90)
+						GameTooltip:AddLine("Linksklick / Left-Click: Jetzt ansteuern", 0.29, 0.87, 0.50)
+						GameTooltip:AddLine("Rechtsklick / Right-Click: " .. L("NAV_ROUTE_SKIP"), 0.98, 0.78, 0.24)
+						GameTooltip:Show()
+					end)
+					btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
 					self.worldMapDynStopPins[poolIdx] = btn
 				end
 				local col = (stop.kind == "todo") and { 0.22, 0.74, 0.97 }
 					or (stop.isTurnIn and { 0.29, 0.87, 0.50 } or { 0.98, 0.78, 0.24 })
+				btn._stopData = stop
+				btn._stopIdx = stopIdx
 				btn:SetParent(canvas)
-				btn:SetFrameStrata(canvas:GetFrameStrata() or "HIGH")
-				btn:SetFrameLevel((canvas:GetFrameLevel() or 5) + 21)
+				btn:SetFrameStrata(dynStrata)
+				btn:SetFrameLevel(dynLevel)
 				btn.bg:SetVertexColor(col[1], col[2], col[3], 0.95)
-				if btn.core.SetColorTexture then
-					btn.core:SetColorTexture(col[1] * 0.45, col[2] * 0.45, col[3] * 0.45, 0.95)
-				end
+				ApplySolidTexture(btn.core, col[1] * 0.45, col[2] * 0.45, col[3] * 0.45, 0.95)
 				btn.lbl:SetText(tostring(stopIdx))
 				btn:ClearAllPoints()
 				btn:SetPoint("CENTER", canvas, "TOPLEFT", (stop.x / 100) * cw, -(stop.y / 100) * ch)
-				local sRef = stop
-				btn:SetScript("OnClick", function(_, mouseBtn)
-					if mouseBtn == "RightButton" then
-						_G.PluribusHiveDynamicRoute:SkipStop(sRef.id)
-					else
-						_G.PluribusHiveDynamicRoute:FocusStop(sRef.id)
-					end
-				end)
-				btn:SetScript("OnEnter", function(selfBtn)
-					GameTooltip:SetOwner(selfBtn, "ANCHOR_RIGHT")
-					local tag = (sRef.kind == "todo") and "|cff38bdf8[To-Do]|r "
-						or (sRef.isTurnIn and "|cff4ade80[Abgabe]|r " or "|cfffbbf24[Quest]|r ")
-					GameTooltip:SetText(string.format("#%d %s%s", stopIdx, tag, tostring(sRef.title)))
-					if sRef.detail and sRef.detail ~= "" then
-						GameTooltip:AddLine(tostring(sRef.detail), 0.85, 0.92, 1.0)
-					end
-					GameTooltip:AddLine(string.format("%s (%.1f, %.1f)", tostring(sRef.zone), sRef.x, sRef.y), 0.70, 0.80, 0.90)
-					GameTooltip:AddLine("Linksklick / Left-Click: Jetzt ansteuern", 0.29, 0.87, 0.50)
-					GameTooltip:AddLine("Rechtsklick / Right-Click: " .. L("NAV_ROUTE_SKIP"), 0.98, 0.78, 0.24)
-					GameTooltip:Show()
-				end)
-				btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
 				btn:Show()
 			end
 		end
 	end
 end
 
-function PluribusNavigationUI:RefreshWorldMapRoutePath()
-	self:HideWorldMapRoutePath()
-	if not _G.WorldMapFrame or not _G.WorldMapFrame:IsShown() then return end
+function PluribusNavigationUI:RefreshWorldMapRoutePath(force)
+	if not _G.WorldMapFrame or not _G.WorldMapFrame:IsShown() then
+		self:HideWorldMapRoutePath()
+		self._lastRouteRenderKey = nil
+		return
+	end
 
 	local canvas = self:GetWorldMapCanvas()
 	if not canvas then return end
 	local cw = canvas:GetWidth() or 0
 	local ch = canvas:GetHeight() or 0
-	if cw <= 10 or ch <= 10 then return end
+	if cw <= 10 or ch <= 10 then
+		if (self._worldMapRetryCount or 0) < 3 and C_Timer and C_Timer.After then
+			self._worldMapRetryCount = (self._worldMapRetryCount or 0) + 1
+			C_Timer.After(0.05, function()
+				PluribusNavigationUI:RefreshWorldMapRoutePath(true)
+			end)
+		end
+		return
+	end
 
-	local viewedZone = self:GetCurrentViewedMapContext()
-	self:RefreshWorldMapDynamicStops(canvas, cw, ch, viewedZone)
-
-	if not self.activeWaypoint then return end
+	local viewedZone, viewedMapID = self:GetCurrentViewedMapContext()
 	local curZone = (GetRealZoneText and GetRealZoneText()) or ""
 	local px, py = 0, 0
 	if _G.PluribusUtils and _G.PluribusUtils.GetUnitMapPosition then
@@ -439,6 +515,31 @@ function PluribusNavigationUI:RefreshWorldMapRoutePath()
 	end
 
 	local pf = _G.PluribusHivePathfinder
+	local routeRev = (pf and pf.routeRevision) or 0
+	local activeLegIdx = (pf and pf.activeRoute and pf.activeRoute.activeLegIdx) or 0
+	local wpKey = self.activeWaypoint and (tostring(self.activeWaypoint.zone) .. ":" .. tostring(self.activeWaypoint.x) .. ":" .. tostring(self.activeWaypoint.y)) or "none"
+	local renderKey = table.concat({
+		tostring(viewedMapID or 0),
+		tostring(viewedZone or ""),
+		tostring(curZone or ""),
+		tostring(routeRev),
+		tostring(activeLegIdx),
+		tostring(math.floor(px * 2)),
+		tostring(math.floor(py * 2)),
+		tostring(math.floor(cw)),
+		tostring(math.floor(ch)),
+		wpKey,
+	}, "|")
+	if not force and self._lastRouteRenderKey == renderKey then
+		return
+	end
+	self._lastRouteRenderKey = renderKey
+
+	self:HideWorldMapRoutePath()
+	self:RefreshWorldMapDynamicStops(canvas, cw, ch, viewedZone)
+
+	if not self.activeWaypoint then return end
+
 	local pathData = nil
 	if pf and pf.GetRoutePathForMap then
 		pathData = pf:GetRoutePathForMap(viewedZone, curZone, px, py)
@@ -451,7 +552,7 @@ function PluribusNavigationUI:RefreshWorldMapRoutePath()
 		local wz = pf and pf.CanonicalZone and pf:CanonicalZone(wp.zone) or wp.zone
 		local cz = pf and pf.CanonicalZone and pf:CanonicalZone(curZone) or curZone
 		local sameViewedZone = (vz and wz and vz:lower() == wz:lower())
-			or (wp.mapID and wp.mapID > 0 and _G.WorldMapFrame and _G.WorldMapFrame.GetMapID and select(2, pcall(_G.WorldMapFrame.GetMapID, _G.WorldMapFrame)) == wp.mapID)
+			or (wp.mapID and wp.mapID > 0 and viewedMapID and viewedMapID == wp.mapID)
 		if sameViewedZone then
 			pathData = pathData or { segments = {}, pins = {} }
 			local hasFinalPin = false
@@ -479,11 +580,14 @@ function PluribusNavigationUI:RefreshWorldMapRoutePath()
 		self.worldMapRouteLayer = layer
 	end
 	local layer = self.worldMapRouteLayer
+	local layerStrata = (canvas.GetFrameStrata and canvas:GetFrameStrata()) or "HIGH"
+	-- MapCanvasMixin detail/POI/blob layers sit near level 2000-2050 on Classic 1.60.1; sit clearly above them!
+	local layerLevel = math.max((canvas:GetFrameLevel() or 5) + 60, 2200)
 	layer:SetParent(canvas)
 	layer:ClearAllPoints()
 	layer:SetAllPoints(canvas)
-	layer:SetFrameStrata(canvas:GetFrameStrata() or "HIGH")
-	layer:SetFrameLevel((canvas:GetFrameLevel() or 5) + 18)
+	layer:SetFrameStrata(layerStrata)
+	layer:SetFrameLevel(layerLevel)
 	layer:Show()
 
 	local lineIdx = 0
@@ -495,21 +599,28 @@ function PluribusNavigationUI:RefreshWorldMapRoutePath()
 		local y1 = -(seg.y1 / 100) * ch
 		local x2 = (seg.x2 / 100) * cw
 		local y2 = -(seg.y2 / 100) * ch
-		local col = GetRouteModeColor(seg.mode)
+		local col = GetRouteModeColor(GetSegmentVisualMode(seg))
 
 		if canUseCreateLine then
 			lineIdx = lineIdx + 1
+			local backLine = self.worldMapRouteBackLines[lineIdx]
+			if not backLine then
+				backLine = layer:CreateLine(nil, "ARTWORK")
+				self.worldMapRouteBackLines[lineIdx] = backLine
+			end
+			if backLine.SetThickness then backLine:SetThickness(6.0) end
+			ApplySolidTexture(backLine, 0.03, 0.04, 0.07, 0.78)
+			backLine:SetStartPoint("TOPLEFT", layer, x1, y1)
+			backLine:SetEndPoint("TOPLEFT", layer, x2, y2)
+			backLine:Show()
+
 			local line = self.worldMapRouteLines[lineIdx]
 			if not line then
 				line = layer:CreateLine(nil, "OVERLAY")
 				self.worldMapRouteLines[lineIdx] = line
 			end
-			line:SetThickness(3.5)
-			if line.SetColorTexture then
-				line:SetColorTexture(col[1], col[2], col[3], 0.88)
-			elseif line.SetVertexColor then
-				line:SetVertexColor(col[1], col[2], col[3], 0.88)
-			end
+			if line.SetThickness then line:SetThickness(3.5) end
+			ApplySolidTexture(line, col[1], col[2], col[3], 0.96)
 			line:SetStartPoint("TOPLEFT", layer, x1, y1)
 			line:SetEndPoint("TOPLEFT", layer, x2, y2)
 			line:Show()
@@ -527,14 +638,12 @@ function PluribusNavigationUI:RefreshWorldMapRoutePath()
 			dotIdx = dotIdx + 1
 			local dot = self.worldMapRouteDots[dotIdx]
 			if not dot then
-				dot = layer:CreateTexture(nil, "OVERLAY")
+				dot = layer:CreateTexture(nil, "OVERLAY", nil, 7)
 				self.worldMapRouteDots[dotIdx] = dot
 			end
 			local dotSz = canUseCreateLine and 5 or 6
 			dot:SetSize(dotSz, dotSz)
-			if dot.SetColorTexture then
-				dot:SetColorTexture(col[1], col[2], col[3], 0.96)
-			end
+			ApplySolidTexture(dot, col[1], col[2], col[3], 0.98)
 			dot:ClearAllPoints()
 			dot:SetPoint("CENTER", layer, "TOPLEFT", dx, dy)
 			dot:Show()
@@ -542,12 +651,13 @@ function PluribusNavigationUI:RefreshWorldMapRoutePath()
 	end
 
 	-- Route waypoint node pins with mode colors & detailed hover tooltips
+	local routePinLevel = layerLevel + 15
 	for pIdx, pInfo in ipairs(pathData.pins) do
 		if pIdx > 32 then break end
 		local btn = self.worldMapRoutePins[pIdx]
 		if not btn then
 			btn = CreateFrame("Button", "PluribusWorldMapRoutePin" .. pIdx, canvas)
-			btn:RegisterForClicks("RightButtonUp")
+			btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 			local ring = btn:CreateTexture(nil, "BACKGROUND")
 			ring:SetAllPoints()
 			ring:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
@@ -561,15 +671,56 @@ function PluribusNavigationUI:RefreshWorldMapRoutePath()
 			num:SetPoint("CENTER", btn, "CENTER", 0, 0)
 			btn.num = num
 
+			btn:SetScript("OnClick", function(selfBtn, mouseBtn)
+				local info = selfBtn._pinInfo
+				if not info then return end
+				if mouseBtn == "RightButton" then
+					PluribusNavigationUI:ClearWaypoint()
+				elseif mouseBtn == "LeftButton" and (info.mode == "portal" or info.mode == "summon") and info.providerName then
+					if _G.PluribusHiveGuildTransit and _G.PluribusHiveGuildTransit.OpenWhisperPrompt then
+						_G.PluribusHiveGuildTransit:OpenWhisperPrompt(info.providerName, info.mode, info.label or info.zone)
+					end
+				end
+			end)
+			btn:SetScript("OnEnter", function(selfBtn)
+				local info = selfBtn._pinInfo
+				local idx = selfBtn._pinIdx or 1
+				if not info then return end
+				GameTooltip:SetOwner(selfBtn, "ANCHOR_RIGHT")
+				local titlePrefix = info.isFinal and "|cfffbbf24Destination:|r " or string.format("|cff38bdf8Step %d (%s):|r ", idx, tostring(info.mode or "road"):upper())
+				GameTooltip:SetText(titlePrefix .. tostring(info.label))
+				GameTooltip:AddLine(string.format("%s (%.1f, %.1f)", tostring(info.zone), info.x, info.y), 0.82, 0.90, 0.98)
+				if info.providerName and (info.mode == "portal" or info.mode == "summon") then
+					local pColor = (info.mode == "summon") and "|cffc084fc" or "|cff60a5fa"
+					GameTooltip:AddLine(string.format("%sGuild %s:|r %s", pColor, tostring(info.spellLabel or info.mode), tostring(info.providerName)), 1, 1, 1)
+					if info.mode == "summon" and info.helperPenaltySec and info.helperPenaltySec > 0 then
+						GameTooltip:AddLine(string.format("Includes +%ds 2-helper buffer (%d guildmate(s) in zone)", math.floor(info.helperPenaltySec), tonumber(info.nearbyHelpers) or 0), 0.98, 0.78, 0.24)
+					end
+					GameTooltip:AddLine("Left-Click: " .. L("NAV_ASK_WHISPER") .. " " .. tostring(info.providerName), 0.29, 0.87, 0.50)
+				end
+				if info.etaSec and info.etaSec > 0 then
+					local tag = info.isSynced and "Hive" or L("NAV_ESTIMATED")
+					GameTooltip:AddLine(string.format("Leg ETA: ~%ds (%s)", math.floor(info.etaSec), tag), 0.29, 0.87, 0.50)
+				end
+				if info.waitSec and info.waitSec > 0 and info.mode ~= "portal" and info.mode ~= "summon" then
+					GameTooltip:AddLine(string.format("Est. Wait: ~%ds", math.floor(info.waitSec)), 0.98, 0.78, 0.24)
+				end
+				GameTooltip:AddLine("Right-Click: " .. L("NAV_CLEAR_ROUTE"), 0.97, 0.44, 0.44)
+				GameTooltip:Show()
+			end)
+			btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
 			self.worldMapRoutePins[pIdx] = btn
 		end
 
 		local col = GetRouteModeColor(pInfo.mode)
 		local sz = pInfo.isFinal and 22 or 16
+		btn._pinInfo = pInfo
+		btn._pinIdx = pIdx
 		btn:SetParent(canvas)
 		btn:SetSize(sz, sz)
-		btn:SetFrameStrata(canvas:GetFrameStrata() or "HIGH")
-		btn:SetFrameLevel((canvas:GetFrameLevel() or 5) + 22)
+		btn:SetFrameStrata(layerStrata)
+		btn:SetFrameLevel(routePinLevel)
 		btn.core:SetSize(sz - 6, sz - 6)
 
 		if pInfo.isFinal then
@@ -578,50 +729,13 @@ function PluribusNavigationUI:RefreshWorldMapRoutePath()
 			btn.ring:SetVertexColor(0.22, 0.88, 0.97, 1.0)
 			btn.num:SetText("")
 		else
-			if btn.core.SetColorTexture then
-				btn.core:SetColorTexture(col[1], col[2], col[3], 0.95)
-			end
+			ApplySolidTexture(btn.core, col[1], col[2], col[3], 0.95)
 			btn.ring:SetVertexColor(col[1], col[2], col[3], 0.95)
 			btn.num:SetText(tostring(pIdx))
 		end
 
 		btn:ClearAllPoints()
 		btn:SetPoint("CENTER", canvas, "TOPLEFT", (pInfo.x / 100) * cw, -(pInfo.y / 100) * ch)
-
-		btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-		btn:SetScript("OnClick", function(_, mouseBtn)
-			if mouseBtn == "RightButton" then
-				PluribusNavigationUI:ClearWaypoint()
-			elseif mouseBtn == "LeftButton" and (pInfo.mode == "portal" or pInfo.mode == "summon") and pInfo.providerName then
-				if _G.PluribusHiveGuildTransit and _G.PluribusHiveGuildTransit.OpenWhisperPrompt then
-					_G.PluribusHiveGuildTransit:OpenWhisperPrompt(pInfo.providerName, pInfo.mode, pInfo.label or pInfo.zone)
-				end
-			end
-		end)
-		btn:SetScript("OnEnter", function(selfBtn)
-			GameTooltip:SetOwner(selfBtn, "ANCHOR_RIGHT")
-			local titlePrefix = pInfo.isFinal and "|cfffbbf24Destination:|r " or string.format("|cff38bdf8Step %d (%s):|r ", pIdx, tostring(pInfo.mode or "road"):upper())
-			GameTooltip:SetText(titlePrefix .. tostring(pInfo.label))
-			GameTooltip:AddLine(string.format("%s (%.1f, %.1f)", tostring(pInfo.zone), pInfo.x, pInfo.y), 0.82, 0.90, 0.98)
-			if pInfo.providerName and (pInfo.mode == "portal" or pInfo.mode == "summon") then
-				local pColor = (pInfo.mode == "summon") and "|cffc084fc" or "|cff60a5fa"
-				GameTooltip:AddLine(string.format("%sGuild %s:|r %s", pColor, tostring(pInfo.spellLabel or pInfo.mode), tostring(pInfo.providerName)), 1, 1, 1)
-				if pInfo.mode == "summon" and pInfo.helperPenaltySec and pInfo.helperPenaltySec > 0 then
-					GameTooltip:AddLine(string.format("Includes +%ds 2-helper buffer (%d guildmate(s) in zone)", math.floor(pInfo.helperPenaltySec), tonumber(pInfo.nearbyHelpers) or 0), 0.98, 0.78, 0.24)
-				end
-				GameTooltip:AddLine("Left-Click: " .. L("NAV_ASK_WHISPER") .. " " .. tostring(pInfo.providerName), 0.29, 0.87, 0.50)
-			end
-			if pInfo.etaSec and pInfo.etaSec > 0 then
-				local tag = pInfo.isSynced and "Hive" or L("NAV_ESTIMATED")
-				GameTooltip:AddLine(string.format("Leg ETA: ~%ds (%s)", math.floor(pInfo.etaSec), tag), 0.29, 0.87, 0.50)
-			end
-			if pInfo.waitSec and pInfo.waitSec > 0 and pInfo.mode ~= "portal" and pInfo.mode ~= "summon" then
-				GameTooltip:AddLine(string.format("Est. Wait: ~%ds", math.floor(pInfo.waitSec)), 0.98, 0.78, 0.24)
-			end
-			GameTooltip:AddLine("Right-Click: " .. L("NAV_CLEAR_ROUTE"), 0.97, 0.44, 0.44)
-			GameTooltip:Show()
-		end)
-		btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
 		btn:Show()
 	end
 end
@@ -631,6 +745,32 @@ end
 -- ============================================================================
 local MINIMAP_OUTDOOR_YARDS = { [0] = 233, [1] = 200, [2] = 166, [3] = 133, [4] = 100, [5] = 66 }
 local MINIMAP_INDOOR_YARDS  = { [0] = 150, [1] = 120, [2] = 90,  [3] = 60,  [4] = 40,  [5] = 25 }
+
+-- Analytically clip segment (x1,y1)->(x2,y2) to circle x^2 + y^2 <= r^2 so far targets (>1500 yds)
+-- ALWAYS produce evenly spaced breadcrumb dots inside the minimap circle!
+local function ClipSegmentToCircle(x1, y1, x2, y2, r)
+	local dx = x2 - x1
+	local dy = y2 - y1
+	local a = dx * dx + dy * dy
+	if a < 1e-6 then
+		if (x1 * x1 + y1 * y1) <= r * r then
+			return x1, y1, x2, y2
+		end
+		return nil
+	end
+	local b = 2 * (x1 * dx + y1 * dy)
+	local c = (x1 * x1 + y1 * y1) - (r * r)
+	local disc = b * b - 4 * a * c
+	if disc < 0 then return nil end
+	local sqrtD = math.sqrt(disc)
+	local t0 = (-b - sqrtD) / (2 * a)
+	local t1 = (-b + sqrtD) / (2 * a)
+	if t1 < 0 or t0 > 1 then return nil end
+	local ct0 = math.max(0, t0)
+	local ct1 = math.min(1, t1)
+	if ct1 <= ct0 then return nil end
+	return x1 + dx * ct0, y1 + dy * ct0, x1 + dx * ct1, y1 + dy * ct1
+end
 
 function PluribusNavigationUI:HideMinimapRoutePath()
 	for _, dt in ipairs(self.minimapRouteDots) do
@@ -650,11 +790,11 @@ function PluribusNavigationUI:EnsureMinimapRouteLayer()
 
 	local layer = CreateFrame("Frame", "PluribusMinimapRouteLayer", _G.Minimap)
 	layer:SetAllPoints(_G.Minimap)
-	layer:SetFrameStrata(_G.Minimap:GetFrameStrata() or "LOW")
-	layer:SetFrameLevel((_G.Minimap:GetFrameLevel() or 2) + 8)
+	layer:SetFrameStrata((_G.Minimap.GetFrameStrata and _G.Minimap:GetFrameStrata()) or "MEDIUM")
+	layer:SetFrameLevel(math.max(15, ((_G.Minimap.GetFrameLevel and _G.Minimap:GetFrameLevel()) or 2) + 12))
 	layer:EnableMouse(false)
 
-	local pip = layer:CreateTexture(nil, "OVERLAY")
+	local pip = layer:CreateTexture(nil, "OVERLAY", nil, 7)
 	pip:SetSize(13, 13)
 	pip:SetTexture("Interface\\AddOns\\PluribusCore\\Media\\CompassArrow")
 	pip:SetVertexColor(1.0, 0.85, 0.20, 1.0)
@@ -683,6 +823,8 @@ function PluribusNavigationUI:UpdateMinimapRoutePath()
 
 	local layer = self:EnsureMinimapRouteLayer()
 	if not layer then return end
+	layer:SetFrameLevel(math.max(15, ((_G.Minimap.GetFrameLevel and _G.Minimap:GetFrameLevel()) or 2) + 12))
+	layer:Show()
 
 	local px, py = 0, 0
 	if _G.PluribusUtils and _G.PluribusUtils.GetUnitMapPosition then
@@ -696,26 +838,49 @@ function PluribusNavigationUI:UpdateMinimapRoutePath()
 	local curZone = (GetRealZoneText and GetRealZoneText()) or ""
 	local pf = _G.PluribusHivePathfinder
 	local pathData = (pf and pf.GetRoutePathForMap) and pf:GetRoutePathForMap(curZone, curZone, px, py) or nil
+	local crossContinentDir = nil
 
 	-- Fallback single direct segment if Pathfinder has no zone-matched segment yet
 	if (not pathData or #pathData.segments == 0) and self.activeWaypoint then
 		local wp = self.activeWaypoint
 		local cz = pf and pf.CanonicalZone and pf:CanonicalZone(curZone) or curZone
 		local wz = pf and pf.CanonicalZone and pf:CanonicalZone(wp.zone) or wp.zone
+		local fallbackMode = (IsIndoors and IsIndoors()) and "indoor" or ((IsSwimming and IsSwimming()) and "water" or "road")
 		if cz and wz and cz:lower() == wz:lower() then
-			local fallbackMode = (IsIndoors and IsIndoors()) and "indoor" or ((IsSwimming and IsSwimming()) and "water" or "road")
 			pathData = {
 				segments = { { x1 = px, y1 = py, x2 = wp.x, y2 = wp.y, mode = fallbackMode } },
 				pins = { { x = wp.x, y = wp.y, mode = fallbackMode, isFinal = true } },
 			}
+		elseif pf and pf.GetActiveLeg and pf.ProjectCoordToViewedMap and pf.ZONE_CONTINENT_BOUNDS then
+			-- Cross-zone same-continent fallback: project player and next leg onto shared continent for true bearing!
+			local leg = pf:GetActiveLeg(curZone, px, py)
+			local tZone = (leg and leg.zone) or wp.zone
+			local tx = (leg and leg.x) or wp.x
+			local ty = (leg and leg.y) or wp.y
+			local cBounds = pf.ZONE_CONTINENT_BOUNDS[cz]
+			local tBounds = pf.ZONE_CONTINENT_BOUNDS[pf:CanonicalZone(tZone)]
+			if cBounds and tBounds and cBounds.cont == tBounds.cont then
+				local contName = (cBounds.cont == 1) and "Eastern Kingdoms" or "Kalimdor"
+				local cpx, cpy = pf:ProjectCoordToViewedMap(curZone, px, py, contName)
+				local ctx, cty = pf:ProjectCoordToViewedMap(tZone, tx, ty, contName)
+				if cpx and cpy and ctx and cty then
+					crossContinentDir = {
+						dx = (ctx - cpx),
+						dy = -(cty - cpy), -- screen Y is up
+						mode = (leg and leg.mode) or fallbackMode,
+					}
+				end
+			end
 		end
 	end
-	if not pathData or #pathData.segments == 0 then return end
+	if (not pathData or #pathData.segments == 0) and not crossContinentDir then return end
 
 	local zoom = (_G.Minimap.GetZoom and _G.Minimap:GetZoom()) or 0
 	local indoors = (IsIndoors and IsIndoors()) == true
 	local radiusYards = (indoors and MINIMAP_INDOOR_YARDS[zoom]) or MINIMAP_OUTDOOR_YARDS[zoom] or 166
-	local halfW = (_G.Minimap:GetWidth() or 140) * 0.5
+	local mw = (_G.Minimap.GetWidth and _G.Minimap:GetWidth()) or 0
+	if mw < 60 then mw = 140 end
+	local halfW = mw * 0.5
 	local maxR = halfW * 0.88
 	local zoneW, zoneH = 2800, 2800
 	if _G.PluribusHiveTerrainMesh and _G.PluribusHiveTerrainMesh.GetZoneDims then
@@ -727,82 +892,103 @@ function PluribusNavigationUI:UpdateMinimapRoutePath()
 	local cosF = rotate and math.cos(facing) or 1
 	local sinF = rotate and math.sin(facing) or 0
 
+	local function RotateIfNeeded(mx, my)
+		if rotate then
+			return mx * cosF - my * sinF, mx * sinF + my * cosF
+		end
+		return mx, my
+	end
+
 	local function ProjectToMinimap(tx, ty)
 		local dxYds = ((tx - px) / 100) * zoneW
 		local dyYds = -((ty - py) / 100) * zoneH -- screen Y is up (+), map Y is down (+)
 		local mx = (dxYds / radiusYards) * halfW
 		local my = (dyYds / radiusYards) * halfW
-		if rotate then
-			local rx = mx * cosF - my * sinF
-			local ry = mx * sinF + my * cosF
-			return rx, ry
-		end
-		return mx, my
+		return RotateIfNeeded(mx, my)
 	end
 
 	local dotIdx = 0
 	local maxDots = 68
-	local firstSegMode = GetSegmentVisualMode(pathData.segments[1])
-	local firstSegColor = GetRouteModeColor(firstSegMode)
 	local rimX, rimY, rimAngle = nil, nil, 0
+	local firstSegColor = GetRouteModeColor(crossContinentDir and crossContinentDir.mode or (pathData and pathData.segments[1] and GetSegmentVisualMode(pathData.segments[1])) or "road")
 
-	for sIdx, seg in ipairs(pathData.segments) do
-		local x1, y1 = ProjectToMinimap(seg.x1, seg.y1)
-		local x2, y2 = ProjectToMinimap(seg.x2, seg.y2)
-		local segMode = GetSegmentVisualMode(seg)
-		local col = GetRouteModeColor(segMode)
-		local segLen = math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
+	local function PlaceMinimapDot(cx, cy, col, coreSz)
+		if dotIdx >= maxDots then return end
+		local ringSz = coreSz + 2
+		dotIdx = dotIdx + 1
+		local ring = self.minimapRouteDotRings[dotIdx]
+		if not ring then
+			ring = layer:CreateTexture(nil, "ARTWORK")
+			self.minimapRouteDotRings[dotIdx] = ring
+		end
+		ring:SetSize(ringSz, ringSz)
+		ApplySolidTexture(ring, 0.03, 0.04, 0.06, 0.88)
+		ring:ClearAllPoints()
+		ring:SetPoint("CENTER", layer, "CENTER", cx, cy)
+		ring:Show()
 
-		if sIdx == 1 and segLen > 2 then
-			local distToEnd = math.sqrt(x2 * x2 + y2 * y2)
-			if distToEnd > maxR then
-				local ang = math.atan2(y2, x2)
-				rimX = math.cos(ang) * maxR
-				rimY = math.sin(ang) * maxR
-				rimAngle = ang - (math.pi / 2)
-			else
-				rimX = x2
-				rimY = y2
-				rimAngle = math.atan2(y2 - y1, x2 - x1) - (math.pi / 2)
+		local dot = self.minimapRouteDots[dotIdx]
+		if not dot then
+			dot = layer:CreateTexture(nil, "OVERLAY", nil, 6)
+			self.minimapRouteDots[dotIdx] = dot
+		end
+		dot:SetSize(coreSz, coreSz)
+		ApplySolidTexture(dot, col[1], col[2], col[3], 0.98)
+		dot:ClearAllPoints()
+		dot:SetPoint("CENTER", layer, "CENTER", cx, cy)
+		dot:Show()
+	end
+
+	if crossContinentDir then
+		local rx, ry = RotateIfNeeded(crossContinentDir.dx, crossContinentDir.dy)
+		local len = math.sqrt(rx * rx + ry * ry)
+		if len > 1e-4 then
+			local ux, uy = rx / len, ry / len
+			rimX, rimY = ux * maxR, uy * maxR
+			rimAngle = math.atan2(uy, ux) - (math.pi / 2)
+			local d = 10
+			while d < (maxR - 5) and dotIdx < maxDots do
+				PlaceMinimapDot(ux * d, uy * d, firstSegColor, 4)
+				d = d + 7
 			end
 		end
+	else
+		for sIdx, seg in ipairs(pathData.segments) do
+			local x1, y1 = ProjectToMinimap(seg.x1, seg.y1)
+			local x2, y2 = ProjectToMinimap(seg.x2, seg.y2)
+			local segMode = GetSegmentVisualMode(seg)
+			local col = GetRouteModeColor(segMode)
+			local segLen = math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
 
-		local steps = math.min(32, math.max(1, math.floor(segLen / 5.5)))
-		local coreSz = (segMode == "down" or segMode == "up" or segMode == "deathskip") and 5 or 4
-		local ringSz = coreSz + 2
-		for k = 1, steps do
-			if dotIdx >= maxDots then break end
-			local t = k / steps
-			local cx = x1 + (x2 - x1) * t
-			local cy = y1 + (y2 - y1) * t
-			local r = math.sqrt(cx * cx + cy * cy)
-			if r >= 5 and r <= maxR then
-				dotIdx = dotIdx + 1
-				local ring = self.minimapRouteDotRings[dotIdx]
-				if not ring then
-					ring = layer:CreateTexture(nil, "ARTWORK")
-					self.minimapRouteDotRings[dotIdx] = ring
+			if sIdx == 1 and segLen > 2 then
+				local distToEnd = math.sqrt(x2 * x2 + y2 * y2)
+				if distToEnd > maxR then
+					local ang = math.atan2(y2, x2)
+					rimX = math.cos(ang) * maxR
+					rimY = math.sin(ang) * maxR
+					rimAngle = ang - (math.pi / 2)
+				else
+					rimX = x2
+					rimY = y2
+					rimAngle = math.atan2(y2 - y1, x2 - x1) - (math.pi / 2)
 				end
-				ring:SetSize(ringSz, ringSz)
-				if ring.SetColorTexture then
-					ring:SetColorTexture(0.03, 0.04, 0.06, 0.85)
-				end
-				ring:ClearAllPoints()
-				ring:SetPoint("CENTER", layer, "CENTER", cx, cy)
-				ring:Show()
+			end
 
-				local dot = self.minimapRouteDots[dotIdx]
-				if not dot then
-					dot = layer:CreateTexture(nil, "OVERLAY")
-					self.minimapRouteDots[dotIdx] = dot
+			local cx1, cy1, cx2, cy2 = ClipSegmentToCircle(x1, y1, x2, y2, maxR)
+			if cx1 then
+				local clipLen = math.sqrt((cx2 - cx1) ^ 2 + (cy2 - cy1) ^ 2)
+				local steps = math.min(28, math.max(1, math.floor(clipLen / 6.5)))
+				local coreSz = (segMode == "down" or segMode == "up" or segMode == "deathskip") and 5 or 4
+				for k = 1, steps do
+					if dotIdx >= maxDots then break end
+					local t = k / steps
+					local cx = cx1 + (cx2 - cx1) * t
+					local cy = cy1 + (cy2 - cy1) * t
+					local r = math.sqrt(cx * cx + cy * cy)
+					if r >= 5 and r <= maxR then
+						PlaceMinimapDot(cx, cy, col, coreSz)
+					end
 				end
-				dot:SetSize(coreSz, coreSz)
-				if dot.SetColorTexture then
-					dot:SetColorTexture(col[1], col[2], col[3], 0.98)
-				end
-				dot:ClearAllPoints()
-				dot:SetPoint("CENTER", layer, "CENTER", cx, cy)
-				dot:Show()
 			end
 		end
 	end
@@ -1180,11 +1366,11 @@ function PluribusNavigationUI:EnsureCompassHUD()
 	local UI = _G.PluribusUIFramework
 	if not UI then return nil end
 
-	-- Transparent, frameless arrow pinned to BACKGROUND strata (ALWAYS behind all windows!)
+	-- Transparent, frameless arrow on LOW strata (visible above world, behind modal dialogs!)
 	local hud = CreateFrame("Frame", "PluribusCompassHUD", UIParent)
 	hud:SetSize(212, 108)
-	hud:SetFrameStrata("BACKGROUND")
-	hud:SetFrameLevel(1)
+	hud:SetFrameStrata("LOW")
+	hud:SetFrameLevel(5)
 	if hud.SetToplevel then hud:SetToplevel(false) end
 
 	local cfg = (_G.PluribusHive and _G.PluribusHive.GetConfig and _G.PluribusHive:GetConfig()) or nil
@@ -1298,16 +1484,21 @@ function PluribusNavigationUI:EnsureCompassHUD()
 		end
 
 		local targetX, targetY = wp.x or 50, wp.y or 50
+		local targetZone = wp.zone or curZone
 		local legLine = ""
 		local modeColor = { 0.22, 0.88, 0.97 }
 
 		-- Ask Smart Pathfinder for the next road/indoor/up/down/water/flight/ship/portal/summon/deathskip leg!
 		selfHud._transitWhisper = nil
-		if _G.PluribusHivePathfinder and _G.PluribusHivePathfinder.GetActiveLeg then
-			local leg = _G.PluribusHivePathfinder:GetActiveLeg(curZone, px, py)
+		local pf = _G.PluribusHivePathfinder
+		if pf and pf.GetActiveLeg then
+			local leg = pf:GetActiveLeg(curZone, px, py)
 			if leg then
 				if leg.x and leg.y then
 					targetX, targetY = leg.x, leg.y
+				end
+				if leg.zone and leg.zone ~= "" then
+					targetZone = leg.zone
 				end
 				local legMode = GetSegmentVisualMode(leg)
 				modeColor = GetRouteModeColor(legMode)
@@ -1351,16 +1542,60 @@ function PluribusNavigationUI:EnsureCompassHUD()
 			end
 		end
 
-		local dx = targetX - px
-		local dy = targetY - py
-		local pf = _G.PluribusHivePathfinder
-		local yards = (pf and pf.DistanceYards)
-			and math.floor(pf:DistanceYards(curZone, px, py, targetX, targetY))
-			or math.floor(math.sqrt(dx * dx + dy * dy) * 28)
-
+		local sameLegZone = ZonesMatchCanonical(curZone, targetZone)
+		local sameFinalZone = ZonesMatchCanonical(curZone, wp.zone)
 		local facing = (GetPlayerFacing and GetPlayerFacing()) or 0
-		local targetAngle = math.atan2(-dx, -dy)
-		local relAngle = targetAngle - facing
+
+		local etaTxt = ""
+		local activeR = pf and pf.activeRoute
+		local totalSec = activeR and (activeR.totalEtaSec or activeR.totalSec)
+		if totalSec and totalSec > 0 then
+			local sec = math.floor(totalSec)
+			etaTxt = sec >= 60 and string.format(" · %dm%ds", math.floor(sec / 60), sec % 60) or string.format(" · %ds", sec)
+		end
+
+		local dx, dy = 0, 0
+		local distText = ""
+		local hasBearing = false
+
+		if sameLegZone then
+			dx = targetX - px
+			dy = targetY - py
+			hasBearing = true
+			local yards = (pf and pf.DistanceYards)
+				and math.floor(pf:DistanceYards(curZone, px, py, targetX, targetY))
+				or math.floor(math.sqrt(dx * dx + dy * dy) * 28)
+			local finalYards = sameFinalZone
+				and ((pf and pf.DistanceYards) and pf:DistanceYards(curZone, px, py, wp.x or 50, wp.y or 50)
+					or (math.sqrt(((wp.x or 50) - px)^2 + ((wp.y or 50) - py)^2) * 28))
+				or 999999
+			if sameFinalZone and finalYards < 18 then
+				distText = "|cff4ade80" .. L("NAV_ARRIVED") .. "|r"
+			else
+				distText = string.format("|cff4ade80~%d yds|r |cffcbd5e1(%.1f, %.1f)%s|r", yards, targetX, targetY, etaTxt)
+			end
+		else
+			-- Cross-zone guard (Issue #9): NEVER subtract player's local coords from another zone's local coords!
+			local cZoneCanon = (pf and pf.CanonicalZone and pf:CanonicalZone(curZone)) or curZone
+			local tZoneCanon = (pf and pf.CanonicalZone and pf:CanonicalZone(targetZone)) or targetZone
+			local cB = pf and pf.ZONE_CONTINENT_BOUNDS and pf.ZONE_CONTINENT_BOUNDS[cZoneCanon]
+			local tB = pf and pf.ZONE_CONTINENT_BOUNDS and pf.ZONE_CONTINENT_BOUNDS[tZoneCanon]
+			if cB and tB and cB.cont == tB.cont and pf.ProjectCoordToViewedMap then
+				local contName = (cB.cont == 1) and "Eastern Kingdoms" or "Kalimdor"
+				local cpx, cpy = pf:ProjectCoordToViewedMap(curZone, px, py, contName)
+				local ctx, cty = pf:ProjectCoordToViewedMap(targetZone, targetX, targetY, contName)
+				if cpx and cpy and ctx and cty then
+					dx = ctx - cpx
+					dy = cty - cpy
+					hasBearing = true
+				end
+				distText = string.format("|cfffbbf24-> %s|r |cffcbd5e1(%.1f, %.1f)%s|r", tostring(targetZone), targetX, targetY, etaTxt)
+			else
+				distText = string.format("|cfffbbf24-> %s|r |cff94a3b8(anderer Kontinent)%s|r", tostring(targetZone), etaTxt)
+			end
+		end
+
+		local relAngle = hasBearing and (math.atan2(-dx, -dy) - facing) or 0
 		if selfHud.arrow.SetRotation then
 			pcall(selfHud.arrow.SetRotation, selfHud.arrow, relAngle)
 		end
@@ -1371,22 +1606,7 @@ function PluribusNavigationUI:EnsureCompassHUD()
 			selfHud.arrow:SetVertexColor(modeColor[1], modeColor[2], modeColor[3], 1)
 		end
 
-		local finalYards = (pf and pf.DistanceYards)
-			and pf:DistanceYards(curZone, px, py, wp.x or 50, wp.y or 50)
-			or (math.sqrt(((wp.x or 50) - px)^2 + ((wp.y or 50) - py)^2) * 28)
-		if curZone:lower() == (wp.zone or ""):lower() and finalYards < 18 then
-			selfHud.dist:SetText("|cff4ade80" .. L("NAV_ARRIVED") .. "|r")
-		else
-			local etaTxt = ""
-			local activeR = pf and pf.activeRoute
-			local totalSec = activeR and (activeR.totalEtaSec or activeR.totalSec)
-			if totalSec and totalSec > 0 then
-				local sec = math.floor(totalSec)
-				etaTxt = sec >= 60 and string.format(" · %dm%ds", math.floor(sec / 60), sec % 60) or string.format(" · %ds", sec)
-			end
-			selfHud.dist:SetText(string.format("|cff4ade80~%d yds|r |cffcbd5e1(%.1f, %.1f)%s|r", yards, targetX, targetY, etaTxt))
-		end
-
+		selfHud.dist:SetText(distText)
 		selfHud.routeInfo:SetText(legLine)
 	end)
 
@@ -1511,7 +1731,8 @@ function PluribusNavigationUI:SetWaypoint(name, zone, x, y, mapID, opts)
 	self:UpdateMinimapRoutePath()
 	self:EnsureWorldPathOverlay()
 	self:UpdateWorldPathOverlay()
-	self:RefreshWorldMapRoutePath()
+	self._lastRouteRenderKey = nil
+	self:RefreshWorldMapRoutePath(true)
 
 	if not opts.silent and _G.PluribusUIFramework then
 		_G.PluribusUIFramework:ShowNotification(string.format("|cff4ade80Pathfinder:|r %s — %s", self.activeWaypoint.name, routeSummary), 3.5)
@@ -1661,7 +1882,7 @@ function PluribusNavigationUI:AttachToWorldMap()
 	if host.HookScript then
 		pcall(host.HookScript, host, "OnShow", function()
 			HookAllMapClickTargets()
-			PluribusNavigationUI:RefreshWorldMapPins()
+			PluribusNavigationUI:ScheduleWorldMapRefresh(true)
 		end)
 		local wmAccum = 0
 		pcall(host.HookScript, host, "OnUpdate", function(_, elapsed)
@@ -1669,22 +1890,22 @@ function PluribusNavigationUI:AttachToWorldMap()
 			wmAccum = wmAccum + (elapsed or 0)
 			if wmAccum < 0.45 then return end
 			wmAccum = 0
-			PluribusNavigationUI:RefreshWorldMapRoutePath()
+			PluribusNavigationUI:RefreshWorldMapRoutePath(false)
 		end)
 	end
 	if hooksecurefunc and _G.WorldMapFrame_Update then
 		pcall(hooksecurefunc, "WorldMapFrame_Update", function()
-			PluribusNavigationUI:RefreshWorldMapPins()
+			PluribusNavigationUI:ScheduleWorldMapRefresh(true)
 		end)
 	end
 	if hooksecurefunc and host.OnMapChanged then
 		pcall(hooksecurefunc, host, "OnMapChanged", function()
-			PluribusNavigationUI:RefreshWorldMapPins()
+			PluribusNavigationUI:ScheduleWorldMapRefresh(true)
 		end)
 	end
 	if hooksecurefunc and host.SetMapID then
 		pcall(hooksecurefunc, host, "SetMapID", function()
-			PluribusNavigationUI:RefreshWorldMapPins()
+			PluribusNavigationUI:ScheduleWorldMapRefresh(true)
 		end)
 	end
 end
