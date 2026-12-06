@@ -447,11 +447,45 @@ function PluribusOnboardingWizard:RenderStep()
 		local gearDB = (gj and gj.GetGearDB) and gj:GetGearDB() or nil
 
 		local y = -58
-		local function AddToggleCard(titleText, subText, checked, onChange)
+		local function AddToggleCard(titleText, subText, checked, onChange, requiredAddon)
+			local availState, missingAddon = "loaded", nil
+			if requiredAddon and UI.GetAddonAvailability then
+				availState, missingAddon = UI:GetAddonAvailability(requiredAddon)
+			end
+			local unavailable = (availState ~= "loaded")
 			local card = UI:CreateCard(body, bodyW, 44)
 			card:SetPoint("TOPLEFT", body, "TOPLEFT", 0, y)
-			local cb = UI:CreateCheckbox(card, "|cffffffff" .. titleText .. "|r  |cff94a3b8— " .. subText .. "|r", checked, onChange)
+			local badge = ""
+			if unavailable then
+				badge = (availState == "missing") and " |cfff87171[Nicht installiert]|r" or " |cfffbbf24[Deaktiviert]|r"
+			end
+			local labelText = unavailable
+				and ("|cff64748b" .. titleText .. "|r" .. badge .. "  |cff64748b— " .. subText .. "|r")
+				or ("|cffffffff" .. titleText .. "|r  |cff94a3b8— " .. subText .. "|r")
+			local cb = UI:CreateCheckbox(card, labelText, unavailable and false or checked, function(v)
+				if unavailable then
+					if cb.SetChecked then cb:SetChecked(false) end
+					return
+				end
+				if onChange then onChange(v) end
+			end)
 			cb:SetPoint("LEFT", card, "LEFT", 10, 0)
+			if unavailable then
+				card:SetAlpha(0.50)
+				if cb.Disable then pcall(cb.Disable, cb) end
+				card:EnableMouse(true)
+				card:SetScript("OnEnter", function(selfC)
+					if GameTooltip and UI.GetModuleUnavailableTooltip then
+						local hdr, l1, l2 = UI:GetModuleUnavailableTooltip(missingAddon or requiredAddon, titleText, availState)
+						GameTooltip:SetOwner(selfC, "ANCHOR_TOP")
+						GameTooltip:SetText(hdr)
+						GameTooltip:AddLine(l1, 0.88, 0.90, 0.94, true)
+						GameTooltip:AddLine(l2, 0.62, 0.84, 0.98, true)
+						GameTooltip:Show()
+					end
+				end)
+				card:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+			end
 			y = y - 50
 		end
 
@@ -459,21 +493,24 @@ function PluribusOnboardingWizard:RenderStep()
 			"idTip Tooltip-IDs",
 			"Zeigt Item-, Quest-, Zauber- & NPC-IDs direkt in Tooltips an",
 			cfg.showIdTip ~= false,
-			function(v) SetHiveCfg("showIdTip", v) end
+			function(v) SetHiveCfg("showIdTip", v) end,
+			"PluribusTooltips"
 		)
 
 		AddToggleCard(
 			"Hive Cooldowns Leiste",
 			"Kompakte Raid- & Gilden-Cooldown-Balken am linken Bildschirmrand",
 			cfg.showCooldownOverlay == true,
-			function(v) SetHiveCfg("showCooldownOverlay", v) end
+			function(v) SetHiveCfg("showCooldownOverlay", v) end,
+			"PluribusRaid"
 		)
 
 		AddToggleCard(
 			"Raid-Marker-Leiste",
 			"Schnell-Leiste oben für Totenkopf/Kreuz, Pull-Timer & Ready-Check",
 			cfg.showRaidMarkerBar == true,
-			function(v) SetHiveCfg("showRaidMarkerBar", v) end
+			function(v) SetHiveCfg("showRaidMarkerBar", v) end,
+			"PluribusRaid"
 		)
 
 		AddToggleCard(
@@ -487,7 +524,8 @@ function PluribusOnboardingWizard:RenderStep()
 						_G.PluribusHiveConnoisseur:RefreshQuickBar()
 					end
 				end
-			end
+			end,
+			"PluribusInventory"
 		)
 
 		AddToggleCard(
@@ -501,7 +539,8 @@ function PluribusOnboardingWizard:RenderStep()
 						if v then gj:ToggleXPBar(true) elseif gj.xpBarFrame then gj.xpBarFrame:Hide() end
 					end
 				end
-			end
+			end,
+			"PluribusGear"
 		)
 
 		AddToggleCard(

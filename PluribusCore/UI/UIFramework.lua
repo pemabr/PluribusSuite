@@ -1408,14 +1408,40 @@ function PluribusUIFramework:GetOrCreateHostPager(hostFrame, hostKey, opts)
 	local insetT = opts.insetTop or 62
 	local insetB = opts.insetBottom or 28
 
+	local function ComputeMaxDescendantLevel(root, skipFrame, depth)
+		local best = (root and root.GetFrameLevel and root:GetFrameLevel()) or 5
+		if not root or (depth or 0) >= 4 or not root.GetChildren then return best end
+		local ok, children = pcall(function() return { root:GetChildren() } end)
+		if not ok or type(children) ~= "table" then return best end
+		for i = 1, #children do
+			local child = children[i]
+			if child and child ~= skipFrame and not child._plbDrawer and not child._plbSideTab then
+				local lvl = (child.GetFrameLevel and child:GetFrameLevel()) or 0
+				if lvl > best then best = lvl end
+				local sub = ComputeMaxDescendantLevel(child, skipFrame, (depth or 0) + 1)
+				if sub > best then best = sub end
+			end
+		end
+		return best
+	end
+
 	-- Single embedded page frame overlaying the interior body of hostFrame (same window!)
 	local overlay = CreateFrame("Frame", "PluribusHostPage_" .. tostring(hostKey or "win"), hostFrame, BACKDROP_TEMPLATE)
 	overlay:SetPoint("TOPLEFT", hostFrame, "TOPLEFT", insetL, -insetT)
 	overlay:SetPoint("BOTTOMRIGHT", hostFrame, "BOTTOMRIGHT", -insetR, insetB)
 	overlay:SetFrameStrata(hostFrame:GetFrameStrata() or "HIGH")
-	overlay:SetFrameLevel((hostFrame:GetFrameLevel() or 5) + 22)
+	local initLevel = math.max((hostFrame:GetFrameLevel() or 5) + 70, ComputeMaxDescendantLevel(hostFrame, overlay, 0) + 25)
+	overlay:SetFrameLevel(initLevel)
 	overlay:EnableMouse(true) -- Prevent clicks passing through to hidden native page underneath
 	overlay._plbDrawer = true
+
+	-- Solid opaque backing so underlying Blizzard split-pane dividers (e.g. CommunitiesFrame) never bleed through
+	local solidBg = overlay:CreateTexture(nil, "BACKGROUND", nil, -8)
+	solidBg:SetPoint("TOPLEFT", overlay, "TOPLEFT", 2, -2)
+	solidBg:SetPoint("BOTTOMRIGHT", overlay, "BOTTOMRIGHT", -2, 2)
+	if solidBg.SetColorTexture then
+		solidBg:SetColorTexture(0.06, 0.07, 0.10, 1.0)
+	end
 
 	-- Classic WoW-harmonized dark parchment/stone interior panel with warm gold trim
 	if overlay.SetBackdrop then
@@ -1425,7 +1451,7 @@ function PluribusUIFramework:GetOrCreateHostPager(hostFrame, hostKey, opts)
 			tile = true, tileSize = 32, edgeSize = 14,
 			insets = { left = 3, right = 3, top = 3, bottom = 3 },
 		})
-		overlay:SetBackdropColor(0.07, 0.08, 0.11, 0.98)
+		overlay:SetBackdropColor(0.07, 0.08, 0.11, 1.0)
 		overlay:SetBackdropBorderColor(0.76, 0.62, 0.30, 0.95)
 	end
 
@@ -1531,7 +1557,11 @@ function PluribusUIFramework:GetOrCreateHostPager(hostFrame, hostKey, opts)
 		pageCounter:SetText(string.format("Seite %d/%d", pageNum, #self.pages + 1))
 
 		overlay:SetFrameStrata(hostFrame:GetFrameStrata() or "HIGH")
-		overlay:SetFrameLevel((hostFrame:GetFrameLevel() or 5) + 22)
+		local targetLevel = math.max((hostFrame:GetFrameLevel() or 5) + 70, ComputeMaxDescendantLevel(hostFrame, overlay, 0) + 25)
+		overlay:SetFrameLevel(targetLevel)
+		if hdr.SetFrameLevel then hdr:SetFrameLevel(targetLevel + 2) end
+		if bodyHolder.SetFrameLevel then bodyHolder:SetFrameLevel(targetLevel + 2) end
+		if scroll.SetFrameLevel then scroll:SetFrameLevel(targetLevel + 3) end
 		overlay:Show()
 
 		local cw, ch = self:SyncDimensions()
@@ -1619,6 +1649,19 @@ function PluribusUIFramework:GetOrCreateHostPager(hostFrame, hostKey, opts)
 				pager:HidePage()
 			end
 		end)
+	end
+	-- CommunitiesFrame (Guild & Communities) uses SetDisplayMode / SelectClub instead of PanelTemplates_SetTab
+	if hooksecurefunc then
+		if hostFrame.SetDisplayMode then
+			pcall(hooksecurefunc, hostFrame, "SetDisplayMode", function()
+				if pager.activePageId then pager:HidePage() end
+			end)
+		end
+		if hostFrame.SelectClub then
+			pcall(hooksecurefunc, hostFrame, "SelectClub", function()
+				if pager.activePageId then pager:HidePage() end
+			end)
+		end
 	end
 
 	hostPagers[hostFrame] = pager
@@ -2832,6 +2875,153 @@ local function SafeInvokeMinimapClick(label, fn, mouseButton)
 	end
 end
 
+-- ============================================================================
+-- ADDON AVAILABILITY DETECTION & GREYED-OUT UNAVAILABLE BUTTON HELPER
+-- ============================================================================
+local ADDON_RUNTIME_CHECKS = {
+	PluribusCore       = function() return _G.PluribusCore ~= nil end,
+	PluribusDB         = function() return _G.PluribusDB ~= nil end,
+	PluribusEconomy    = function() return _G.PluribusHiveAuction ~= nil or _G.PluribusHiveProfessions ~= nil or _G.PluribusHiveTax ~= nil or _G.PluribusMarket ~= nil end,
+	PluribusGear       = function() return _G.PluribusGearAdvisor ~= nil or _G.PluribusHiveGearJudge ~= nil end,
+	PluribusGuild      = function() return _G.PluribusOfficerDashboard ~= nil or _G.PluribusHiveGRM ~= nil or _G.PluribusHiveMail ~= nil end,
+	PluribusHealer     = function() return _G.PluribusHealDecursive ~= nil end,
+	PluribusInventory  = function() return _G.PluribusHiveInventory ~= nil or _G.PluribusHiveRestocker ~= nil or _G.PluribusHiveConnoisseur ~= nil end,
+	PluribusLoot       = function() return _G.PluribusHiveAtlasLoot ~= nil or _G.PluribusCodex ~= nil end,
+	PluribusNavigation = function() return _G.PluribusNavigationUI ~= nil or _G.PluribusHivePathfinder ~= nil or _G.PluribusHiveForever ~= nil end,
+	PluribusRaid       = function() return _G.PluribusHiveDBM ~= nil or _G.PluribusCombatMeter ~= nil or _G.PluribusHiveCooldowns ~= nil or _G.PluribusHiveRaidTools ~= nil end,
+	PluribusTooltips   = function() return _G.PluribusHiveTooltips ~= nil end,
+}
+
+local function GetSingleAddonState(addonName)
+	if not addonName or addonName == "" then return "loaded" end
+	local runtimeCheck = ADDON_RUNTIME_CHECKS[addonName]
+	if runtimeCheck and runtimeCheck() then
+		return "loaded"
+	end
+	if C_AddOns and C_AddOns.IsAddOnLoaded then
+		local ok, loaded = pcall(C_AddOns.IsAddOnLoaded, addonName)
+		if ok and loaded then return "loaded" end
+	elseif IsAddOnLoaded then
+		local ok, loaded = pcall(IsAddOnLoaded, addonName)
+		if ok and loaded then return "loaded" end
+	end
+	-- Distinguish installed-but-disabled vs not installed at all
+	local installed = false
+	if C_AddOns and C_AddOns.GetAddOnInfo then
+		local ok, name = pcall(C_AddOns.GetAddOnInfo, addonName)
+		if ok and name and name ~= "" then installed = true end
+	elseif GetAddOnInfo then
+		local ok, name = pcall(GetAddOnInfo, addonName)
+		if ok and name and name ~= "" then installed = true end
+	end
+	if installed then return "disabled" end
+	return "missing"
+end
+
+-- Returns state ("loaded" | "disabled" | "missing") and primary missing/disabled addonName
+function PluribusUIFramework:GetAddonAvailability(addonNames, opts)
+	if not addonNames then return "loaded", nil end
+	local list = type(addonNames) == "table" and addonNames or { addonNames }
+	if #list == 0 then return "loaded", nil end
+	local requireAll = opts and opts.requireAll == true
+	local firstDisabled, firstMissing = nil, nil
+	local loadedCount = 0
+	for _, name in ipairs(list) do
+		local st = GetSingleAddonState(name)
+		if st == "loaded" then
+			loadedCount = loadedCount + 1
+			if not requireAll then
+				return "loaded", nil
+			end
+		elseif st == "disabled" then
+			firstDisabled = firstDisabled or name
+		else
+			firstMissing = firstMissing or name
+		end
+	end
+	if requireAll and loadedCount == #list then
+		return "loaded", nil
+	end
+	if firstDisabled then
+		return "disabled", firstDisabled
+	end
+	return "missing", firstMissing or list[1]
+end
+
+function PluribusUIFramework:GetModuleUnavailableTooltip(addonName, featureLabel, state)
+	local label = tostring(featureLabel or addonName or "Modul")
+	local addon = tostring(addonName or "Pluribus-Modul")
+	if state == "disabled" then
+		return "|cfffbbf24" .. label .. " (Deaktiviert)|r",
+			"Das AddOn |cff38bdf8" .. addon .. "|r ist installiert, aber aktuell deaktiviert.",
+			"Aktiviere |cff38bdf8" .. addon .. "|r im WoW-AddOn-Menü (ESC -> AddOns) und führe /reload aus."
+	end
+	return "|cfff87171" .. label .. " (Nicht installiert)|r",
+		"Für diese Funktion wird das AddOn |cff38bdf8" .. addon .. "|r benötigt.",
+		"Installiere |cff38bdf8" .. addon .. "|r (z.B. über CurseForge / Pluribus Suite) und aktiviere es im AddOn-Menü."
+end
+
+-- Visually grey out buttons whose underlying addon is missing/disabled and add install/activate tooltip
+function PluribusUIFramework:ApplyModuleAvailabilityToButton(btn, addonNames, featureLabel, opts)
+	if not btn or not addonNames then return "loaded" end
+	opts = opts or {}
+	local state, missingAddon = self:GetAddonAvailability(addonNames, opts)
+	btn._plbRequiredAddons = addonNames
+	btn._plbFeatureLabel = featureLabel
+	btn._plbUnavailableState = state
+	btn._plbMissingAddon = missingAddon
+	btn._plbUnavailable = (state ~= "loaded")
+
+	if state ~= "loaded" then
+		if btn.SetAlpha then btn:SetAlpha(0.45) end
+		if btn.icon and btn.icon.SetDesaturated then pcall(btn.icon.SetDesaturated, btn.icon, true) end
+		if btn.label and btn.label.SetTextColor then btn.label:SetTextColor(0.56, 0.60, 0.68, 1) end
+		if btn.SetBackdropColor then
+			btn:SetBackdropColor(0.11, 0.13, 0.17, 0.85)
+		end
+		if btn.SetBackdropBorderColor then
+			btn:SetBackdropBorderColor(0.28, 0.31, 0.38, 0.72)
+		end
+		if not opts.allowClick and btn.HookScript and not btn._plbAvailClickGuarded then
+			btn._plbAvailClickGuarded = true
+			local origClick = btn.GetScript and btn:GetScript("OnClick") or nil
+			btn:SetScript("OnClick", function(selfB, mouseBtn)
+				if selfB._plbUnavailable then
+					local hdr, l1, l2 = PluribusUIFramework:GetModuleUnavailableTooltip(selfB._plbMissingAddon, selfB._plbFeatureLabel, selfB._plbUnavailableState)
+					PluribusUIFramework:ShowNotification(hdr .. " — " .. l2, 3.6)
+					return
+				end
+				if origClick then origClick(selfB, mouseBtn) end
+			end)
+		end
+		if btn.HookScript and not btn._plbAvailTooltipHooked then
+			btn._plbAvailTooltipHooked = true
+			btn:HookScript("OnEnter", function(selfB)
+				if selfB._plbUnavailable and GameTooltip then
+					local hdr, l1, l2 = PluribusUIFramework:GetModuleUnavailableTooltip(selfB._plbMissingAddon, selfB._plbFeatureLabel, selfB._plbUnavailableState)
+					if not GameTooltip:IsShown() or GameTooltip:GetOwner() ~= selfB then
+						GameTooltip:SetOwner(selfB, opts.tooltipAnchor or "ANCHOR_TOP")
+						GameTooltip:SetText(hdr)
+					else
+						GameTooltip:AddLine(" ")
+						GameTooltip:AddLine(hdr, 1, 0.78, 0.25)
+					end
+					GameTooltip:AddLine(l1, 0.88, 0.90, 0.94, true)
+					GameTooltip:AddLine(l2, 0.62, 0.84, 0.98, true)
+					GameTooltip:Show()
+				end
+			end)
+			btn:HookScript("OnLeave", function()
+				if GameTooltip then GameTooltip:Hide() end
+			end)
+		end
+	else
+		if btn.SetAlpha then btn:SetAlpha(1.0) end
+		if btn.icon and btn.icon.SetDesaturated then pcall(btn.icon.SetDesaturated, btn.icon, false) end
+	end
+	return state
+end
+
 function PluribusUIFramework:RepositionAllMinimapButtons()
 	if not Minimap then return end
 	if _G.PluribusMinimapButton and _G.PluribusMinimapButton._repositionOnRim then
@@ -2839,9 +3029,12 @@ function PluribusUIFramework:RepositionAllMinimapButtons()
 		_G.PluribusMinimapButton._repositionOnRim()
 	end
 	for _, btn in pairs(self.minimapQuickButtons or {}) do
-		if btn and btn._repositionOnRim then
-			ConfigureMinimapButtonLayer(btn)
-			btn._repositionOnRim()
+		if btn then
+			if btn._refreshAvailability then btn._refreshAvailability() end
+			if btn._repositionOnRim then
+				ConfigureMinimapButtonLayer(btn)
+				btn._repositionOnRim()
+			end
 		end
 	end
 end
@@ -2850,6 +3043,7 @@ function PluribusUIFramework:EnsureMinimapLayoutWatcher()
 	if self._minimapLayoutWatcher then return end
 	local watcher = CreateFrame("Frame")
 	pcall(watcher.RegisterEvent, watcher, "PLAYER_ENTERING_WORLD")
+	pcall(watcher.RegisterEvent, watcher, "ADDON_LOADED")
 	pcall(watcher.RegisterEvent, watcher, "DISPLAY_SIZE_CHANGED")
 	pcall(watcher.RegisterEvent, watcher, "UI_SCALE_CHANGED")
 	watcher:SetScript("OnEvent", function()
@@ -3115,6 +3309,40 @@ function PluribusUIFramework:CreateSatelliteMinimapButton(opts)
 			end
 		end)
 	end)
+	local function RefreshAvailability()
+		if not opts.requiredAddons then
+			btn._plbUnavailable = false
+			btn:SetAlpha(1.0)
+			if icon.SetDesaturated then pcall(icon.SetDesaturated, icon, false) end
+			return "loaded"
+		end
+		local state, missingAddon = PluribusUIFramework:GetAddonAvailability(opts.requiredAddons)
+		btn._plbUnavailable = (state ~= "loaded")
+		btn._plbUnavailableState = state
+		btn._plbMissingAddon = missingAddon
+		if state ~= "loaded" then
+			btn:SetAlpha(0.45)
+			if icon.SetDesaturated then pcall(icon.SetDesaturated, icon, true) end
+			if border.SetDesaturated then pcall(border.SetDesaturated, border, true) end
+		else
+			btn:SetAlpha(1.0)
+			if icon.SetDesaturated then pcall(icon.SetDesaturated, icon, false) end
+			if border.SetDesaturated then pcall(border.SetDesaturated, border, false) end
+		end
+		return state
+	end
+	btn._refreshAvailability = RefreshAvailability
+
+	local function HandleSatelliteClick(mouseButton)
+		RefreshAvailability()
+		if btn._plbUnavailable then
+			local hdr, _, l2 = PluribusUIFramework:GetModuleUnavailableTooltip(btn._plbMissingAddon, opts.title, btn._plbUnavailableState)
+			PluribusUIFramework:ShowNotification(hdr .. " — " .. l2, 3.6)
+			return
+		end
+		SafeInvokeMinimapClick(opts.globalName, opts.onClick, mouseButton)
+	end
+
 	btn:SetScript("OnDragStop", function(selfBtn)
 		local wasMoved = dragMoved
 		dragMoved = false
@@ -3127,20 +3355,28 @@ function PluribusUIFramework:CreateSatelliteMinimapButton(opts)
 				_G.PluribusHive:SetConfig("minimapAngles", angles)
 			end
 		else
-			SafeInvokeMinimapClick(opts.globalName, opts.onClick, "LeftButton")
+			HandleSatelliteClick("LeftButton")
 		end
 	end)
 
 	btn:SetScript("OnClick", function(_, mouseButton)
-		SafeInvokeMinimapClick(opts.globalName, opts.onClick, mouseButton)
+		HandleSatelliteClick(mouseButton)
 	end)
 
 	btn:SetScript("OnEnter", function(selfBtn)
+		RefreshAvailability()
 		if GameTooltip then
 			GameTooltip:SetOwner(selfBtn, "ANCHOR_LEFT")
-			GameTooltip:AddLine("|cff38bdf8" .. tostring(opts.title or "Pluribus") .. "|r", 1, 1, 1)
-			for _, line in ipairs(opts.tooltipLines or {}) do
-				GameTooltip:AddLine(line, 0.82, 0.90, 0.98)
+			if selfBtn._plbUnavailable then
+				local hdr, l1, l2 = PluribusUIFramework:GetModuleUnavailableTooltip(selfBtn._plbMissingAddon, opts.title, selfBtn._plbUnavailableState)
+				GameTooltip:AddLine(hdr, 1, 1, 1)
+				GameTooltip:AddLine(l1, 0.88, 0.90, 0.94, true)
+				GameTooltip:AddLine(l2, 0.62, 0.84, 0.98, true)
+			else
+				GameTooltip:AddLine("|cff38bdf8" .. tostring(opts.title or "Pluribus") .. "|r", 1, 1, 1)
+				for _, line in ipairs(opts.tooltipLines or {}) do
+					GameTooltip:AddLine(line, 0.82, 0.90, 0.98)
+				end
 			end
 			GameTooltip:AddLine("Ziehen: Position auf Minimap ändern", 0.58, 0.66, 0.76)
 			GameTooltip:Show()
@@ -3149,6 +3385,8 @@ function PluribusUIFramework:CreateSatelliteMinimapButton(opts)
 	btn:SetScript("OnLeave", function()
 		if GameTooltip then GameTooltip:Hide() end
 	end)
+
+	RefreshAvailability()
 
 	local cfg = (_G.PluribusHive and _G.PluribusHive.GetConfig) and _G.PluribusHive:GetConfig() or {}
 	if opts.configKey and cfg[opts.configKey] == false then
@@ -3165,6 +3403,7 @@ function PluribusUIFramework:CreateMinimapQuickButtons()
 			globalName = "PluribusMinimapBtn_LootTracker",
 			angleKey = "lootTracker",
 			configKey = "showMinimapLootTracker",
+			requiredAddons = { "PluribusGear", "PluribusLoot" },
 			defaultDeg = 188,
 			icon = "Interface\\Icons\\INV_Misc_Bag_08",
 			title = "Pluribus Loot-Tracker & AtlasLoot",
@@ -3193,6 +3432,7 @@ function PluribusUIFramework:CreateMinimapQuickButtons()
 			globalName = "PluribusMinimapBtn_CombatMeter",
 			angleKey = "combatMeter",
 			configKey = "showMinimapCombatMeter",
+			requiredAddons = { "PluribusRaid" },
 			defaultDeg = 164,
 			icon = "Interface\\Icons\\Ability_Warrior_Rampage",
 			title = "Pluribus Combat Meter (DPS / HPS)",
@@ -3216,6 +3456,7 @@ function PluribusUIFramework:CreateMinimapQuickButtons()
 			globalName = "PluribusMinimapBtn_RaidTools",
 			angleKey = "raidTools",
 			configKey = "showMinimapRaidTools",
+			requiredAddons = { "PluribusRaid" },
 			defaultDeg = 140,
 			icon = "Interface\\Icons\\INV_Helmet_06",
 			title = "Pluribus Raid & DBM Tools",
@@ -3248,6 +3489,7 @@ function PluribusUIFramework:CreateMinimapQuickButtons()
 			globalName = "PluribusMinimapBtn_Wayfinder",
 			angleKey = "wayfinder",
 			configKey = "showMinimapWayfinder",
+			requiredAddons = { "PluribusNavigation" },
 			defaultDeg = 240,
 			icon = "Interface\\Icons\\INV_Misc_Map_01",
 			title = "Pluribus Navigation & Wayfinder",

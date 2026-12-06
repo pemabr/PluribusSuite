@@ -81,6 +81,7 @@ jobs:
         run: |
           git config user.name "pluribus-gemini-bot[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config versionsort.suffix -
 
           # Sync latest origin/main and all remote tags before checking or bumping
           git fetch origin main --tags --force
@@ -113,4 +114,4 @@ jobs:
           git push origin "$TAG"
 
           # Automatically package & upload ONLY the changed addons (PluribusDB and/or PluribusNavigation) as beta
-          gh workflow run release-curseforge.yml --ref "$TAG" -f tag="$TAG"
+          gh workflow run release-curseforge.yml --ref "$TAG" -f tag="$TAG" || gh workflow run release-curseforge.yml --ref main -f tag="$TAG"

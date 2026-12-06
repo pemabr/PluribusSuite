@@ -200,6 +200,22 @@ local function CountKeys(tbl)
 	return n
 end
 
+-- O(1) cached bucket counters to avoid O(N*M) full table scans inside bag/quest/mouseover loops
+function PluribusHiveDataDump:GetBucketCount(bucket, tbl)
+	self._counts = self._counts or {}
+	if self._counts[bucket] == nil then
+		self._counts[bucket] = CountKeys(tbl)
+	end
+	return self._counts[bucket]
+end
+
+function PluribusHiveDataDump:BumpBucketCount(bucket, delta)
+	self._counts = self._counts or {}
+	if self._counts[bucket] ~= nil then
+		self._counts[bucket] = math.max(0, self._counts[bucket] + (delta or 1))
+	end
+end
+
 function PluribusHiveDataDump:GetStats()
 	local dd = self:GetDumpDB()
 	local dropEntries = 0
@@ -254,12 +270,16 @@ function PluribusHiveDataDump:RecordItem(itemLinkOrID, extraSet)
 	if itemLinkOrID == nil or IsSecretVal(itemLinkOrID) then return end
 	local iid = type(itemLinkOrID) == "number" and itemLinkOrID or ExtractItemIDFromLink(itemLinkOrID)
 	if not iid or iid <= 0 then return end
-	if not dd.items[iid] and CountKeys(dd.items) >= MAX_ITEMS then return end
+	self._seenItems = self._seenItems or {}
+	if self._seenItems[iid] and dd.items[iid] and (not extraSet or extraSet == "") then
+		return
+	end
+	local isNew = (dd.items[iid] == nil)
+	if isNew and self:GetBucketCount("items", dd.items) >= MAX_ITEMS then return end
 
 	local name, _, quality, iLvl, reqLvl, itemType, subType, _, equipLoc, _, sellPrice = SafeGetItemInfo(itemLinkOrID)
 	if not name or name == "" then return end
 
-	local isNew = (dd.items[iid] == nil)
 	local rec = dd.items[iid] or {}
 	rec.name = name
 	rec.q = quality
@@ -273,8 +293,10 @@ function PluribusHiveDataDump:RecordItem(itemLinkOrID, extraSet)
 	rec.ts = GetNow()
 	dd.items[iid] = rec
 	dd.updatedAt = rec.ts
+	self._seenItems[iid] = true
 
 	if isNew then
+		self:BumpBucketCount("items", 1)
 		self.sessionNew = (self.sessionNew or 0) + 1
 		self:QueueDelta("I", iid, { name = name, q = quality, iLvl = iLvl, reqLvl = reqLvl, slot = rec.slot, sell = rec.sell })
 	end
@@ -292,14 +314,14 @@ function PluribusHiveDataDump:RecordUnit(unit)
 	local guid = UnitGUID and UnitGUID(unit)
 	local nid = ExtractNpcIDFromGUID(guid)
 	if not nid or nid <= 0 then return nil end
-	if not dd.npcs[nid] and CountKeys(dd.npcs) >= MAX_NPCS then return nid end
+	local isNew = (dd.npcs[nid] == nil)
+	if isNew and self:GetBucketCount("npcs", dd.npcs) >= MAX_NPCS then return nid end
 
 	local name = UnitName and SafeStr(UnitName(unit)) or nil
 	local lvl = UnitLevel and SafeNum(UnitLevel(unit), 0) or 0
 	local cls = (UnitClassification and SafeStr(UnitClassification(unit))) or "normal"
 	local zone, x, y = GetPlayerPos()
 
-	local isNew = (dd.npcs[nid] == nil)
 	local rec = dd.npcs[nid] or { drops = {}, vendor = {} }
 	if name and name ~= "" then rec.name = name end
 	if lvl and lvl > 0 then rec.lvl = lvl end
@@ -312,6 +334,7 @@ function PluribusHiveDataDump:RecordUnit(unit)
 	rec.ts = GetNow()
 	dd.npcs[nid] = rec
 	dd.updatedAt = rec.ts
+	if isNew then self:BumpBucketCount("npcs", 1) end
 
 	if isNew and name then
 		self.sessionNew = (self.sessionNew or 0) + 1
@@ -493,12 +516,18 @@ function PluribusHiveDataDump:RecordQuestLog()
 		title = SafeStr(title)
 		level = SafeNum(level, 0)
 		if not isHeader and qid and qid > 0 then
-			if dd.quests[qid] or CountKeys(dd.quests) < MAX_QUESTS then
-				local rec = dd.quests[qid] or {}
-				if title and title ~= "" then rec.name = title end
-				if level and level > 0 then rec.lvl = level end
-				if fac then rec.faction = fac end
-				dd.quests[qid] = rec
+			self._seenQuests = self._seenQuests or {}
+			if not self._seenQuests[qid] or not dd.quests[qid] then
+				local isNew = (dd.quests[qid] == nil)
+				if not isNew or self:GetBucketCount("quests", dd.quests) < MAX_QUESTS then
+					local rec = dd.quests[qid] or {}
+					if title and title ~= "" then rec.name = title end
+					if level and level > 0 then rec.lvl = level end
+					if fac then rec.faction = fac end
+					dd.quests[qid] = rec
+					self._seenQuests[qid] = true
+					if isNew then self:BumpBucketCount("quests", 1) end
+				end
 			end
 		end
 	end
@@ -534,8 +563,9 @@ function PluribusHiveDataDump:RecordTrainer()
 				for c = 1, #sName do h = (h * 31 + string.byte(sName, c)) % 900000 end
 				sid = 700000 + h
 			end
-			if not dd.spells[sid] and CountKeys(dd.spells) < MAX_SPELLS then
+			if not dd.spells[sid] and self:GetBucketCount("spells", dd.spells) < MAX_SPELLS then
 				dd.spells[sid] = { name = sName, rank = sRank, cost = cost, reqLvl = reqLvl, trainer = trainerName, zone = zone }
+				self:BumpBucketCount("spells", 1)
 				self.sessionNew = (self.sessionNew or 0) + 1
 			end
 		end
@@ -1079,11 +1109,31 @@ function PluribusHiveDataDump:Initialize()
 			elseif event == "QUEST_COMPLETE" then
 				self:RecordQuest("COMPLETE")
 			elseif event == "QUEST_LOG_UPDATE" then
-				self:RecordQuestLog()
+				if C_Timer and C_Timer.After then
+					if not self._questLogDebounce then
+						self._questLogDebounce = true
+						C_Timer.After(0.35, function()
+							self._questLogDebounce = false
+							pcall(self.RecordQuestLog, self)
+						end)
+					end
+				else
+					self:RecordQuestLog()
+				end
 			elseif event == "TRAINER_SHOW" then
 				self:RecordTrainer()
 			elseif event == "BAG_UPDATE_DELAYED" then
-				self:RecordBags()
+				if C_Timer and C_Timer.After then
+					if not self._bagsDebounce then
+						self._bagsDebounce = true
+						C_Timer.After(0.45, function()
+							self._bagsDebounce = false
+							pcall(self.RecordBags, self)
+						end)
+					end
+				else
+					self:RecordBags()
+				end
 			elseif event == "ZONE_CHANGED" or event == "ZONE_CHANGED_INDOORS" or event == "ZONE_CHANGED_NEW_AREA" then
 				self:SampleIndoorTransition()
 			elseif event == "UNIT_SPELLCAST_SENT" and not IsSecretVal(arg1) and arg1 == "player" then

@@ -9,8 +9,8 @@ local PerformanceOptimizer = {
 		memoryThreshold = 50, -- Max MB growth
 		networkThreshold = 10, -- Max KB/s during non-combat
 		throttleInCombat = true, -- Reduce data sharing during combat
-		profileInterval = 1.0, -- Seconds between profiling
-		reportInterval = 60.0, -- Seconds between reports
+		profileInterval = 15.0, -- Seconds between lightweight profiling (avoids periodic hitches)
+		reportInterval = 180.0, -- Seconds between reports
 	},
 	
 	profiling = {
@@ -109,6 +109,9 @@ function PerformanceOptimizer:OnExitCombat()
 end
 
 function PerformanceOptimizer:ProfileFrame()
+	if self.metrics.inCombat or (InCombatLockdown and InCombatLockdown()) then
+		return
+	end
 	-- Get memory usage (approximation using GC stats)
 	local gcMem = collectgarbage("count")
 	
@@ -201,8 +204,10 @@ end
 function PerformanceOptimizer:OptimizeAddon(addonName)
 	PluribusUtils:Warning("Triggering optimization for " .. addonName, "Core")
 	
-	-- Force garbage collection
-	collectgarbage("collect")
+	-- Gentle incremental GC step out of combat (never force a full stop-the-world collectgarbage("collect"))
+	if not (InCombatLockdown and InCombatLockdown()) then
+		pcall(collectgarbage, "step", 50)
+	end
 	
 	-- Clear caches if addon supports it
 	if _G[addonName] and _G[addonName].ClearCache then

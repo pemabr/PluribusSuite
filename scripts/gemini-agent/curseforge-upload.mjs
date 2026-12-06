@@ -86,6 +86,33 @@ export function resolveCurseForgeProjectMap(repoRoot, env = process.env) {
   return map;
 }
 
+function listSortedReleaseTags(repoRoot) {
+  return execFileSync("git", ["-c", "versionsort.suffix=-", "tag", "--list", "v*", "--sort=-v:refname"], {
+    cwd: repoRoot,
+    encoding: "utf8",
+  })
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function resolveDiffTagPair(repoRoot, releaseTag = "") {
+  const tags = listSortedReleaseTags(repoRoot);
+  if (tags.length < 2) {
+    return { currentTag: releaseTag || tags[0] || "", previousTag: "", tags };
+  }
+  if (releaseTag) {
+    const idx = tags.indexOf(releaseTag);
+    if (idx >= 0 && idx + 1 < tags.length) {
+      return { currentTag: tags[idx], previousTag: tags[idx + 1], tags };
+    }
+    if (idx === -1) {
+      return { currentTag: "HEAD", previousTag: tags[0], tags };
+    }
+  }
+  return { currentTag: tags[0], previousTag: tags[1], tags };
+}
+
 /**
  * Determine which Pluribus* addons actually changed since the previous git tag
  * so alpha/beta releases ONLY upload the modified addon(s) to their respective CurseForge projects
@@ -93,19 +120,22 @@ export function resolveCurseForgeProjectMap(repoRoot, env = process.env) {
  *
  * On stable `release` builds (or when `uploadAll` is true, or no prior tag exists), returns ALL present addons.
  */
-export function detectChangedAddonsSincePreviousTag(repoRoot, { channel = "beta", uploadAll = false, extraChangedFiles = [] } = {}) {
+export function detectChangedAddonsSincePreviousTag(
+  repoRoot,
+  { channel = "beta", uploadAll = false, extraChangedFiles = [], releaseTag = "" } = {}
+) {
   const presentAddons = ADDON_DIRS.filter((d) => fs.existsSync(path.join(repoRoot, d)));
   if (uploadAll || channel === "release") {
     return { targetAddons: presentAddons, reason: channel === "release" ? "stable_release_all" : "forced_all" };
   }
 
   let changedFiles = [...extraChangedFiles];
+  let diffRange = "";
   try {
-    const tags = execFileSync("git", ["tag", "--sort=-v:refname"], { cwd: repoRoot, encoding: "utf8" })
-      .split(/\r?\n/)
-      .filter(Boolean);
-    if (tags.length >= 2) {
-      const diffOut = execFileSync("git", ["diff", "--name-only", `${tags[1]}..${tags[0]}`], {
+    const { currentTag, previousTag, tags } = resolveDiffTagPair(repoRoot, releaseTag);
+    if (previousTag && currentTag) {
+      diffRange = `${previousTag}..${currentTag}`;
+      const diffOut = execFileSync("git", ["diff", "--name-only", diffRange], {
         cwd: repoRoot,
         encoding: "utf8",
       });
@@ -133,11 +163,8 @@ export function detectChangedAddonsSincePreviousTag(repoRoot, { channel = "beta"
     // Ignore Constants.lua if only the version/channel bump touched it; include if non-version lines changed
     if (f === "PluribusCore/Core/Constants.lua") {
       try {
-        const tags = execFileSync("git", ["tag", "--sort=-v:refname"], { cwd: repoRoot, encoding: "utf8" })
-          .split(/\r?\n/)
-          .filter(Boolean);
-        if (tags.length >= 2) {
-          const patch = execFileSync("git", ["diff", "-U0", `${tags[1]}..${tags[0]}`, "--", f], {
+        if (diffRange) {
+          const patch = execFileSync("git", ["diff", "-U0", diffRange, "--", f], {
             cwd: repoRoot,
             encoding: "utf8",
           });
@@ -223,17 +250,15 @@ export function buildCurseForgeUploadPlan({ meta, projectMap }) {
   return { plan, skipped };
 }
 
-function getRecentGitLog() {
+function getRecentGitLog(releaseTag = "") {
   try {
-    const tags = execFileSync("git", ["tag", "--sort=-v:refname"], { cwd: REPO_ROOT, encoding: "utf8" })
-      .split(/\r?\n/)
-      .filter(Boolean);
-    const range = tags.length >= 2 ? `${tags[1]}..${tags[0]}` : "-n 12";
+    const { currentTag, previousTag } = resolveDiffTagPair(REPO_ROOT, releaseTag);
     const args =
-      tags.length >= 2
-        ? ["log", range, "--pretty=format:- %s (%h)"]
+      previousTag && currentTag
+        ? ["log", `${previousTag}..${currentTag}`, "--pretty=format:- %s (%h)"]
         : ["log", "-n", "12", "--pretty=format:- %s (%h)"];
-    return execFileSync("git", args, { cwd: REPO_ROOT, encoding: "utf8" }).trim();
+    const out = execFileSync("git", args, { cwd: REPO_ROOT, encoding: "utf8" }).trim();
+    return out || "- Automated Pluribus Suite maintenance release.";
   } catch {
     return "- Automated Pluribus Suite maintenance release.";
   }
@@ -325,16 +350,82 @@ export function packageAddonZips(repoRoot, versionTag, outDir = DIST_DIR) {
   return { suiteZip, addonZips, presentAddons };
 }
 
+function parseGameVersionTuple(name) {
+  const m = String(name || "").trim().match(/^(\d+)\.(\d+)\.(\d+)/);
+  if (!m) return [0, 0, 0];
+  return [Number(m[1]), Number(m[2]), Number(m[3])];
+}
+
+function compareGameVersionsDesc(a, b) {
+  const ta = parseGameVersionTuple(a?.name);
+  const tb = parseGameVersionTuple(b?.name);
+  for (let i = 0; i < 3; i++) {
+    if (ta[i] !== tb[i]) return tb[i] - ta[i];
+  }
+  return Number(b?.id || 0) - Number(a?.id || 0);
+}
+
+/**
+ * Pure selector for CurseForge WoW Classic Era / Warcraft Forever gameVersion IDs.
+ * Excludes PTR/Beta/Alpha test builds and prefers live Classic Era (gameVersionTypeID 67408).
+ */
+export function selectCurseForgeGameVersions(versions = [], env = process.env) {
+  const explicit = (env.CURSEFORGE_GAME_VERSION_IDS || "").trim();
+  if (explicit) {
+    const ids = explicit
+      .split(",")
+      .map((v) => Number(v.trim()))
+      .filter((n) => Number.isFinite(n) && n > 0);
+    if (ids.length > 0) return ids;
+  }
+
+  const list = Array.isArray(versions) ? versions : [];
+  const targetName = (env.CURSEFORGE_GAME_VERSION_NAME || "").trim();
+  if (targetName) {
+    const exact = list.find((v) => String(v?.name || "").trim() === targetName);
+    if (exact && Number.isFinite(Number(exact.id))) return [Number(exact.id)];
+  }
+
+  const isLiveBuild = (v) => {
+    const label = `${v?.name || ""} ${v?.slug || ""}`;
+    return !/\b(ptr|beta|alpha|test)\b/i.test(label);
+  };
+
+  // Prefer official WoW Classic Era (gameVersionTypeID === 67408) live 1.15.x / 1.14.x / 1.60.x builds
+  const classicEraLive = list
+    .filter(
+      (v) =>
+        isLiveBuild(v) &&
+        Number(v?.gameVersionTypeID) === 67408 &&
+        /^1\.(15|14|60)\.\d+/.test(String(v?.name || "").trim())
+    )
+    .sort(compareGameVersionsDesc);
+  if (classicEraLive.length > 0) return [Number(classicEraLive[0].id)];
+
+  // Fallback: any non-PTR 1.15.x / 1.14.x / 1.60.x version
+  const classicLive = list
+    .filter((v) => isLiveBuild(v) && /^1\.(15|14|60)\.\d+/.test(String(v?.name || "").trim()))
+    .sort(compareGameVersionsDesc);
+  if (classicLive.length > 0) return [Number(classicLive[0].id)];
+
+  const classicAny = list
+    .filter((v) => /^1\.(15|14|60)\./.test(String(v?.name || "").trim()))
+    .sort(compareGameVersionsDesc);
+  if (classicAny.length > 0) return [Number(classicAny[0].id)];
+
+  const sorted = [...list].filter((v) => Number.isFinite(Number(v?.id))).sort(compareGameVersionsDesc);
+  if (!sorted.length) throw new Error("No CurseForge WoW game versions returned.");
+  return [Number(sorted[0].id)];
+}
+
 /**
  * Resolve CurseForge WoW gameVersion IDs dynamically if not explicitly provided.
  */
 async function resolveCurseForgeGameVersions(apiToken) {
   const explicit = (process.env.CURSEFORGE_GAME_VERSION_IDS || "").trim();
   if (explicit) {
-    return explicit
-      .split(",")
-      .map((v) => Number(v.trim()))
-      .filter((n) => Number.isFinite(n) && n > 0);
+    const ids = selectCurseForgeGameVersions([], process.env);
+    if (ids.length > 0) return ids;
   }
 
   const res = await fetch(`${CF_API_BASE}/api/game/versions`, {
@@ -344,20 +435,11 @@ async function resolveCurseForgeGameVersions(apiToken) {
     throw new Error(`CurseForge /api/game/versions lookup failed (${res.status})`);
   }
   const versions = await res.json();
-  const targetName = (process.env.CURSEFORGE_GAME_VERSION_NAME || "").trim();
-  if (targetName) {
-    const exact = versions.find((v) => v.name === targetName);
-    if (exact) return [exact.id];
-  }
+  return selectCurseForgeGameVersions(versions, process.env);
+}
 
-  const classicMatches = versions
-    .filter((v) => /^1\.(15|14|60)\./.test(String(v.name || "")))
-    .sort((a, b) => Number(b.id) - Number(a.id));
-  if (classicMatches.length > 0) return [classicMatches[0].id];
-
-  const sorted = [...versions].sort((a, b) => Number(b.id) - Number(a.id));
-  if (!sorted.length) throw new Error("No CurseForge WoW game versions returned.");
-  return [sorted[0].id];
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 async function uploadZipToCurseForge({
@@ -368,6 +450,7 @@ async function uploadZipToCurseForge({
   changelog,
   gameVersions,
   releaseType = "beta",
+  maxAttempts = 3,
 }) {
   const metadata = {
     changelog,
@@ -376,24 +459,53 @@ async function uploadZipToCurseForge({
     gameVersions,
     releaseType: normalizeChannel(releaseType, "beta"),
   };
-
-  const form = new FormData();
-  form.append("metadata", JSON.stringify(metadata));
   const bytes = fs.readFileSync(zipPath);
-  form.append("file", new Blob([bytes], { type: "application/zip" }), path.basename(zipPath));
-
   const url = `${CF_API_BASE}/api/projects/${projectId}/upload-file`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "X-Api-Token": apiToken },
-    body: form,
-  });
 
-  const text = await res.text();
-  if (!res.ok) {
-    throw new Error(`CurseForge upload to project ${projectId} failed (${res.status}): ${text.slice(0, 400)}`);
+  let lastErr = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const form = new FormData();
+      form.append("metadata", JSON.stringify(metadata));
+      form.append("file", new Blob([bytes], { type: "application/zip" }), path.basename(zipPath));
+
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "X-Api-Token": apiToken },
+        body: form,
+      });
+
+      const text = await res.text();
+      if (res.ok) {
+        return text ? JSON.parse(text) : { ok: true };
+      }
+
+      const retryable = res.status === 429 || res.status >= 500;
+      lastErr = new Error(
+        `CurseForge upload to project ${projectId} failed (HTTP ${res.status}): ${text.slice(0, 400)}`
+      );
+      if (!retryable || attempt >= maxAttempts) {
+        throw lastErr;
+      }
+      const delayMs = attempt * 2000;
+      console.warn(
+        `[CurseForge] Transient HTTP ${res.status} for project ${projectId} (attempt ${attempt}/${maxAttempts}), retrying in ${delayMs}ms...`
+      );
+      await sleep(delayMs);
+    } catch (err) {
+      lastErr = err;
+      const isNetworkErr = !String(err?.message || "").includes("HTTP 4");
+      if (!isNetworkErr || attempt >= maxAttempts) {
+        throw lastErr;
+      }
+      const delayMs = attempt * 2000;
+      console.warn(
+        `[CurseForge] Network error for project ${projectId} (attempt ${attempt}/${maxAttempts}): ${err.message}; retrying in ${delayMs}ms...`
+      );
+      await sleep(delayMs);
+    }
   }
-  return text ? JSON.parse(text) : { ok: true };
+  throw lastErr;
 }
 
 function setOutput(key, value) {
@@ -435,9 +547,10 @@ async function runPackageStep() {
     channel: releaseType,
     uploadAll,
     extraChangedFiles: newDbOverlayFiles,
+    releaseTag: versionTag,
   });
 
-  const rawLog = getRecentGitLog();
+  const rawLog = getRecentGitLog(versionTag);
   const changelog = await buildChangelog(versionTag, releaseType, rawLog);
   const changelogPath = path.join(DIST_DIR, "CHANGELOG.md");
   fs.writeFileSync(changelogPath, changelog + "\n", "utf8");
@@ -477,42 +590,53 @@ async function runUploadStep() {
   const { plan, skipped } = buildCurseForgeUploadPlan({ meta, projectMap });
 
   if (!apiToken) {
-    console.log("[Release] CURSEFORGE_API_TOKEN not configured — skipping CurseForge upload.");
+    const msg = "[Release] CURSEFORGE_API_TOKEN not configured — skipping CurseForge upload (GitHub Release still publishes).";
+    console.warn(msg);
+    appendSummary(`### CurseForge Upload Skipped (\`${meta.tag}\`)\n- ${msg}`);
     return;
   }
 
   if (plan.length === 0) {
-    console.log(
+    const msg =
       "[Release] No CurseForge project IDs configured for target addons (" +
-        (meta.targetAddons || []).join(", ") +
-        "). Configure curseforge-projects.json, CURSEFORGE_PROJECTS_JSON, or ## X-Curse-Project-ID in each .toc."
-    );
+      (meta.targetAddons || []).join(", ") +
+      "). Configure curseforge-projects.json, CURSEFORGE_PROJECTS_JSON, or ## X-Curse-Project-ID in each .toc.";
+    console.warn(msg);
+    appendSummary(`### CurseForge Upload Skipped (\`${meta.tag}\`)\n- ${msg}`);
     return;
   }
 
   const gameVersions = await resolveCurseForgeGameVersions(apiToken);
   console.log(
-    `[Release] Uploading ${plan.length} addon package(s) for ${meta.tag} [channel=${meta.channel}, reason=${meta.targetReason}]`
+    `[Release] Uploading ${plan.length} addon package(s) for ${meta.tag} [channel=${meta.channel}, reason=${meta.targetReason}, gameVersions=${gameVersions.join(",")}]`
   );
 
   const summaryRows = [
-    `### CurseForge Multi-Project Upload (\`${meta.tag}\` · \`${meta.channel}\`)`,
+    `### CurseForge Multi-Project Upload (\`${meta.tag}\` · \`${meta.channel}\` · gameVersions \`${gameVersions.join(",")}\`)`,
     "| Addon | CurseForge Project ID | ZIP Artifact | Status |",
     "| :--- | :---: | :--- | :--- |",
   ];
 
+  const failures = [];
   for (const item of plan) {
-    const out = await uploadZipToCurseForge({
-      apiToken,
-      projectId: item.projectId,
-      zipPath: path.join(DIST_DIR, item.zipName),
-      displayName: item.displayName,
-      changelog,
-      gameVersions,
-      releaseType: item.releaseType,
-    });
-    console.log(`[CurseForge] Uploaded ${item.addon} -> project ${item.projectId}:`, JSON.stringify(out));
-    summaryRows.push(`| \`${item.addon}\` | \`${item.projectId}\` | \`${item.zipName}\` | Uploaded (${item.releaseType}) |`);
+    try {
+      const out = await uploadZipToCurseForge({
+        apiToken,
+        projectId: item.projectId,
+        zipPath: path.join(DIST_DIR, item.zipName),
+        displayName: item.displayName,
+        changelog,
+        gameVersions,
+        releaseType: item.releaseType,
+      });
+      console.log(`[CurseForge] Uploaded ${item.addon} -> project ${item.projectId}:`, JSON.stringify(out));
+      summaryRows.push(`| \`${item.addon}\` | \`${item.projectId}\` | \`${item.zipName}\` | Uploaded (${item.releaseType}) |`);
+    } catch (err) {
+      const reason = String(err?.message || err).replace(/\r?\n/g, " ").slice(0, 220);
+      console.error(`[CurseForge] FAILED ${item.addon} -> project ${item.projectId}: ${reason}`);
+      summaryRows.push(`| \`${item.addon}\` | \`${item.projectId}\` | \`${item.zipName}\` | Failed: ${reason} |`);
+      failures.push({ addon: item.addon, projectId: item.projectId, message: reason });
+    }
   }
 
   for (const s of skipped) {
@@ -521,6 +645,11 @@ async function runUploadStep() {
   }
 
   appendSummary(summaryRows.join("\n"));
+
+  if (failures.length > 0) {
+    const detail = failures.map((f) => `${f.addon} (${f.projectId}): ${f.message}`).join("; ");
+    throw new Error(`CurseForge upload failed for ${failures.length}/${plan.length} package(s): ${detail}`);
+  }
 }
 
 async function main() {

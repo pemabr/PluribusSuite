@@ -1,4 +1,6 @@
 ## Interface: 16001
+## DefaultState: enabled
+## LoadOnDemand: 0
 ## Title: |cff00ccffPluribus|r Navigation & Guides
 ## Notes: Azeroth multi-modal Pathfinder, 3D terrain mesh, live transit tracker, Dynamic Quest/To-Do Route, Compass HUD (/nav, /way) & Wayfinder Forever Guides (/forever).
 ## Author: Pluribus Suite Team

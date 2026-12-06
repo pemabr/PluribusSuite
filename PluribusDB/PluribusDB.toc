@@ -1,4 +1,5 @@
 ## Interface: 16001
+## DefaultState: enabled
 ## Title: |cff00ccffPluribus|r |cffffd100DB|r
 ## Notes: Standalone Warcraft Forever (1.60.1) Multi-Source Database, GearSim, Leveling Guides, DBM Abilities & Terrain NavMesh for the Pluribus Suite. Strictly filtered against Classic Era/SoD/TBC leaks.
 ## Author: Pluribus Suite Team

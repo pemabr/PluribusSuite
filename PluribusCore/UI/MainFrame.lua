@@ -34,11 +34,11 @@ local function L(key, ...)
 end
 
 local MAIN_PAGES = {
-	{ key = "Guild Hub",    short = "1: Gilde",       lKey = "TAB_GUILD_HUB",   icon = "Interface\\Icons\\Spell_Nature_AstralRecalGroup", title = "Gilde & Post",       tooltip = "Online-Gilde, Roster & GRM, Gilden-Post, CLM/DKP, Smart LFG & SOS" },
-	{ key = "Professions",  short = "2: Berufe",      lKey = "TAB_PROFESSIONS", icon = "Interface\\Icons\\Trade_BlackSmithing",           title = "Berufe & Einkauf",   tooltip = "Gilden-Rezepte, Handwerks-Gewinne, Einkaufsliste & Überschüsse" },
-	{ key = "Economy",      short = "3: Wirtschaft",  lKey = "TAB_MARKET",      icon = "Interface\\Icons\\INV_Misc_Coin_02",              title = "Wirtschaft & Steuer", tooltip = "Auktionshaus-Preise, Gilden-Marktplatz, Gildensteuer & Finanzamt" },
-	{ key = "Nav & Guides", short = "4: Guides",      lKey = "TAB_NAV",         icon = "Interface\\Icons\\INV_Misc_Map_01",               title = "Navi & Guides",      tooltip = "NavMesh-Pathfinder, Karten-Pins & 1-60 WoW-Pro Leveling-Guides" },
-	{ key = "Raid & Heal",  short = "5: Raid & Heal", lKey = "TAB_HEALBOT",     icon = "Interface\\Icons\\Spell_Holy_FlashHeal",          title = "Raid & HealBot",     tooltip = "Live Raid-Cooldowns, Ready-Check, HealBot & Decursive" },
+	{ key = "Guild Hub",    short = "1: Gilde",       lKey = "TAB_GUILD_HUB",   icon = "Interface\\Icons\\Spell_Nature_AstralRecalGroup", title = "Gilde & Post",        tooltip = "Online-Gilde, Roster & GRM, Gilden-Post, CLM/DKP, Smart LFG & SOS" },
+	{ key = "Professions",  short = "2: Berufe",      lKey = "TAB_PROFESSIONS", icon = "Interface\\Icons\\Trade_BlackSmithing",           title = "Berufe & Einkauf",    tooltip = "Gilden-Rezepte, Handwerks-Gewinne, Einkaufsliste & Überschüsse", requiredAddons = { "PluribusEconomy" } },
+	{ key = "Economy",      short = "3: Wirtschaft",  lKey = "TAB_MARKET",      icon = "Interface\\Icons\\INV_Misc_Coin_02",              title = "Wirtschaft & Steuer", tooltip = "Auktionshaus-Preise, Gilden-Marktplatz, Gildensteuer & Finanzamt", requiredAddons = { "PluribusEconomy" } },
+	{ key = "Nav & Guides", short = "4: Guides",      lKey = "TAB_NAV",         icon = "Interface\\Icons\\INV_Misc_Map_01",               title = "Navi & Guides",       tooltip = "NavMesh-Pathfinder, Karten-Pins & 1-60 WoW-Pro Leveling-Guides", requiredAddons = { "PluribusNavigation", "PluribusDB" } },
+	{ key = "Raid & Heal",  short = "5: Raid & Heal", lKey = "TAB_HEALBOT",     icon = "Interface\\Icons\\Spell_Holy_FlashHeal",          title = "Raid & HealBot",      tooltip = "Live Raid-Cooldowns, Ready-Check, HealBot & Decursive", requiredAddons = { "PluribusRaid", "PluribusHealer" } },
 }
 local SIDE_TABS = MAIN_PAGES
 
@@ -214,6 +214,9 @@ function PluribusMainFrame:Create()
 			end
 		end)
 		pb:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+		if def.requiredAddons and UI.ApplyModuleAvailabilityToButton then
+			UI:ApplyModuleAvailabilityToButton(pb, def.requiredAddons, def.title, { allowClick = true, tooltipAnchor = "ANCHOR_BOTTOM" })
+		end
 		-- Lightweight SetBadge compatibility for RefreshSideBadges
 		function pb:SetBadge(count)
 			local n = tonumber(count) or 0
@@ -362,15 +365,24 @@ local TAB_ALIASES = {
 local function RenderDisabledAddonNotice(parent, addonName, featureLabel)
 	local UI = _G.PluribusUIFramework
 	local holder = parent or UIParent
+	local state = (UI and UI.GetAddonAvailability) and UI:GetAddonAvailability(addonName) or "disabled"
+	local titleLine, subLine
+	if state == "missing" then
+		titleLine = "|cfff87171" .. tostring(featureLabel) .. " ist nicht installiert|r"
+		subLine = "Installiere das AddOn |cff38bdf8" .. tostring(addonName) .. "|r (über CurseForge / Pluribus Suite) und aktiviere es im WoW-AddOn-Menü."
+	else
+		titleLine = "|cfffbbf24" .. tostring(featureLabel) .. " ist deaktiviert|r"
+		subLine = "Aktiviere das AddOn |cff38bdf8" .. tostring(addonName) .. "|r in der WoW-AddOn-Liste (ESC -> AddOns) und führe /reload aus."
+	end
 	if UI and UI.CreateLabel then
-		local t = UI:CreateLabel(holder, "|cfffbbf24" .. tostring(featureLabel) .. " ist deaktiviert|r", 0.96, 0.78, 0.25)
+		local t = UI:CreateLabel(holder, titleLine, 0.96, 0.78, 0.25)
 		t:SetPoint("CENTER", holder, "CENTER", 0, 14)
-		local s = UI:CreateLabel(holder, "Aktiviere das AddOn |cff38bdf8" .. tostring(addonName) .. "|r in der WoW-AddOn-Liste und führe /reload aus.", 0.75, 0.80, 0.88)
+		local s = UI:CreateLabel(holder, subLine, 0.75, 0.80, 0.88)
 		s:SetPoint("TOP", t, "BOTTOM", 0, -8)
 	elseif holder and holder.CreateFontString then
 		local fs = holder:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		fs:SetPoint("CENTER", holder, "CENTER", 0, 0)
-		fs:SetText("|cfffbbf24" .. tostring(featureLabel) .. " ist deaktiviert.|r Aktiviere |cff38bdf8" .. tostring(addonName) .. "|r in der WoW-AddOn-Liste.")
+		fs:SetText(titleLine .. " " .. subLine)
 	end
 end
 
@@ -567,8 +579,14 @@ function PluribusMainFrame:ShowTab(frame, tabName)
 	if frame.subtitle and pgDef then
 		frame.subtitle:SetText(string.format("Seite %d/%d — %s", pgIdx, #MAIN_PAGES, pgDef.title))
 	end
-	for name, tab in pairs(frame.sideTabs or {}) do
-		if tab.SetActiveState then tab:SetActiveState(name == tabName) end
+	for _, def in ipairs(MAIN_PAGES) do
+		local tab = frame.sideTabs and frame.sideTabs[def.key]
+		if tab then
+			if tab.SetActiveState then tab:SetActiveState(def.key == tabName) end
+			if def.requiredAddons and UI.ApplyModuleAvailabilityToButton then
+				UI:ApplyModuleAvailabilityToButton(tab, def.requiredAddons, def.title, { allowClick = true, tooltipAnchor = "ANCHOR_BOTTOM" })
+			end
+		end
 	end
 	if frame.healthBadge and frame.healthBadge.Refresh then
 		frame.healthBadge:Refresh()
@@ -653,10 +671,16 @@ function PluribusMainFrame:ShowGuildHubTab(frame)
 	local bMail = UI:CreateButton(p, mailLbl, 102, 24, function() SwitchHub("mail") end)
 	bMail:SetPoint("LEFT", bRoster, "RIGHT", 5, 0)
 	bMail:SetActiveState(self.hubSubTab == "mail")
+	if UI.ApplyModuleAvailabilityToButton then
+		UI:ApplyModuleAvailabilityToButton(bMail, "PluribusGuild", "Gilden-Post", { allowClick = true })
+	end
 
 	local bClm = UI:CreateButton(p, "CLM & DKP", 92, 24, function() SwitchHub("clm") end)
 	bClm:SetPoint("LEFT", bMail, "RIGHT", 5, 0)
 	bClm:SetActiveState(self.hubSubTab == "clm")
+	if UI.ApplyModuleAvailabilityToButton then
+		UI:ApplyModuleAvailabilityToButton(bClm, "PluribusGuild", "CLM & DKP", { allowClick = true })
+	end
 
 	local sosBtn = UI:CreateButton(p, "SOS", 54, 24, function()
 		if _G.PluribusHiveDistress then
@@ -675,6 +699,9 @@ function PluribusMainFrame:ShowGuildHubTab(frame)
 		end
 	end)
 	officerBtn:SetPoint("RIGHT", sosBtn, "LEFT", -5, 0)
+	if UI.ApplyModuleAvailabilityToButton then
+		UI:ApplyModuleAvailabilityToButton(officerBtn, "PluribusGuild", "Officer Console")
+	end
 
 	if self.hubSubTab == "mail" then
 		local mailHost = CreateFrame("Frame", nil, p)

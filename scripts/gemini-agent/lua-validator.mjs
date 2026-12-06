@@ -260,6 +260,8 @@ export function validateAllAddonTocs(repoRoot) {
     const lines = fs.readFileSync(tocPath, "utf8").split(/\r?\n/);
     let hasInterface = false;
     let hasVersion = false;
+    let hasDefaultEnabled = false;
+    let hasLoadOnDemandZero = false;
 
     for (const rawLine of lines) {
       const line = rawLine.trim();
@@ -267,6 +269,8 @@ export function validateAllAddonTocs(repoRoot) {
       if (line.startsWith("##")) {
         if (/^##\s*Interface:\s*16001\b/.test(line)) hasInterface = true;
         if (/^##\s*Version:\s*\d+\.\d+\.\d+(?:-(?:alpha|beta)\.\d+)?\s*$/.test(line)) hasVersion = true;
+        if (/^##\s*DefaultState:\s*enabled\s*$/i.test(line)) hasDefaultEnabled = true;
+        if (/^##\s*LoadOnDemand:\s*0\s*$/.test(line)) hasLoadOnDemandZero = true;
         continue;
       }
       if (line.startsWith("#")) continue;
@@ -281,6 +285,12 @@ export function validateAllAddonTocs(repoRoot) {
     }
     if (!hasVersion) {
       errors.push(`${addon}/${addon}.toc missing SemVer '## Version: X.Y.Z[-alpha.N|-beta.N]'`);
+    }
+    if (!hasDefaultEnabled) {
+      errors.push(`${addon}/${addon}.toc missing '## DefaultState: enabled'`);
+    }
+    if (!hasLoadOnDemandZero) {
+      errors.push(`${addon}/${addon}.toc missing '## LoadOnDemand: 0'`);
     }
   }
   return { ok: errors.length === 0, errors };

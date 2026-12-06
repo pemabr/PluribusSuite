@@ -1,4 +1,6 @@
 ## Interface: 16001
+## DefaultState: enabled
+## LoadOnDemand: 0
 ## Title: |cff00ccffPluribus|r Economy & Professions
 ## Notes: Guild-synced Auction House pricing, Pluribus Market selling & shopping lists, Guild Professions & To-Do crafting planner (/todo), and Guild Treasury ledger (/tax).
 ## Author: Pluribus Suite Team

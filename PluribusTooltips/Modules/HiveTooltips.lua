@@ -727,20 +727,31 @@ function PluribusHiveTooltips:InitializeQuestNpcLearner()
 				PluribusHiveTooltips:RecordNpcQuestRelation(nid, nName, "end", qid, qTitle, 0)
 			end
 		elseif ev == "QUEST_LOG_UPDATE" then
-			-- Correlate recent mob target with any quest objective counter that just incremented!
-			local nowSnap = SnapshotObjectives()
-			local prev = PluribusHiveTooltips._lastObjSnapshot or {}
-			local mob = PluribusHiveTooltips._lastTargetMob
-			local now = (GetTime and GetTime()) or 0
-			if mob and mob.name and (now - (mob.at or 0)) <= 6.0 then
-				for k, curInfo in pairs(nowSnap) do
-					local pInfo = prev[k]
-					if pInfo and curInfo.cur > pInfo.cur then
-						PluribusHiveTooltips:RecordNpcQuestRelation(mob.id, mob.name, "obj", curInfo.id, curInfo.title, curInfo.level)
+			-- Debounce burst QUEST_LOG_UPDATE events when opening the Quest Log (Issue #16)
+			local function RunSnapshot()
+				PluribusHiveTooltips._questSnapPending = false
+				local nowSnap = SnapshotObjectives()
+				local prev = PluribusHiveTooltips._lastObjSnapshot or {}
+				local mob = PluribusHiveTooltips._lastTargetMob
+				local now = (GetTime and GetTime()) or 0
+				if mob and mob.name and (now - (mob.at or 0)) <= 6.5 then
+					for k, curInfo in pairs(nowSnap) do
+						local pInfo = prev[k]
+						if pInfo and curInfo.cur > pInfo.cur then
+							PluribusHiveTooltips:RecordNpcQuestRelation(mob.id, mob.name, "obj", curInfo.id, curInfo.title, curInfo.level)
+						end
 					end
 				end
+				PluribusHiveTooltips._lastObjSnapshot = nowSnap
 			end
-			PluribusHiveTooltips._lastObjSnapshot = nowSnap
+			if C_Timer and C_Timer.After then
+				if not PluribusHiveTooltips._questSnapPending then
+					PluribusHiveTooltips._questSnapPending = true
+					C_Timer.After(0.25, RunSnapshot)
+				end
+			else
+				RunSnapshot()
+			end
 		end
 	end)
 end

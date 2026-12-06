@@ -813,4 +813,46 @@ test("Stable release publisher: graduates beta to release, enables PLURIBUS_IS_R
   assert.match(stableWf, /gh workflow run release-curseforge\.yml --ref "\$TAG" -f tag="\$TAG" -f upload_all=true/);
 });
 
+test("Suite Release workflow & TOCs: all 11 addons default-enabled, Classic Era gameVersion selection, and tag checkout ref", async () => {
+  const { ADDON_DIRS, validateAllAddonTocs } = await import("./lua-validator.mjs");
+  const { selectCurseForgeGameVersions } = await import("./curseforge-upload.mjs");
+
+  // 1. All 11 TOCs must explicitly enable on install & load immediately
+  const tocCheck = validateAllAddonTocs(REPO_ROOT);
+  assert.equal(tocCheck.ok, true, tocCheck.errors.join("; "));
+  for (const addon of ADDON_DIRS) {
+    const raw = fs.readFileSync(path.join(REPO_ROOT, addon, `${addon}.toc`), "utf8");
+    assert.match(raw, /^##\s*DefaultState:\s*enabled\s*$/im, `${addon}.toc missing DefaultState: enabled`);
+    assert.match(raw, /^##\s*LoadOnDemand:\s*0\s*$/im, `${addon}.toc missing LoadOnDemand: 0`);
+  }
+
+  // 2. CurseForge gameVersion selector prefers live Classic Era (67408) over PTR/beta or higher raw IDs
+  const mockVersions = [
+    { id: 12000, gameVersionTypeID: 67408, name: "1.15.7", slug: "1-15-7" },
+    { id: 12005, gameVersionTypeID: 67408, name: "1.15.8 PTR", slug: "1-15-8-ptr" },
+    { id: 12009, gameVersionTypeID: 77522, name: "1.15.8 Beta", slug: "1-15-8-beta" },
+    { id: 11990, gameVersionTypeID: 67408, name: "1.15.6", slug: "1-15-6" },
+    { id: 13000, gameVersionTypeID: 517, name: "11.1.0", slug: "11-1-0" },
+  ];
+  assert.deepEqual(selectCurseForgeGameVersions(mockVersions, {}), [12000]);
+  assert.deepEqual(selectCurseForgeGameVersions(mockVersions, { CURSEFORGE_GAME_VERSION_IDS: "9999, 10000" }), [9999, 10000]);
+  assert.deepEqual(selectCurseForgeGameVersions(mockVersions, { CURSEFORGE_GAME_VERSION_NAME: "1.15.6" }), [11990]);
+
+  // 3. Workflow fixes: checkout requested tag ref, non-blocking CF upload before GH release, versionsort.suffix=-
+  const relWf = fs.readFileSync(path.join(REPO_ROOT, ".github", "workflows", "release-curseforge.yml"), "utf8");
+  const refMatches = relWf.match(/ref:\s*\$\{\{\s*github\.event\.inputs\.tag \|\| github\.ref\s*\}\}/g) || [];
+  assert.equal(refMatches.length, 3, "Expected all 3 release-curseforge.yml jobs to checkout inputs.tag || github.ref");
+  assert.match(relWf, /id:\s*cf_upload/);
+  assert.match(relWf, /Verify CurseForge upload succeeded/);
+
+  const cfUploadSrc = fs.readFileSync(path.join(REPO_ROOT, "scripts", "gemini-agent", "curseforge-upload.mjs"), "utf8");
+  assert.match(cfUploadSrc, /versionsort\.suffix=-/);
+
+  const ciWf = fs.readFileSync(path.join(REPO_ROOT, ".github", "workflows", "ci-quality-gate.yml"), "utf8");
+  const dbWf = fs.readFileSync(path.join(REPO_ROOT, ".github", "workflows", "db-update-release.yml"), "utf8");
+  assert.match(ciWf, /git config versionsort\.suffix -/);
+  assert.match(dbWf, /git config versionsort\.suffix -/);
+});
+
+
 

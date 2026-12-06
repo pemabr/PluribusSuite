@@ -104,38 +104,181 @@ local function EstimateStopDistance(z1, x1, y1, z2, x2, y2)
 	return 1600 + localYds
 end
 
+-- Estimate duration (seconds) & XP/h efficiency for a route stop (Issue #15)
+local function EstimateStopMetrics(stop)
+	if not stop then return 30, 0, 1.0 end
+	local phase = stop.phase or (stop.isTurnIn and "turnin" or "objective")
+	local dropRate = tonumber(stop.dropRate)
+	if not dropRate then
+		if stop.isDropObjective then
+			dropRate = 0.42
+		else
+			dropRate = 1.0
+		end
+	end
+	dropRate = math.max(0.08, math.min(1.0, dropRate))
+
+	local estDuration = tonumber(stop.estDurationSec)
+	if not estDuration then
+		if phase == "accept" or phase == "turnin" then
+			estDuration = 15
+		else
+			local rem = math.max(1, tonumber(stop.remainingCount) or 4)
+			if stop.isDropObjective or dropRate < 0.99 then
+				-- Expected kills = remaining / dropRate; ~20s per kill+loot cycle in Classic
+				estDuration = math.floor(rem * (20 / dropRate))
+			else
+				-- Kill / interact objective: ~16s per remaining target
+				estDuration = math.floor(rem * 16)
+			end
+		end
+	end
+
+	local estXP = tonumber(stop.estXP)
+	if not estXP then
+		local lvl = math.max(1, tonumber(stop.level) or 20)
+		estXP = (stop.kind == "quest" or phase == "accept" or phase == "turnin" or phase == "objective")
+			and (lvl * 115 + 220) or 0
+	end
+	return math.max(10, estDuration), math.max(0, estXP), dropRate
+end
+
+local function RespectsPrecedence(arr)
+	local pos = {}
+	for i = 1, #arr do
+		if arr[i] and arr[i].id then
+			pos[arr[i].id] = i
+		end
+	end
+	for i = 1, #arr do
+		local req = arr[i] and arr[i].requiresId
+		if req and pos[req] and pos[req] > i then
+			return false
+		end
+	end
+	return true
+end
+
 function PluribusHiveDynamicRoute:OptimizeStopOrder(stops, startZone, startX, startY)
 	if not stops or #stops <= 1 then return stops or {} end
 	local remaining = {}
-	for i, s in ipairs(stops) do remaining[i] = s end
+	local knownIds = {}
+	for i, s in ipairs(stops) do
+		remaining[i] = s
+		if s and s.id then knownIds[s.id] = true end
+	end
 
 	local ordered = {}
+	local visited = {}
 	local curZ, curX, curY = startZone or "Azeroth", startX or 50, startY or 50
-	while #remaining > 0 do
-		local bestIdx, bestDist = 1, 9999999
-		for i, s in ipairs(remaining) do
-			local d = EstimateStopDistance(curZ, curX, curY, s.zone, s.x, s.y)
-			-- Slightly favor ready-to-turn-in quests in the same zone
-			if s.isTurnIn and CanonicalZone(s.zone):lower() == CanonicalZone(curZ):lower() then
-				d = d * 0.88
-			end
-			if d < bestDist then
-				bestDist = d
-				bestIdx = i
+	local lastPhase = nil
+
+	-- Precompute hub density: hubs with multiple accepts/turn-ins get strong batching priority
+	local function CountNearbySamePhase(candidate)
+		local cPhase = candidate.phase or (candidate.isTurnIn and "turnin" or "objective")
+		local nearby = 0
+		for _, other in ipairs(remaining) do
+			if other ~= candidate then
+				local oPhase = other.phase or (other.isTurnIn and "turnin" or "objective")
+				local sameBatchKind = (cPhase == oPhase) or ((cPhase == "accept" or cPhase == "turnin") and (oPhase == "accept" or oPhase == "turnin"))
+				if sameBatchKind and EstimateStopDistance(candidate.zone, candidate.x, candidate.y, other.zone, other.x, other.y) <= 240 then
+					nearby = nearby + 1
+				end
 			end
 		end
+		return nearby
+	end
+
+	while #remaining > 0 do
+		local bestIdx, bestScore = nil, 999999999
+		for i, s in ipairs(remaining) do
+			-- Enforce prerequisite ordering (e.g. accept -> objective -> turnin) when prerequisite is in stop list
+			local prereqMet = (not s.requiresId) or (not knownIds[s.requiresId]) or visited[s.requiresId]
+			if prereqMet then
+				local dist = EstimateStopDistance(curZ, curX, curY, s.zone, s.x, s.y)
+				local travelSec = dist / 7.5
+				local durSec, estXP, dropRate = EstimateStopMetrics(s)
+				local phase = s.phase or (s.isTurnIn and "turnin" or "objective")
+				local sameZone = CanonicalZone(s.zone):lower() == CanonicalZone(curZ):lower()
+
+				-- Compute XP/h efficiency (higher XP/h reduces effective score; low-drop-rate slow quests are penalized unless clustered!)
+				local totalSec = math.max(15, travelSec + durSec)
+				local xpPerHour = (estXP > 0) and (estXP / (totalSec / 3600)) or 0
+				s.estDurationSec = durSec
+				s.estXP = estXP
+				s.dropRate = dropRate
+				s.xpPerHour = math.floor(xpPerHour)
+
+				local score = dist
+				-- 1. Hub batching: finish all accepts & ready turn-ins at the current hub together before leaving!
+				if (phase == "accept" or phase == "turnin") and sameZone then
+					if dist <= 220 then
+						score = score * 0.42
+					elseif phase == "accept" then
+						score = score * 0.72
+					elseif phase == "turnin" then
+						score = score * 0.85
+					end
+					if lastPhase == "accept" and phase == "accept" and dist <= 260 then
+						score = score * 0.65
+					elseif lastPhase == "turnin" and phase == "turnin" and dist <= 260 then
+						score = score * 0.65
+					end
+				end
+
+				-- 2. Cluster density bonus: favor areas where multiple objectives/quests overlap
+				local clusterN = CountNearbySamePhase(s)
+				if clusterN > 0 then
+					score = score * math.max(0.58, 1.0 - (math.min(clusterN, 4) * 0.09))
+				end
+
+				-- 3. Drop-rate / Duration XP/h weighting for quest objectives
+				if phase == "objective" and estXP > 0 then
+					-- Baseline Classic pace ~14,000 XP/h; slower low-drop-rate outliers get mild penalty so fast quests are done first
+					local efficiency = math.max(0.35, math.min(2.2, xpPerHour / 14000))
+					local timeFactor = 1.0 / (0.65 + 0.35 * efficiency)
+					-- Extra penalty for very low drop-rate grinds (> 250s expected) when not right next to player
+					if dropRate < 0.30 and durSec > 240 and dist > 160 then
+						timeFactor = timeFactor * 1.22
+					end
+					score = score * timeFactor
+				end
+
+				if score < bestScore then
+					bestScore = score
+					bestIdx = i
+				end
+			end
+		end
+
+		-- Fallback if cyclic prerequisite prevented picking
+		bestIdx = bestIdx or 1
 		local chosen = table.remove(remaining, bestIdx)
-		table.insert(ordered, chosen)
+		ordered[#ordered + 1] = chosen
+		if chosen and chosen.id then visited[chosen.id] = true end
+		lastPhase = chosen and (chosen.phase or (chosen.isTurnIn and "turnin" or "objective")) or nil
 		curZ, curX, curY = chosen.zone, chosen.x, chosen.y
 	end
 
-	-- Lightweight 2-Opt pass to untangle crossings cleanly (O(N^2), N <= 40)
+	-- Precedence-preserving 2-Opt pass to untangle crossings cleanly (O(N^2), N <= 40)
 	local n = #ordered
 	if n >= 3 then
 		local function PathCost(arr)
 			local cost = EstimateStopDistance(startZone, startX, startY, arr[1].zone, arr[1].x, arr[1].y)
 			for i = 1, #arr - 1 do
 				cost = cost + EstimateStopDistance(arr[i].zone, arr[i].x, arr[i].y, arr[i + 1].zone, arr[i + 1].x, arr[i + 1].y)
+			end
+			-- Prevent 2-Opt from flipping symmetric loops backwards to visit slow low-drop-rate grinds first
+			local nArr = #arr
+			for i = 1, nArr do
+				local s = arr[i]
+				if s and (s.phase == "objective" or (not s.phase and not s.isTurnIn)) then
+					local dr = tonumber(s.dropRate) or 1.0
+					local dur = tonumber(s.estDurationSec) or 90
+					if dr < 0.30 and dur > 240 then
+						cost = cost + (nArr - i) * 35
+					end
+				end
 			end
 			return cost
 		end
@@ -147,19 +290,18 @@ function PluribusHiveDynamicRoute:OptimizeStopOrder(stops, startZone, startX, st
 			local bestCost = PathCost(ordered)
 			for i = 1, n - 1 do
 				for k = i + 1, n do
-					-- Reverse slice [i..k]
 					local a, b = i, k
 					while a < b do
 						ordered[a], ordered[b] = ordered[b], ordered[a]
 						a = a + 1
 						b = b - 1
 					end
-					local newCost = PathCost(ordered)
-					if newCost + 5 < bestCost then
+					local valid = RespectsPrecedence(ordered)
+					local newCost = valid and PathCost(ordered) or (bestCost + 1)
+					if valid and newCost + 5 < bestCost then
 						bestCost = newCost
 						improved = true
 					else
-						-- Revert slice
 						local ra, rb = i, k
 						while ra < rb do
 							ordered[ra], ordered[rb] = ordered[rb], ordered[ra]
@@ -173,6 +315,71 @@ function PluribusHiveDynamicRoute:OptimizeStopOrder(stops, startZone, startX, st
 	end
 
 	return ordered
+end
+
+-- Build a full batched Accept -> Clustered Objectives -> Batch Turn-In route from quest descriptors
+function PluribusHiveDynamicRoute:BuildBatchedQuestRoute(questDefs, startZone, startX, startY)
+	local stops = {}
+	for idx, q in ipairs(questDefs or {}) do
+		local qKey = tostring(q.questID or q.id or idx)
+		local acceptId, objId = nil, nil
+		if q.accept and q.accept.zone then
+			acceptId = "q:" .. qKey .. ":accept"
+			stops[#stops + 1] = {
+				id = acceptId,
+				kind = "quest",
+				phase = "accept",
+				questID = q.questID,
+				level = q.level or 20,
+				title = "Annehmen: " .. tostring(q.title or ("Quest #" .. qKey)),
+				zone = q.accept.zone,
+				x = q.accept.x or 50,
+				y = q.accept.y or 50,
+				estXP = q.estXP,
+				estDurationSec = 15,
+				dropRate = 1.0,
+			}
+		end
+		if q.objective and q.objective.zone then
+			objId = "q:" .. qKey .. ":obj"
+			stops[#stops + 1] = {
+				id = objId,
+				kind = "quest",
+				phase = "objective",
+				requiresId = acceptId,
+				questID = q.questID,
+				level = q.level or 20,
+				title = tostring(q.title or ("Quest #" .. qKey)),
+				zone = q.objective.zone,
+				x = q.objective.x or 50,
+				y = q.objective.y or 50,
+				estXP = q.estXP,
+				dropRate = q.dropRate,
+				isDropObjective = q.isDropObjective,
+				remainingCount = q.remainingCount or 6,
+				estDurationSec = q.estDurationSec,
+			}
+		end
+		if q.turnin and q.turnin.zone then
+			stops[#stops + 1] = {
+				id = "q:" .. qKey .. ":turnin",
+				kind = "quest",
+				phase = "turnin",
+				isTurnIn = true,
+				requiresId = objId or acceptId,
+				questID = q.questID,
+				level = q.level or 20,
+				title = "Abgeben: " .. tostring(q.title or ("Quest #" .. qKey)),
+				zone = q.turnin.zone,
+				x = q.turnin.x or 50,
+				y = q.turnin.y or 50,
+				estXP = q.estXP,
+				estDurationSec = 15,
+				dropRate = 1.0,
+			}
+		end
+	end
+	return self:OptimizeStopOrder(stops, startZone, startX, startY)
 end
 
 -- ============================================================================
@@ -230,40 +437,70 @@ function PluribusHiveDynamicRoute:CollectActiveQuestStops()
 				local rawObjs = (qid > 0) and _G.PluribusUtils:GetQuestObjectives(qid) or {}
 				local doneObjs, totalObjs = 0, #rawObjs
 				local firstOpenText = nil
+				local remainingCount = 0
+				local isDropObj = false
 				for _, o in ipairs(rawObjs) do
 					if o.finished then
 						doneObjs = doneObjs + 1
-					elseif not firstOpenText and o.text then
-						firstOpenText = tostring(o.text)
+					else
+						local oTxt = tostring(o.text or "")
+						if not firstOpenText and oTxt ~= "" then
+							firstOpenText = oTxt
+						end
+						local curN, needN = oTxt:match("(%d+)%s*/%s*(%d+)")
+						if curN and needN then
+							remainingCount = remainingCount + math.max(1, (tonumber(needN) or 1) - (tonumber(curN) or 0))
+						else
+							remainingCount = remainingCount + 1
+						end
+						if o.type == "item" then
+							isDropObj = true
+						elseif oTxt ~= "" then
+							local low = oTxt:lower()
+							if not low:find("getötet", 1, true) and not low:find("slain", 1, true) and not low:find("erkundet", 1, true) and not low:find("explored", 1, true) and curN and needN then
+								isDropObj = true
+							end
+						end
 					end
 				end
 				local readyTurnIn = (isComplete == true or isComplete == 1) or (totalObjs > 0 and doneObjs >= totalObjs)
 				local z, x, y, mapID = LookupQuestCoords(qid, title, headerZone ~= "" and headerZone or curZone, readyTurnIn)
-				local detail
-				if readyTurnIn then
-					detail = "Abgabebereit · " .. tostring(z)
-				elseif firstOpenText then
-					detail = firstOpenText
-				elseif totalObjs > 0 then
-					detail = string.format("%d/%d Ziele · %s", doneObjs, totalObjs, tostring(z))
-				else
-					detail = tostring(z)
-				end
-
-				local stableId = (qid > 0) and ("quest:" .. tostring(qid)) or ("questname:" .. tostring(title):lower())
-				table.insert(stops, {
-					id = stableId,
+				local pdbQ = _G.PluribusDB and (_G.PluribusDB.Quests or _G.PluribusDB.quests) and (_G.PluribusDB.Quests or _G.PluribusDB.quests)[qid]
+				local qLvl = tonumber(level) or (type(pdbQ) == "table" and tonumber(pdbQ.lvl)) or 20
+				local estXP = (type(pdbQ) == "table" and tonumber(pdbQ.xp)) or (qLvl * 115 + 220)
+				local dropRate = (type(pdbQ) == "table" and tonumber(pdbQ.dropRate)) or (isDropObj and 0.42 or 1.0)
+				local stopObj = {
+					id = (qid > 0) and ("quest:" .. tostring(qid)) or ("questname:" .. tostring(title):lower()),
 					kind = "quest",
+					phase = readyTurnIn and "turnin" or "objective",
 					questID = qid,
-					level = tonumber(level) or 0,
+					level = qLvl,
 					title = title,
-					detail = detail,
 					zone = z,
 					x = x,
 					y = y,
 					mapID = mapID or 0,
 					isTurnIn = readyTurnIn,
-				})
+					isDropObjective = isDropObj,
+					dropRate = dropRate,
+					remainingCount = math.max(1, remainingCount),
+					estXP = estXP,
+				}
+				local durSec = EstimateStopMetrics(stopObj)
+				stopObj.estDurationSec = durSec
+				local durMin = math.max(1, math.floor((durSec + 30) / 60))
+				local detail
+				if readyTurnIn then
+					detail = "Abgabebereit · " .. tostring(z)
+				elseif firstOpenText then
+					detail = string.format("%s (~%dm)", firstOpenText, durMin)
+				elseif totalObjs > 0 then
+					detail = string.format("%d/%d Ziele · %s (~%dm)", doneObjs, totalObjs, tostring(z), durMin)
+				else
+					detail = string.format("%s (~%dm)", tostring(z), durMin)
+				end
+				stopObj.detail = detail
+				table.insert(stops, stopObj)
 			end
 		end
 	end
@@ -934,9 +1171,23 @@ function PluribusHiveDynamicRoute:Initialize()
 			end
 		else
 			if ev == "QUEST_LOG_UPDATE" then
-				PluribusHiveDynamicRoute:HookQuestRightClickNavigation()
+				if not PluribusHiveDynamicRoute._qlHookPending then
+					PluribusHiveDynamicRoute._qlHookPending = true
+					if C_Timer and C_Timer.After then
+						C_Timer.After(0.3, function()
+							PluribusHiveDynamicRoute._qlHookPending = false
+							PluribusHiveDynamicRoute:HookQuestRightClickNavigation()
+						end)
+					else
+						PluribusHiveDynamicRoute._qlHookPending = false
+						PluribusHiveDynamicRoute:HookQuestRightClickNavigation()
+					end
+				end
 			end
-			PluribusHiveDynamicRoute:ScheduleAutoSync(ev)
+			local dr = PluribusHiveDynamicRoute:GetDB()
+			if dr.autoSync and (dr.includeQuests or dr.includeTodos or (PluribusHiveDynamicRoute.activeStops and #PluribusHiveDynamicRoute.activeStops > 0)) then
+				PluribusHiveDynamicRoute:ScheduleAutoSync(ev)
+			end
 		end
 	end)
 end

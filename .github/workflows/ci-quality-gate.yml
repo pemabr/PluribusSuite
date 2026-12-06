@@ -156,6 +156,7 @@ jobs:
         run: |
           git config user.name "pluribus-release-bot[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config versionsort.suffix -
 
           # Sync latest origin/main and all remote tags before checking or bumping
           git fetch origin main --tags --force
@@ -187,7 +188,7 @@ jobs:
           git tag -a "$TAG" -m "Automated CI-verified release ${TAG} (beta)"
           git push origin "$TAG"
 
-          gh workflow run release-curseforge.yml --ref "$TAG" -f tag="$TAG"
+          gh workflow run release-curseforge.yml --ref "$TAG" -f tag="$TAG" || gh workflow run release-curseforge.yml --ref main -f tag="$TAG"
 
   verify-issue-resolution:
     needs: verify

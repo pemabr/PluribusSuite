@@ -617,9 +617,14 @@ function PluribusSettingsPanel:ShowCategory(shell, category)
 			pcall(hd.Initialize, hd)
 		end
 		if not hd or not hd.config then
-			local errL = UI:CreateLabel(c, "|cfff87171HealBot-Engine nicht geladen. Bitte PluribusHealer im AddOn-Menü aktivieren.|r", 1, 1, 1, "GameFontNormal")
+			local st = (UI and UI.GetAddonAvailability) and UI:GetAddonAvailability("PluribusHealer") or "disabled"
+			local msg = (st == "missing")
+				and "|cfff87171HealBot-Engine nicht installiert. Installiere PluribusHealer (über CurseForge / Pluribus Suite) und aktiviere es im AddOn-Menü.|r"
+				or "|cfffbbf24HealBot-Engine nicht aktiv. Bitte PluribusHealer im WoW-AddOn-Menü (ESC -> AddOns) aktivieren und /reload ausführen.|r"
+			local errL = UI:CreateLabel(c, msg, 1, 1, 1, "GameFontNormal")
 			errL:SetPoint("TOPLEFT", c, "TOPLEFT", 6, y)
-			y = y - 32
+			errL:SetWidth(rowW - 12)
+			y = y - 36
 		else
 			local hcfg = hd.config
 			-- Quick action buttons bar (total width: 224 + 6 + 124 + 6 + 118 = 478px)
@@ -1692,30 +1697,52 @@ function PluribusSettingsPanel:ShowCategory(shell, category)
 		openErrBtn:SetPoint("TOPLEFT", c, "TOPLEFT", 2, y - 2)
 		y = y - 34
 
-		-- Moved Suite AddOn Enable/Disable Manager (removed from MainFrame!)
+		-- Suite AddOn Status & Enable/Disable Manager (shows all 11 Suite modules, greyed-out if missing/disabled!)
+		local SUITE_ADDON_CATALOG = {
+			{ name = "PluribusCore",       label = "Core Hub & HiveMind" },
+			{ name = "PluribusDB",         label = "1-60 Guides & DB" },
+			{ name = "PluribusEconomy",    label = "Markt, Berufe & Steuer" },
+			{ name = "PluribusGear",       label = "GearAdvisor & Loot-Tracker" },
+			{ name = "PluribusGuild",      label = "Officer, GRM, Post & CLM" },
+			{ name = "PluribusHealer",     label = "HealBot & Decursive" },
+			{ name = "PluribusInventory",  label = "Taschen, Bank & Restocker" },
+			{ name = "PluribusLoot",       label = "AtlasLoot & Codex" },
+			{ name = "PluribusNavigation", label = "Wayfinder & NavMesh" },
+			{ name = "PluribusRaid",       label = "DBM, CombatMeter & RaidTools" },
+			{ name = "PluribusTooltips",   label = "Tooltips & idTip" },
+		}
 		local addons = (_G.PluribusAddonManager and _G.PluribusAddonManager.GetAllAddons) and _G.PluribusAddonManager:GetAllAddons() or {}
-		if #addons > 0 then
-			local mHdr = UI:CreateLabel(c, "|cff38bdf8Suite-Module aktivieren / deaktivieren|r", 1, 1, 1, "GameFontNormal")
-			mHdr:SetPoint("TOPLEFT", c, "TOPLEFT", 4, y)
-			y = y - 22
+		local regByName = {}
+		for _, a in ipairs(addons) do
+			if a and a.name then regByName[a.name] = a end
+		end
+		local mHdr = UI:CreateLabel(c, "|cff38bdf8Suite-Module (Status, Aktivierung & Installation)|r", 1, 1, 1, "GameFontNormal")
+		mHdr:SetPoint("TOPLEFT", c, "TOPLEFT", 4, y)
+		y = y - 22
 
-			table.sort(addons, function(a, b) return (a.name or "") < (b.name or "") end)
-			for idx, addon in ipairs(addons) do
-				local isEnabled = addon.enabled == true
-				local row = UI:CreateListRow(c, rowW, 26, idx)
-				row:SetPoint("TOPLEFT", c, "TOPLEFT", 2, y)
-				local badge = isEnabled and "|cff4ade80AN|r " or "|cfff87171AUS|r"
-				local lbl = UI:CreateLabel(row, badge .. "  |cffffffff" .. addon.name .. "|r  |cff94a3b8v" .. tostring(addon.version or "1.0") .. "|r", 1, 1, 1, "GameFontHighlightSmall")
-				lbl:SetPoint("LEFT", row, "LEFT", 8, 0)
-				local toggleBtn = UI:CreateButton(row, isEnabled and "Deaktivieren" or "Aktivieren", 94, 20, function()
-					if _G.PluribusAddonManager then
-						_G.PluribusAddonManager:SetAddonEnabled(addon.name, not isEnabled)
-						PluribusSettingsPanel:ShowCategory(shell, category)
-					end
-				end)
-				toggleBtn:SetPoint("RIGHT", row, "RIGHT", -6, 0)
-				y = y - 28
+		for idx, item in ipairs(SUITE_ADDON_CATALOG) do
+			local reg = regByName[item.name]
+			local avail = (UI and UI.GetAddonAvailability) and UI:GetAddonAvailability(item.name) or (reg and "loaded" or "missing")
+			local isLoaded = (avail == "loaded")
+			local isEnabled = reg and (reg.enabled == true) or isLoaded
+			local row = UI:CreateListRow(c, rowW, 26, idx)
+			row:SetPoint("TOPLEFT", c, "TOPLEFT", 2, y)
+			local badge = isLoaded and "|cff4ade80AKTIV|r " or (avail == "disabled" and "|cfffbbf24AUS|r   " or "|cfff87171FEHLT|r ")
+			local nameCol = isLoaded and "|cffffffff" or "|cff94a3b8"
+			local lbl = UI:CreateLabel(row, badge .. " " .. nameCol .. item.name .. "|r  |cff64748b— " .. item.label .. "|r", 1, 1, 1, "GameFontHighlightSmall")
+			lbl:SetPoint("LEFT", row, "LEFT", 8, 0)
+			local btnLabel = isLoaded and (isEnabled and "Deaktivieren" or "Aktivieren") or (avail == "disabled" and "Aktivieren" or "Installieren")
+			local toggleBtn = UI:CreateButton(row, btnLabel, 96, 20, function()
+				if isLoaded and _G.PluribusAddonManager and reg then
+					_G.PluribusAddonManager:SetAddonEnabled(item.name, not isEnabled)
+					PluribusSettingsPanel:ShowCategory(shell, category)
+				end
+			end)
+			toggleBtn:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+			if not isLoaded and UI.ApplyModuleAvailabilityToButton then
+				UI:ApplyModuleAvailabilityToButton(toggleBtn, item.name, item.label)
 			end
+			y = y - 28
 		end
 	end
 

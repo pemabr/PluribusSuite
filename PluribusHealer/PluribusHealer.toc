@@ -1,4 +1,6 @@
 ## Interface: 16001
+## DefaultState: enabled
+## LoadOnDemand: 0
 ## Title: |cff00ccffPluribus|r Healer
 ## Notes: Pluribus Vital Grid click-casting raid frames, 1-click debuff cleansing & Line-of-Sight alerts. Disable independently if a WoW patch changes healing APIs.
 ## Author: Pluribus Suite Team

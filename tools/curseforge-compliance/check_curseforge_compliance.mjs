@@ -197,6 +197,12 @@ export function runCurseForgeComplianceAudit(repoRoot = path.resolve(__dirname, 
     if (headers.Interface !== "16001") {
       errors.push(`[TOC] ${addon}.toc Interface must be '16001' (found '${headers.Interface || "missing"}')`);
     }
+    if ((headers.DefaultState || "").toLowerCase() !== "enabled") {
+      errors.push(`[TOC] ${addon}.toc must declare '## DefaultState: enabled' so addons are enabled by default on installation (found '${headers.DefaultState || "missing"}')`);
+    }
+    if (headers.LoadOnDemand !== "0") {
+      errors.push(`[TOC] ${addon}.toc must declare '## LoadOnDemand: 0' so addons load immediately on login (found '${headers.LoadOnDemand || "missing"}')`);
+    }
     for (const reqField of ["Title", "Notes", "Author", "Version", "X-License", "X-Category"]) {
       if (!headers[reqField]) {
         errors.push(`[TOC] ${addon}.toc missing required metadata '## ${reqField}:'`);

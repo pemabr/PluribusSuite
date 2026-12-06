@@ -1337,7 +1337,15 @@ function PluribusHive:Initialize()
 					pcall(function() _G.PluribusHiveNetworkDB:CheckForNetworkUpdates() end)
 				end
 				if _G.PluribusHiveDataDump and _G.PluribusHiveDataDump.BroadcastDeltas then
-					pcall(function() _G.PluribusHiveDataDump:BroadcastDeltas(false) end)
+					if C_Timer and C_Timer.After then
+						C_Timer.After(4.0, function()
+							if not (InCombatLockdown and InCombatLockdown()) and _G.PluribusHiveDataDump and _G.PluribusHiveDataDump.BroadcastDeltas then
+								pcall(function() _G.PluribusHiveDataDump:BroadcastDeltas(false) end)
+							end
+						end)
+					else
+						pcall(function() _G.PluribusHiveDataDump:BroadcastDeltas(false) end)
+					end
 				end
 			end
 		end
@@ -1350,7 +1358,7 @@ function PluribusHive:Initialize()
 					PluribusHive.reassembly[k] = nil
 				end
 			end
-			if (now - PluribusHive.lastHeartbeat) >= 120 then
+			if not inCombat and (now - PluribusHive.lastHeartbeat) >= 120 then
 				PluribusHive:SendHeartbeat(false)
 			end
 		end

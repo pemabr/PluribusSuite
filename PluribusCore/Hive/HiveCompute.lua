@@ -396,6 +396,13 @@ function PluribusHiveCompute:NavigateToStep(step)
 	local sx = tonumber(step.x) or 50
 	local sy = tonumber(step.y) or 50
 	local label = tostring(step.t or "Guide-Schritt")
+	-- Ensure clicking Route on any guide step also surfaces the Guide Tracker HUD (Issue #6)
+	if not self._startingGuideRoute and (not self.activeGuideRoute or not self.activeGuideRoute.active) then
+		self._startingGuideRoute = true
+		pcall(self.StartGuideRoute, self, step)
+		self._startingGuideRoute = false
+		return true
+	end
 	if _G.PluribusHiveForever and _G.PluribusHiveForever.PlanJourneyTo and step.z and step.z ~= "" then
 		pcall(_G.PluribusHiveForever.PlanJourneyTo, _G.PluribusHiveForever, step.z, sx, sy, label)
 		return true
@@ -487,12 +494,19 @@ function PluribusHiveCompute:StartGuideRoute(startAtStep)
 	}
 
 	local cur = routeSteps[startIdx]
+	self._startingGuideRoute = true
 	if cur then
 		self:NavigateToStep(cur)
 	end
+	self._startingGuideRoute = false
 	self:RefreshGuideTrackerHUD(true)
-	if _G.PluribusHiveForever and _G.PluribusHiveForever.UpdateTracker then
-		pcall(_G.PluribusHiveForever.UpdateTracker, _G.PluribusHiveForever)
+	if _G.PluribusHiveForever then
+		if _G.PluribusHiveForever.config then
+			_G.PluribusHiveForever.config.showTracker = true
+		end
+		if _G.PluribusHiveForever.UpdateTracker then
+			pcall(_G.PluribusHiveForever.UpdateTracker, _G.PluribusHiveForever)
+		end
 	end
 	if _G.PluribusUIFramework and _G.PluribusUIFramework.ShowNotification and cur then
 		_G.PluribusUIFramework:ShowNotification(
@@ -1240,7 +1254,17 @@ function PluribusHiveCompute:Initialize()
 				return
 			end
 			if PluribusHiveCompute.activeGuideRoute and PluribusHiveCompute.activeGuideRoute.active then
-				PluribusHiveCompute:CheckAutoAdvance()
+				if event == "QUEST_LOG_UPDATE" and C_Timer and C_Timer.After then
+					if not PluribusHiveCompute._autoAdvPending then
+						PluribusHiveCompute._autoAdvPending = true
+						C_Timer.After(0.30, function()
+							PluribusHiveCompute._autoAdvPending = false
+							PluribusHiveCompute:CheckAutoAdvance()
+						end)
+					end
+				else
+					PluribusHiveCompute:CheckAutoAdvance()
+				end
 			end
 		end)
 		self._eventFrame = ef

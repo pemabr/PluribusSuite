@@ -246,9 +246,9 @@ local function RenderGuildGRMPage(c, w)
 	local rw = math.max(220, (w or 304) - 6)
 	local y = -4
 
-	local db = (grm and grm.GetDB and grm:GetDB()) or {}
-	local events = db.events or {}
-	local bans = db.bans or {}
+	local db = (grm and grm.GetGuildDB and grm:GetGuildDB()) or (grm and grm.GetDB and grm:GetDB()) or {}
+	local events = db.events or db.log or {}
+	local bans = db.bans or db.banList or {}
 	local hdr = UI:CreateLabel(c, string.format("|cffffd100Guild Roster Manager (Events: %d · Bans: %d):|r", #events, #bans))
 	hdr:SetPoint("TOPLEFT", c, "TOPLEFT", 4, y)
 	y = y - 20

@@ -1,4 +1,6 @@
 ## Interface: 16001
+## DefaultState: enabled
+## LoadOnDemand: 0
 ## Title: |cff00ccffPluribus|r Core
 ## Notes: Central hub for the Pluribus suite - provides shared infrastructure, data management, and unified UI framework.
 ## Author: Pluribus Suite Team

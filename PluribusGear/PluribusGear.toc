@@ -1,4 +1,6 @@
 ## Interface: 16001
+## DefaultState: enabled
+## LoadOnDemand: 0
 ## Title: |cff00ccffPluribus|r Gear & XP Bar
 ## Notes: Pluribus GearAdvisor stat weights, bag & quest upgrade arrows, floating Loot Tracker (/loottracker) & customizable XP Bar (/xpbar).
 ## Author: Pluribus Suite Team

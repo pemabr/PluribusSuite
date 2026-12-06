@@ -1484,6 +1484,85 @@ function PluribusCodex:EnsurePrepTrackerFrame()
 	return f
 end
 
+function PluribusCodex:BuildAttunementTrackerSteps(chain)
+	if not chain then return {} end
+	local steps = {}
+	for idx, st in ipairs(chain.steps or {}) do
+		local done = self:IsStepComplete(st, chain, idx)
+		local inLog = (not done and st.questID) and self:IsQuestInLog(st.questID, st.title) or false
+		steps[#steps + 1] = {
+			kind = "ATTUNE",
+			stepIdx = idx,
+			rawStep = st,
+			questID = st.questID,
+			itemID = st.itemID,
+			title = st.title or ("Schritt " .. tostring(idx)),
+			npc = st.npc or st.note or chain.name,
+			note = st.note or "",
+			zone = st.zone or chain.zone or "Azeroth",
+			x = tonumber(st.x) or tonumber(chain.x) or 50,
+			y = tonumber(st.y) or tonumber(chain.y) or 50,
+			done = done,
+			inLog = inLog,
+		}
+	end
+	return steps
+end
+
+function PluribusCodex:StartAttunementGuide(chainOrId, startIdx)
+	local chain = chainOrId
+	if type(chainOrId) == "string" then
+		for _, ch in ipairs(self.ATTUNEMENTS or {}) do
+			if ch.id == chainOrId then chain = ch; break end
+		end
+	end
+	if type(chain) ~= "table" then return false end
+
+	local steps = self:BuildAttunementTrackerSteps(chain)
+	if #steps == 0 then return false end
+	local firstOpen = tonumber(startIdx)
+	if not firstOpen then
+		firstOpen = #steps
+		for i, st in ipairs(steps) do
+			if not st.done then
+				firstOpen = i
+				break
+			end
+		end
+	end
+	firstOpen = math.max(1, math.min(#steps, firstOpen))
+
+	self.prepState = {
+		mode = "attune",
+		chain = chain,
+		title = chain.name,
+		steps = steps,
+		currentIdx = firstOpen,
+	}
+	local f = self:EnsurePrepTrackerFrame()
+	if f then
+		if f.title then f.title:SetText("Einstimmungs-Tracker") end
+		if f.subtitle then f.subtitle:SetText(tostring(chain.name or "Einstimmung")) end
+		f:Show()
+	end
+	self:RefreshPrepTracker()
+	if _G.PluribusHiveForever and _G.PluribusHiveForever.UpdateTracker then
+		pcall(_G.PluribusHiveForever.UpdateTracker, _G.PluribusHiveForever)
+	end
+
+	local cur = steps[firstOpen]
+	if cur then
+		self:RouteToLocation(cur.zone, cur.x, cur.y, string.format("[Einstimmung] %s", cur.title))
+	end
+	if _G.PluribusUIFramework and _G.PluribusUIFramework.ShowNotification then
+		_G.PluribusUIFramework:ShowNotification(
+			string.format("|cff38bdf8Einstimmungs-Guide gestartet:|r %s (Schritt %d/%d)", tostring(chain.name), firstOpen, #steps),
+			3.2
+		)
+	end
+	return true
+end
+
 function PluribusCodex:StartDungeonQuestPrepRoute(inst)
 	if not inst then return end
 	local steps = self:BuildDungeonPrepSteps(inst)
@@ -1495,13 +1574,22 @@ function PluribusCodex:StartDungeonQuestPrepRoute(inst)
 		end
 	end
 	self.prepState = {
+		mode = "dungeon",
 		inst = inst,
+		title = inst.name,
 		steps = steps,
 		currentIdx = firstOpen,
 	}
 	local f = self:EnsurePrepTrackerFrame()
-	if f then f:Show() end
+	if f then
+		if f.title then f.title:SetText("Dungeon-Quest Vorbereitung") end
+		if f.subtitle then f.subtitle:SetText("Prequests & Quests einsammeln") end
+		f:Show()
+	end
 	self:RefreshPrepTracker()
+	if _G.PluribusHiveForever and _G.PluribusHiveForever.UpdateTracker then
+		pcall(_G.PluribusHiveForever.UpdateTracker, _G.PluribusHiveForever)
+	end
 
 	local cur = steps[firstOpen]
 	if cur then
@@ -1525,9 +1613,12 @@ function PluribusCodex:RefreshPrepTracker(autoAdvance)
 	local UI = _G.PluribusUIFramework
 	if not UI then return end
 
-	-- Re-evaluate quest completion & log status live
+	-- Re-evaluate quest & attunement item completion status live
 	for _, step in ipairs(st.steps or {}) do
-		if step.kind == "PREQUEST" and step.questID then
+		if step.kind == "ATTUNE" and st.chain then
+			step.done = self:IsStepComplete(step.rawStep or step, st.chain, step.stepIdx)
+			step.inLog = (not step.done and step.questID) and self:IsQuestInLog(step.questID, step.title) or false
+		elseif step.kind == "PREQUEST" and step.questID then
 			step.done = self:IsQuestCompleted(step.questID)
 			step.inLog = self:IsQuestInLog(step.questID, step.title)
 		elseif step.kind == "QUEST" and step.questID then
@@ -1545,7 +1636,7 @@ function PluribusCodex:RefreshPrepTracker(autoAdvance)
 					local nxt = st.steps[i]
 					self:RouteToLocation(nxt.zone, nxt.x, nxt.y, nxt.title .. " (" .. tostring(nxt.npc or nxt.zone) .. ")")
 					if UI.ShowNotification then
-						UI:ShowNotification("|cff4ade80Quest eingesammelt!|r Nächster Schritt: |cfffbbf24" .. tostring(nxt.title) .. "|r", 3.0)
+						UI:ShowNotification("|cff4ade80Schritt abgeschlossen!|r Nächster Schritt: |cfffbbf24" .. tostring(nxt.title) .. "|r", 3.0)
 					end
 					break
 				end
@@ -1560,7 +1651,9 @@ function PluribusCodex:RefreshPrepTracker(autoAdvance)
 
 	local doneCnt = 0
 	for _, s in ipairs(st.steps) do if s.done then doneCnt = doneCnt + 1 end end
-	local hdr = UI:CreateLabel(p, string.format("|cffffffff%s|r · |cff4ade80%d/%d erledigt|r", st.inst.name, doneCnt, math.max(1, #st.steps - 1)), 1, 1, 1, "GameFontHighlightSmall")
+	local displayTitle = st.title or (st.chain and st.chain.name) or (st.inst and st.inst.name) or "Guide"
+	local totalGoal = (st.mode == "attune") and math.max(1, #st.steps) or math.max(1, #st.steps - 1)
+	local hdr = UI:CreateLabel(p, string.format("|cffffffff%s|r · |cff4ade80%d/%d erledigt|r", tostring(displayTitle), doneCnt, totalGoal), 1, 1, 1, "GameFontHighlightSmall")
 	hdr:SetPoint("TOPLEFT", p, "TOPLEFT", 2, -2)
 
 	local cur = st.steps[st.currentIdx] or st.steps[#st.steps]
@@ -1575,6 +1668,9 @@ function PluribusCodex:RefreshPrepTracker(autoAdvance)
 			local nxt = st.steps[st.currentIdx]
 			if nxt then PluribusCodex:RouteToLocation(nxt.zone, nxt.x, nxt.y, nxt.title) end
 			PluribusCodex:RefreshPrepTracker()
+			if _G.PluribusHiveForever and _G.PluribusHiveForever.UpdateTracker then
+				pcall(_G.PluribusHiveForever.UpdateTracker, _G.PluribusHiveForever)
+			end
 		end
 	end)
 	nextBtn:SetPoint("LEFT", routeBtn, "RIGHT", 6, 0)
@@ -1582,6 +1678,9 @@ function PluribusCodex:RefreshPrepTracker(autoAdvance)
 	local clearBtn = UI:CreateButton(p, "Fertig", 56, 22, function()
 		PluribusCodex.prepState = nil
 		f:Hide()
+		if _G.PluribusHiveForever and _G.PluribusHiveForever.UpdateTracker then
+			pcall(_G.PluribusHiveForever.UpdateTracker, _G.PluribusHiveForever)
+		end
 	end)
 	clearBtn:SetPoint("RIGHT", p, "RIGHT", -2, -20)
 
@@ -1602,6 +1701,8 @@ function PluribusCodex:RefreshPrepTracker(autoAdvance)
 		local tag
 		if step.done then
 			tag = "|cff4ade80[OK]|r "
+		elseif step.kind == "ATTUNE" then
+			tag = step.inLog and "|cff38bdf8[LOG]|r " or string.format("|cfffbbf24[%d]|r ", step.stepIdx or idx)
 		elseif step.kind == "PREQUEST" then
 			tag = step.inLog and "|cfff97316[PRE·LOG]|r " or "|cfff97316[PRE]|r "
 		elseif step.kind == "QUEST" then
@@ -1761,10 +1862,15 @@ function PluribusCodex:RefreshWindow()
 		local rightCard = UI:CreateSection(p, string.format("%s — %d/%d (%d%%)", activeChain.name, d, t, pct), rightW, h)
 		rightCard:SetPoint("TOPLEFT", leftCard, "TOPRIGHT", 8, 0)
 
-		local routeBtn = UI:CreateButton(rightCard, "Route zum Start", 118, 20, function()
+		local routeBtn = UI:CreateButton(rightCard, "Route zum Start", 108, 20, function()
 			PluribusCodex:RouteToLocation(activeChain.zone, activeChain.x, activeChain.y, activeChain.name)
-		end, true)
+		end)
 		routeBtn:SetPoint("TOPRIGHT", rightCard, "TOPRIGHT", -8, -4)
+
+		local trackBtn = UI:CreateButton(rightCard, "Im Tracker verfolgen", 136, 20, function()
+			PluribusCodex:StartAttunementGuide(activeChain)
+		end, true)
+		trackBtn:SetPoint("RIGHT", routeBtn, "LEFT", -6, 0)
 
 		local scroll = UI:CreateScrollFrame(rightCard, "PluribusCodexAttuneScroll", rightW - 16, h - 40)
 		scroll:SetPoint("TOPLEFT", rightCard, "TOPLEFT", 8, -30)
@@ -1773,13 +1879,15 @@ function PluribusCodex:RefreshWindow()
 		for idx, st in ipairs(activeChain.steps or {}) do
 			local done = self:IsStepComplete(st, activeChain, idx)
 			local inLog = (not done and st.questID) and self:IsQuestInLog(st.questID, st.title) or false
-			local row = UI:CreateListRow(sc, rightW - 42, 38, idx)
+			local row = UI:CreateListRow(sc, rightW - 42, 38, idx, function()
+				PluribusCodex:StartAttunementGuide(activeChain, idx)
+			end)
 			row:SetPoint("TOPLEFT", sc, "TOPLEFT", 2, sy)
 			local icon = done and "|cff4ade80[OK]|r " or (inLog and "|cff38bdf8[LOG]|r " or string.format("|cfffbbf24[%d]|r ", idx))
 			local idTag = st.questID and (" |cff64748bQ#" .. st.questID .. "|r") or (st.itemID and (" |cff64748bItem#" .. st.itemID .. "|r") or "")
 			local l1 = UI:CreateLabel(row, icon .. "|cffffffff" .. st.title .. "|r" .. idTag, 1, 1, 1, "GameFontHighlightSmall")
 			l1:SetPoint("TOPLEFT", row, "TOPLEFT", 8, -4)
-			local l2 = UI:CreateLabel(row, st.note or "", 0.72, 0.80, 0.90, "GameFontHighlightSmall")
+			local l2 = UI:CreateLabel(row, (st.note or "") .. "  |cff64748b(Klick = Tracker & Route)|r", 0.72, 0.80, 0.90, "GameFontHighlightSmall")
 			l2:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 8, 4)
 			sy = sy - 42
 		end
@@ -1959,6 +2067,9 @@ function PluribusCodex:Initialize()
 		elseif event == "BAG_UPDATE_DELAYED" or event == "PLAYER_EQUIPMENT_CHANGED" then
 			if PluribusCodex.window and PluribusCodex.window:IsVisible() and PluribusCodex.activeTab == "attune" then
 				PluribusCodex:RefreshWindow()
+			end
+			if PluribusCodex.prepState and PluribusCodex.prepState.mode == "attune" and PluribusCodex.prepFrame and PluribusCodex.prepFrame:IsShown() then
+				PluribusCodex:RefreshPrepTracker(true)
 			end
 		elseif event == "QUEST_ACCEPTED" or event == "QUEST_TURNED_IN" or event == "QUEST_LOG_UPDATE" then
 			if event == "QUEST_TURNED_IN" then

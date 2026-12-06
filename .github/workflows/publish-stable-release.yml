@@ -154,7 +154,7 @@ jobs:
           git push origin "$TAG"
 
           # Hand off packaging, GitHub Release (--latest), and CurseForge stable `release` upload to release-curseforge.yml
-          gh workflow run release-curseforge.yml --ref "$TAG" -f tag="$TAG" -f upload_all=true
+          gh workflow run release-curseforge.yml --ref "$TAG" -f tag="$TAG" -f upload_all=true || gh workflow run release-curseforge.yml --ref main -f tag="$TAG" -f upload_all=true
 
       - name: Write stable release summary
         run: |

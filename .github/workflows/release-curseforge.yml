@@ -41,6 +41,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
           fetch-depth: 0
 
       - name: Ensure zip utility is available
@@ -162,6 +163,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v6
@@ -175,6 +178,8 @@ jobs:
           path: dist-release
 
       - name: Upload packaged release to CurseForge (${{ needs.prepare.outputs.channel }})
+        id: cf_upload
+        continue-on-error: true
         env:
           CURSEFORGE_API_TOKEN: ${{ secrets.CURSEFORGE_API_TOKEN }}
           CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID || '' }}
@@ -201,6 +206,14 @@ jobs:
               --notes-file dist-release/CHANGELOG.md
           fi
 
+      - name: Verify CurseForge upload succeeded
+        if: steps.cf_upload.outcome != 'success'
+        run: |
+          echo "::error::GitHub Pre-release ${TAG} was published, but one or more CurseForge uploads failed. Check the CurseForge summary table above."
+          exit 1
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+
   # Job 3: Stable `release` deployment — PAUSES FOR YOUR EXPLICIT CONFIRMATION!
   # Configure GitHub Settings -> Environments -> `curseforge-release` -> Required reviewers: yourself.
   deploy-stable-release:
@@ -213,6 +226,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v6
@@ -226,6 +241,8 @@ jobs:
           path: dist-release
 
       - name: Upload packaged stable release to CurseForge (release)
+        id: cf_upload
+        continue-on-error: true
         env:
           CURSEFORGE_API_TOKEN: ${{ secrets.CURSEFORGE_API_TOKEN }}
           CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID || '' }}
@@ -250,3 +267,11 @@ jobs:
               --title "Pluribus Suite $TAG" \
               --notes-file dist-release/CHANGELOG.md
           fi
+
+      - name: Verify CurseForge upload succeeded
+        if: steps.cf_upload.outcome != 'success'
+        run: |
+          echo "::error::Official GitHub Release ${TAG} was published, but one or more CurseForge uploads failed. Check the CurseForge summary table above."
+          exit 1
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}

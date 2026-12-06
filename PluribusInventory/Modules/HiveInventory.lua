@@ -692,6 +692,7 @@ function PluribusHiveInventory:ScanBags()
 	rec.class = PluribusHive:GetPlayerClass()
 	rec.level = UnitLevel and UnitLevel("player") or rec.level or 60
 	rec.updatedAt = time()
+	self:InvalidateItemCountsIndex()
 	return rec
 end
 
@@ -720,6 +721,7 @@ function PluribusHiveInventory:ScanBank()
 	rec.bank = counts
 	rec.gold = GetMoney and GetMoney() or rec.gold or 0
 	rec.updatedAt = time()
+	self:InvalidateItemCountsIndex()
 	return rec
 end
 
@@ -786,59 +788,122 @@ function PluribusHiveInventory:ScheduleBagSync()
 	end
 end
 
--- Fast cross-character & cross-guild item lookup (used by Tooltips, Professions, and Bag Viewer)
-function PluribusHiveInventory:GetItemCounts(itemID)
-	if not itemID then return nil end
+function PluribusHiveInventory:InvalidateItemCountsIndex()
+	self._itemCountsDirty = true
+end
+
+function PluribusHiveInventory:RebuildItemCountsIndex()
 	local db = PluribusHive:GetDB()
 	local realm = PluribusHive:GetRealmKey()
 	local me = PluribusHive:GetPlayerShortName()
+	local meCanon = PluribusHive:CanonicalKey(me)
+	local idx = {}
 
-	local result = {
-		selfBags = 0,
-		selfBank = 0,
-		alts = {},
-		guild = {},
-		totalAlts = 0,
-		totalGuild = 0,
-	}
+	local function ensureEntry(itemID)
+		local e = idx[itemID]
+		if not e then
+			e = {
+				selfBags = 0,
+				selfBank = 0,
+				alts = {},
+				guild = {},
+				totalAlts = 0,
+				totalGuild = 0,
+			}
+			idx[itemID] = e
+		end
+		return e
+	end
 
 	local realmAlts = db.alts[realm] or {}
 	local ownCanon = {}
-	local meCanon = PluribusHive:CanonicalKey(me)
 	if meCanon ~= "" then ownCanon[meCanon] = true end
 
 	for charName, rec in pairs(realmAlts) do
 		local cCanon = PluribusHive:CanonicalKey(charName)
 		if cCanon ~= "" then ownCanon[cCanon] = true end
-		local b = (rec.bags and rec.bags[itemID]) or 0
-		local k = (rec.bank and rec.bank[itemID]) or 0
-		if cCanon == meCanon then
-			result.selfBags = b
-			result.selfBank = k
-		elseif (b + k) > 0 then
-			table.insert(result.alts, { name = PluribusHive:NormalizeName(charName), class = rec.class, bags = b, bank = k, total = b + k })
-			result.totalAlts = result.totalAlts + b + k
+		local normName = PluribusHive:NormalizeName(charName)
+		local isMe = (cCanon == meCanon)
+		local perItem = {}
+		for itemID, qty in pairs(rec.bags or {}) do
+			if qty and qty > 0 then
+				perItem[itemID] = { b = qty, k = 0 }
+			end
+		end
+		for itemID, qty in pairs(rec.bank or {}) do
+			if qty and qty > 0 then
+				local p = perItem[itemID]
+				if p then p.k = qty else perItem[itemID] = { b = 0, k = qty } end
+			end
+		end
+		for itemID, p in pairs(perItem) do
+			local e = ensureEntry(itemID)
+			if isMe then
+				e.selfBags = p.b
+				e.selfBank = p.k
+			else
+				local tot = p.b + p.k
+				if tot > 0 then
+					e.alts[#e.alts + 1] = { name = normName, class = rec.class, bags = p.b, bank = p.k, total = tot }
+					e.totalAlts = e.totalAlts + tot
+				end
+			end
 		end
 	end
 
 	local seenGuild = {}
 	for memberName, rec in pairs(db.guildBags or {}) do
-		local mNorm = PluribusHive:NormalizeName(memberName)
 		local mCanon = PluribusHive:CanonicalKey(memberName)
 		if mCanon ~= "" and not ownCanon[mCanon] and not seenGuild[mCanon] then
 			seenGuild[mCanon] = true
-			local b = (rec.bags and rec.bags[itemID]) or 0
-			local k = (rec.bank and rec.bank[itemID]) or 0
-			if (b + k) > 0 then
-				table.insert(result.guild, { name = mNorm, class = rec.class, bags = b, bank = k, total = b + k })
-				result.totalGuild = result.totalGuild + b + k
+			local mNorm = PluribusHive:NormalizeName(memberName)
+			local perItem = {}
+			for itemID, qty in pairs(rec.bags or {}) do
+				if qty and qty > 0 then perItem[itemID] = { b = qty, k = 0 } end
+			end
+			for itemID, qty in pairs(rec.bank or {}) do
+				if qty and qty > 0 then
+					local p = perItem[itemID]
+					if p then p.k = qty else perItem[itemID] = { b = 0, k = qty } end
+				end
+			end
+			for itemID, p in pairs(perItem) do
+				local tot = p.b + p.k
+				if tot > 0 then
+					local e = ensureEntry(itemID)
+					e.guild[#e.guild + 1] = { name = mNorm, class = rec.class, bags = p.b, bank = p.k, total = tot }
+					e.totalGuild = e.totalGuild + tot
+				end
 			end
 		end
 	end
 
-	table.sort(result.alts, function(a, b) return a.total > b.total end)
-	table.sort(result.guild, function(a, b) return a.total > b.total end)
-	return result
+	for _, e in pairs(idx) do
+		if #e.alts > 1 then
+			table.sort(e.alts, function(a, b) return a.total > b.total end)
+		end
+		if #e.guild > 1 then
+			table.sort(e.guild, function(a, b) return a.total > b.total end)
+		end
+	end
+
+	self._itemCountsIndex = idx
+	self._itemCountsRealm = realm
+	self._itemCountsDirty = false
+end
+
+local EMPTY_ITEM_COUNTS = { selfBags = 0, selfBank = 0, alts = {}, guild = {}, totalAlts = 0, totalGuild = 0 }
+
+-- O(1) indexed cross-character & cross-guild item lookup (used by Tooltips, Professions, and Bag Viewer)
+function PluribusHiveInventory:GetItemCounts(itemID)
+	if not itemID then return nil end
+	local realm = PluribusHive:GetRealmKey()
+	if self._itemCountsDirty ~= false or not self._itemCountsIndex or self._itemCountsRealm ~= realm then
+		self:RebuildItemCountsIndex()
+	end
+	local hit = self._itemCountsIndex[itemID]
+	if hit then return hit end
+	return EMPTY_ITEM_COUNTS
 end
 
 -- List all inspectable characters (self + alts + sharing guildmates) with strict case+surname deduplication
@@ -989,15 +1054,18 @@ function PluribusHiveInventory:AttachToContainerHost(parent, isBank)
 end
 
 function PluribusHiveInventory:AttachBagFrameButton()
-	if _G.ContainerFrameCombinedBags then
-		self:AttachToContainerHost(_G.ContainerFrameCombinedBags, false)
+	local comb = _G.ContainerFrameCombinedBags
+	local c1 = _G.ContainerFrame1
+	local bf = _G.BankFrame
+	if self.bagButtonAttached
+		and (not comb or attachedHosts[comb])
+		and (not c1 or attachedHosts[c1])
+		and (not bf or attachedHosts[bf]) then
+		return
 	end
-	if _G.ContainerFrame1 then
-		self:AttachToContainerHost(_G.ContainerFrame1, false)
-	end
-	if _G.BankFrame then
-		self:AttachToContainerHost(_G.BankFrame, true)
-	end
+	if comb then self:AttachToContainerHost(comb, false) end
+	if c1 then self:AttachToContainerHost(c1, false) end
+	if bf then self:AttachToContainerHost(bf, true) end
 	self.bagButtonAttached = true
 end
 
@@ -1920,47 +1988,79 @@ function PluribusHiveInventory:RefreshUnifiedBagWindow()
 					matches = (query == "" and activeCat == "ALL"),
 				})
 			else
-				local name, infoLink, infoQ, _, _, itemType, _, _, equipLoc, icon, sellPrice, classID = PluribusUtils:GetItemInfo(itemID)
-				local dName = name or ("Item #" .. itemID)
-				local itemIcon = slotIcon or icon or PluribusUtils:GetItemIcon(itemID)
-				local q = quality or infoQ or 1
+				self._itemMetaCache = self._itemMetaCache or {}
+				local meta = self._itemMetaCache[itemID]
+				if not meta then
+					local name, infoLink, infoQ, _, _, itemType, _, _, equipLoc, icon, sellPrice, classID = PluribusUtils:GetItemInfo(itemID)
+					if name and name ~= "" then
+						meta = {
+							name = name,
+							nameLower = name:lower(),
+							link = infoLink,
+							quality = infoQ,
+							itemType = itemType,
+							equipLoc = equipLoc,
+							icon = icon,
+							sellPrice = tonumber(sellPrice) or 0,
+							classID = classID,
+							cat = self:GetItemBagCategory(itemID, infoQ or 1, itemType, classID),
+							catOrder = self:GetItemSortOrder(itemID, infoQ or 1, itemType, classID),
+						}
+						self._itemMetaCache[itemID] = meta
+					else
+						meta = {
+							name = "Item #" .. itemID,
+							nameLower = ("item #" .. itemID),
+							link = nil,
+							quality = 1,
+							itemType = nil,
+							equipLoc = nil,
+							icon = nil,
+							sellPrice = 0,
+							classID = nil,
+							cat = self:GetItemBagCategory(itemID, quality or 1, nil, nil),
+							catOrder = self:GetItemSortOrder(itemID, quality or 1, nil, nil),
+						}
+					end
+				end
+				local itemIcon = slotIcon or meta.icon or PluribusUtils:GetItemIcon(itemID)
+				local q = quality or meta.quality or 1
 				local ah = _G.PluribusHiveAuction and _G.PluribusHiveAuction:GetPrice(itemID)
-				local unitVal = (ah and ah.copper and ah.copper > 0) and ah.copper or (tonumber(sellPrice) or 0)
+				local unitVal = (ah and ah.copper and ah.copper > 0) and ah.copper or meta.sellPrice
 				totalVal = totalVal + unitVal * (count or 1)
 
 				local isCustomTrash = self:IsCustomTrash(itemID)
 				local isUpg = false
 				local gearEval = false
-				local isEquippableSlot = equipLoc and equipLoc ~= "" and equipLoc ~= "INVTYPE_BAG"
-				if isEquippableSlot and gj and gj.EvaluateItem and (link or infoLink) then
-					local ev = gj:EvaluateItem(link or infoLink)
+				local isEquippableSlot = meta.equipLoc and meta.equipLoc ~= "" and meta.equipLoc ~= "INVTYPE_BAG"
+				if isEquippableSlot and gj and gj.EvaluateItem and (link or meta.link) then
+					local ev = gj:EvaluateItem(link or meta.link)
 					if ev then
 						gearEval = ev
 						if ev.isUpgrade then isUpg = true end
 					end
 				end
 
-				local itemCat = self:GetItemBagCategory(itemID, q, itemType, classID)
-				local catMatch = (activeCat == "ALL") or (itemCat == activeCat)
-				local matches = catMatch and ((query == "") or dName:lower():find(query, 1, true) ~= nil)
+				local catMatch = (activeCat == "ALL") or (meta.cat == activeCat)
+				local matches = catMatch and ((query == "") or meta.nameLower:find(query, 1, true) ~= nil)
 
-				table.insert(slotEntries, {
+				slotEntries[#slotEntries + 1] = {
 					bag = bag,
 					slot = slot,
 					btn = btn,
 					itemID = itemID,
-					link = link or infoLink,
+					link = link or meta.link,
 					count = count or 1,
 					isLocked = isLocked == true,
 					itemIcon = itemIcon,
 					quality = q,
-					nameLower = dName:lower(),
-					catOrder = self:GetItemSortOrder(itemID, q, itemType, classID),
+					nameLower = meta.nameLower,
+					catOrder = meta.catOrder,
 					isCustomTrash = isCustomTrash,
 					isUpg = isUpg,
 					gearEval = gearEval,
 					matches = matches,
-				})
+				}
 			end
 		end
 
@@ -2070,8 +2170,8 @@ function PluribusHiveInventory:RefreshUnifiedBagWindow()
 						unifiedTrashBadges[btn]:Hide()
 					end
 					btn:SetAlpha((query == "" and activeCat == "ALL") and 0.85 or 0.14)
+					UpdateSlotCooldown(btn, entry.bag, entry.slot)
 				end
-				UpdateSlotCooldown(btn, entry.bag, entry.slot)
 			end
 		end
 	end
@@ -3222,6 +3322,7 @@ function PluribusHiveInventory:Initialize()
 		rec.gold = tonumber(gold) or rec.gold or 0
 		rec.bags = DeserializeCounts(itemsStr)
 		rec.updatedAt = time()
+		PluribusHiveInventory:InvalidateItemCountsIndex()
 	end)
 
 	-- Receive guildmates' bank (strictly ignore own character & normalize name)
@@ -3236,6 +3337,7 @@ function PluribusHiveInventory:Initialize()
 		rec.gold = tonumber(gold) or rec.gold or 0
 		rec.bank = DeserializeCounts(itemsStr)
 		rec.updatedAt = time()
+		PluribusHiveInventory:InvalidateItemCountsIndex()
 	end)
 
 	-- Share on peer sync request

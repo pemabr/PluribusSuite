@@ -1,4 +1,6 @@
 ## Interface: 16001
+## DefaultState: enabled
+## LoadOnDemand: 0
 ## Title: |cff00ccffPluribus|r Inventory & Provisions
 ## Notes: Unified Bags & Alt Bank Viewer (/bags), Guild Mail (/mail), Pluribus Provisions smart food/drink bar & Auto Restocker (/restocker).
 ## Author: Pluribus Suite Team

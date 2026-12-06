@@ -1,4 +1,6 @@
 ## Interface: 16001
+## DefaultState: enabled
+## LoadOnDemand: 0
 ## Title: |cff00ccffPluribus|r Tooltips
 ## Notes: Pluribus Entity Tips (item/spell/NPC/quest IDs), Quest-NPC learner, AH/Alt-Bag/Gear/Loot-Source tooltip enrichment. Disable independently if Blizzard changes GameTooltip APIs.
 ## Author: Pluribus Suite Team

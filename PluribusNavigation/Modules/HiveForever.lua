@@ -714,6 +714,57 @@ function PluribusHiveForever:CreateTracker()
 	return f
 end
 
+function PluribusHiveForever:SetActiveGuide(guideDef)
+	if not guideDef or not guideDef.steps or #guideDef.steps == 0 then return false end
+	local idx = math.max(1, math.min(#guideDef.steps, tonumber(guideDef.currentIdx) or 1))
+	self.activeGuide = {
+		id = guideDef.id or "forever_guide",
+		kind = guideDef.kind or "GUIDE",
+		title = guideDef.title or "Guide",
+		steps = guideDef.steps,
+		currentIdx = idx,
+	}
+	self.config.showTracker = true
+	self.config.trackerCollapsed = false
+	self:SaveConfig()
+	local cur = self.activeGuide.steps[idx]
+	if cur and cur.zone and cur.x and cur.y and guideDef.autoRoute ~= false then
+		self:PlanJourneyTo(cur.zone, cur.x, cur.y, cur.title or self.activeGuide.title)
+	end
+	self:UpdateTracker()
+	return true
+end
+
+function PluribusHiveForever:AdvanceActiveGuide(delta)
+	local ag = self.activeGuide
+	if not ag or not ag.steps or #ag.steps == 0 then return false end
+	ag.currentIdx = math.max(1, math.min(#ag.steps, (ag.currentIdx or 1) + (delta or 1)))
+	local cur = ag.steps[ag.currentIdx]
+	if cur and cur.zone and cur.x and cur.y then
+		self:PlanJourneyTo(cur.zone, cur.x, cur.y, cur.title or ag.title)
+	end
+	self:UpdateTracker()
+	return true
+end
+
+function PluribusHiveForever:ClearActiveGuide()
+	self.activeGuide = nil
+	self:UpdateTracker()
+end
+
+function PluribusHiveForever:ScheduleTrackerUpdate()
+	if C_Timer and C_Timer.After then
+		if self._trackerUpdatePending then return end
+		self._trackerUpdatePending = true
+		C_Timer.After(0.25, function()
+			PluribusHiveForever._trackerUpdatePending = false
+			PluribusHiveForever:UpdateTracker()
+		end)
+	else
+		self:UpdateTracker()
+	end
+end
+
 function PluribusHiveForever:UpdateTracker()
 	local f = self:CreateTracker()
 	if not f then return end
@@ -725,7 +776,7 @@ function PluribusHiveForever:UpdateTracker()
 	local lines = {}
 	local hasContent = false
 
-	-- 0. Active 1-60 / WoW-Pro Guide Route (with next upcoming steps!)
+	-- 0. Active 1-60 / WoW-Pro Guide Route (with current + next 3 upcoming steps!)
 	local hc = _G.PluribusHiveCompute
 	local gSum = hc and hc.GetActiveGuideSummary and hc:GetActiveGuideSummary() or nil
 	if gSum and gSum.active and gSum.currentStep then
@@ -735,8 +786,54 @@ function PluribusHiveForever:UpdateTracker()
 		if cur.z and cur.z ~= "" then
 			table.insert(lines, string.format("  |cff4ade80>|r %s (%.1f, %.1f)", tostring(cur.z), tonumber(cur.x) or 50, tonumber(cur.y) or 50))
 		end
-		if gSum.upcomingSteps and gSum.upcomingSteps[1] and gSum.upcomingSteps[1].step then
-			table.insert(lines, "  |cff94a3b8Nächster:|r " .. tostring(gSum.upcomingSteps[1].step.t or ""))
+		for ui = 1, math.min(3, #(gSum.upcomingSteps or {})) do
+			local up = gSum.upcomingSteps[ui]
+			if up and up.step then
+				local prefix = (ui == 1) and "  |cff94a3b8Nächster:|r " or "  |cff64748b+|r "
+				table.insert(lines, prefix .. tostring(up.step.t or ""))
+			end
+		end
+	end
+
+	-- 0b. Active Forever Multi-Step Guide (SkillUp / Adventure / Gathering)
+	local ag = self.activeGuide
+	if ag and ag.steps and #ag.steps > 0 then
+		hasContent = true
+		local idx = math.max(1, math.min(#ag.steps, ag.currentIdx or 1))
+		local cur = ag.steps[idx]
+		table.insert(lines, string.format("|cff38bdf8[%s %d/%d]|r |cffffffff%s|r", tostring(ag.kind or "Guide"), idx, #ag.steps, tostring(ag.title or "")))
+		if cur then
+			table.insert(lines, "  |cff4ade80>|r " .. tostring(cur.title or ""))
+			if cur.note and cur.note ~= "" then
+				table.insert(lines, "    |cff94a3b8" .. tostring(cur.note):sub(1, 44) .. "|r")
+			end
+		end
+		for ni = idx + 1, math.min(#ag.steps, idx + 3) do
+			local ns = ag.steps[ni]
+			if ns then
+				table.insert(lines, "  |cff64748b+|r " .. tostring(ns.title or ""):sub(1, 40))
+			end
+		end
+	end
+
+	-- 0c. Active Pluribus Codex Attunement / Dungeon Prep Guide (Issue #7)
+	local cdx = _G.PluribusCodex
+	if cdx and cdx.prepState and cdx.prepState.steps and #cdx.prepState.steps > 0 then
+		hasContent = true
+		local ps = cdx.prepState
+		local cIdx = math.max(1, math.min(#ps.steps, ps.currentIdx or 1))
+		local curS = ps.steps[cIdx]
+		local pLabel = (ps.mode == "attune") and "Einstimmung" or "Dungeon-Prep"
+		local pTitle = ps.title or (ps.chain and ps.chain.name) or (ps.inst and ps.inst.name) or pLabel
+		table.insert(lines, string.format("|cfffbbf24[%s %d/%d]|r |cffffffff%s|r", pLabel, cIdx, #ps.steps, tostring(pTitle)))
+		if curS then
+			table.insert(lines, "  |cff4ade80>|r " .. tostring(curS.title or ""))
+		end
+		for ni = cIdx + 1, math.min(#ps.steps, cIdx + 2) do
+			local ns = ps.steps[ni]
+			if ns then
+				table.insert(lines, "  |cff64748b+|r " .. tostring(ns.title or ""):sub(1, 40))
+			end
 		end
 	end
 
@@ -1035,12 +1132,36 @@ function PluribusHiveForever:RefreshWindow()
 			self.skillProf, curSkill, maxSkill, FormatGold(totalEstCopper)), 1, 1, 1, "GameFontHighlightSmall")
 		sLbl:SetPoint("LEFT", sumCard, "LEFT", 10, 0)
 
-		local pinBtn = UI:CreateButton(sumCard, (self.config.pinnedSkillProf == self.skillProf) and "Angepinnt" or "Anpinnen", 88, 22, function()
-			PluribusHiveForever.config.pinnedSkillProf = (PluribusHiveForever.config.pinnedSkillProf == PluribusHiveForever.skillProf) and nil or PluribusHiveForever.skillProf
+		local pinBtn = UI:CreateButton(sumCard, (self.config.pinnedSkillProf == self.skillProf) and "Im Tracker [OK]" or "Im Tracker", 104, 22, function()
+			if PluribusHiveForever.config.pinnedSkillProf == PluribusHiveForever.skillProf then
+				PluribusHiveForever.config.pinnedSkillProf = nil
+				if PluribusHiveForever.activeGuide and PluribusHiveForever.activeGuide.kind == "SkillUp" then
+					PluribusHiveForever.activeGuide = nil
+				end
+			else
+				PluribusHiveForever.config.pinnedSkillProf = PluribusHiveForever.skillProf
+				local gSteps = {}
+				local startI = 1
+				for i, st in ipairs(steps) do
+					gSteps[#gSteps + 1] = {
+						title = string.format("%d-%d: %s (x%d)", st.min or 1, st.max or 300, tostring(st.recipe or ""), st.crafts or 1),
+						note = st.note or "",
+					}
+					if curSkill >= (st.min - 1) and curSkill < st.max then startI = i end
+				end
+				PluribusHiveForever:SetActiveGuide({
+					id = "skillup:" .. tostring(PluribusHiveForever.skillProf),
+					kind = "SkillUp",
+					title = PluribusHiveForever.skillProf,
+					steps = gSteps,
+					currentIdx = startI,
+					autoRoute = false,
+				})
+			end
 			PluribusHiveForever:SaveConfig()
 			PluribusHiveForever:UpdateTracker()
 			PluribusHiveForever:RefreshWindow()
-		end)
+		end, true)
 		pinBtn:SetPoint("RIGHT", sumCard, "RIGHT", -8, 0)
 
 		local scroll = UI:CreateScrollFrame(p, "PluribusForeverSkillUpScroll", w, 376)
@@ -1128,8 +1249,19 @@ function PluribusHiveForever:RefreshWindow()
 					local card = UI:CreateSection(sc, string.format("%s (Lv %d-%d) · Fortschritt: %d/%d Quests", z.de or z.zone, z.minL, z.maxL, zDone, zTot), w - 26, cardH)
 					card:SetPoint("TOPLEFT", sc, "TOPLEFT", 2, sy)
 
-					local rZoneBtn = UI:CreateButton(card, "Route zur Zone", 104, 18, function()
-						PluribusHiveForever:PlanJourneyTo(z.zone, z.x, z.y, z.de or z.zone)
+					local rZoneBtn = UI:CreateButton(card, "Route + Tracker", 112, 18, function()
+						local gSteps = {}
+						for _, ch in ipairs(z.chapters or {}) do
+							gSteps[#gSteps + 1] = { title = ch.title, note = ch.hub or z.zone, zone = z.zone, x = z.x, y = z.y }
+						end
+						PluribusHiveForever:SetActiveGuide({
+							id = "adv:" .. tostring(z.zone),
+							kind = "Abenteuer",
+							title = z.de or z.zone,
+							steps = gSteps,
+							currentIdx = 1,
+							autoRoute = true,
+						})
 					end, true)
 					rZoneBtn:SetPoint("TOPRIGHT", card, "TOPRIGHT", -8, -4)
 
@@ -1143,8 +1275,20 @@ function PluribusHiveForever:RefreshWindow()
 						local cl = UI:CreateLabel(row, stIcon .. "|cffffffff" .. ch.title .. "|r  |cff94a3b8— " .. tostring(ch.hub or "") .. "|r", 1, 1, 1, "GameFontHighlightSmall")
 						cl:SetPoint("LEFT", row, "LEFT", 8, 0)
 
-						local pinCh = UI:CreateButton(row, "Pinnen", 62, 18, function()
+						local pinCh = UI:CreateButton(row, "Tracker", 62, 18, function()
 							PluribusHiveForever:PinAdventureChapter(z.zone, ch, z.x, z.y)
+							local gSteps = {}
+							for _, ch2 in ipairs(z.chapters or {}) do
+								gSteps[#gSteps + 1] = { title = ch2.title, note = ch2.hub or z.zone, zone = z.zone, x = z.x, y = z.y }
+							end
+							PluribusHiveForever:SetActiveGuide({
+								id = "adv:" .. tostring(z.zone),
+								kind = "Abenteuer",
+								title = z.de or z.zone,
+								steps = gSteps,
+								currentIdx = cIdx,
+								autoRoute = true,
+							})
 							PluribusHiveForever:RefreshWindow()
 						end)
 						pinCh:SetPoint("RIGHT", row, "RIGHT", -6, 0)
@@ -1325,8 +1469,25 @@ function PluribusHiveForever:RefreshWindow()
 			local l3 = UI:CreateLabel(row, "Tipp: " .. tostring(br.tip), 0.62, 0.72, 0.82, "GameFontHighlightSmall")
 			l3:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 8, 4)
 
-			local routeBtn = UI:CreateButton(row, "Route", 74, 22, function()
-				PluribusHiveForever:PlanJourneyTo(br.zone, br.x, br.y, "Farm: " .. (br.de or br.zone))
+			local routeBtn = UI:CreateButton(row, "Route + Tracker", 104, 22, function()
+				local gSteps = {}
+				for _, b2 in ipairs(brackets) do
+					gSteps[#gSteps + 1] = {
+						title = string.format("[%d-%d] %s", b2.min or 1, b2.max or 300, b2.de or b2.zone),
+						note = tostring(b2.nodes or ""),
+						zone = b2.zone,
+						x = b2.x,
+						y = b2.y,
+					}
+				end
+				PluribusHiveForever:SetActiveGuide({
+					id = "gather:" .. tostring(PluribusHiveForever.gatherProf),
+					kind = "Sammeln",
+					title = PluribusHiveForever.gatherProf,
+					steps = gSteps,
+					currentIdx = idx,
+					autoRoute = true,
+				})
 			end, active)
 			routeBtn:SetPoint("RIGHT", row, "RIGHT", -8, 0)
 			gy = gy - 56
@@ -1399,7 +1560,7 @@ function PluribusHiveForever:Initialize()
 				end
 			end
 		else
-			PluribusHiveForever:UpdateTracker()
+			PluribusHiveForever:ScheduleTrackerUpdate()
 		end
 	end)
 

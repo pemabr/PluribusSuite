@@ -793,5 +793,351 @@ test("Issues #5 & #7: PluribusCodex fixes attunement keyring/equipped/chain dete
   assert.equal(res.out, "true|true|true|100|C_Map|12|WorldMapTiles|12");
 });
 
+test("Issue #12: HiveMarket Classic AH PostSelectedAuction uses Classic PostAuction/StartAuction even if C_AuctionHouse global exists", () => {
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/UI/UIFramework.lua",
+      "PluribusEconomy/Modules/HiveMarket.lua",
+    ],
+    `
+      local M = _G.PluribusMarket
+      _G.C_AuctionHouse = {
+        PostItem = function() error("Should NOT call retail C_AuctionHouse.PostItem when Classic AuctionFrame is active!") end,
+      }
+      local classicFrame = CreateFrame("Frame", "AuctionFrame", UIParent)
+      classicFrame:Show()
+      _G.AuctionHouseFrame = nil
+
+      local tabSelected = nil
+      _G.AuctionFrameTab_OnClick = function(tab) tabSelected = tab end
+      _G.AuctionFrameTab3 = { _id = 3 }
+      _G.PanelTemplates_GetSelectedTab = function() return 1 end
+      local sellSlotOccupied = false
+      _G.GetAuctionSellItemInfo = function()
+        if sellSlotOccupied then return "Friedenblume", 134210, 5 end
+        return nil
+      end
+      _G.ClickAuctionSellItemButton = function() sellSlotOccupied = not sellSlotOccupied end
+      _G.ClearCursor = function() end
+      _G.PickupContainerItem = function() end
+      _G.GetContainerNumSlots = function(b) return b == 0 and 16 or 0 end
+      _G.GetContainerItemID = function(b, s) return (b == 0 and s == 1) and 2447 or nil end
+      _G.C_Container = {
+        PickupContainerItem = function() end,
+        GetContainerNumSlots = _G.GetContainerNumSlots,
+        GetContainerItemID = _G.GetContainerItemID,
+      }
+
+      local posted = {}
+      _G.StartAuction = function(minBid, buyout, duration, stackSize, numStacks)
+        posted.minBid = minBid
+        posted.buyout = buyout
+        posted.duration = duration
+        posted.stackSize = stackSize
+        posted.numStacks = numStacks
+      end
+
+      M.selectedBagItem = { bag = 0, slot = 1, itemID = 2447, name = "Friedenblume", count = 5, maxStack = 20 }
+      local ok = M:PostSelectedAuction(1200, 5, 1, 2)
+
+      __TEST_OUT = table.concat({
+        tostring(ok),
+        tostring(tabSelected == _G.AuctionFrameTab3),
+        tostring(posted.buyout),
+        tostring(posted.stackSize),
+        tostring(posted.numStacks),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "true|true|6000|5|1");
+});
+
+test("Issue #13: HostPager elevates overlay above deep CommunitiesFrame children and hides on native SetDisplayMode", () => {
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/UI/UIFramework.lua",
+      "PluribusCore/Hive/HiveNativeTabs.lua",
+    ],
+    `
+      local UI = _G.PluribusUIFramework
+      local host = CreateFrame("Frame", "CommunitiesFrame", UIParent)
+      host:SetFrameLevel(10)
+      host.SetDisplayMode = function() end
+      local splitPane = CreateFrame("Frame", nil, host)
+      splitPane:SetFrameLevel(45)
+      local deepChild = CreateFrame("Frame", nil, splitPane)
+      deepChild:SetFrameLevel(72)
+      host.GetChildren = function() return splitPane end
+      splitPane.GetChildren = function() return deepChild end
+
+      local pager = UI:GetOrCreateHostPager(host, "Guild", { insetTop = 58 })
+      local pDef = { id = "test", title = "Test Page", icon = "Interface\\\\Icons\\\\INV_Misc_Book_09", onRender = function() end }
+      table.insert(pager.pages, pDef)
+      pager.pageById["test"] = pDef
+      pager:ShowPage("test")
+
+      local overlayLevel = pager.overlay:GetFrameLevel()
+      local shownBefore = pager.overlay:IsShown()
+
+      -- Switching native CommunitiesFrame tab automatically closes the Pluribus overlay
+      host:SetDisplayMode(1)
+      local shownAfter = pager.overlay:IsShown()
+
+      -- Verify HiveNativeTabs attaches cleanly with PluribusHiveGRM:GetGuildDB
+      _G.PluribusHiveGRM = {
+        GetGuildDB = function()
+          return {
+            members = { ["Thrall"] = { name = "Thrall", class = "SHAMAN", level = 60, note = "" } },
+            events = { { time = 1000, type = "JOIN", msg = "Thrall joined" } },
+            bans = {},
+          }
+        end,
+      }
+      local NT = _G.PluribusHiveNativeTabs
+      local okAttach = true
+      if NT and NT.AttachGuildTabs then
+        okAttach = pcall(function() NT:AttachGuildTabs() end)
+      end
+
+      __TEST_OUT = table.concat({
+        tostring(overlayLevel > 72),
+        tostring(shownBefore),
+        tostring(shownAfter),
+        tostring(okAttach),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "true|true|false|true");
+});
+
+test("Issues #14 & #16: O(1) HiveDataDump bucket cache, O(1) HiveInventory item index, and zero full GC pauses", () => {
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/PerformanceOptimizer.lua",
+      "PluribusCore/Hive/HiveComms.lua",
+      "PluribusCore/Hive/HiveNetworkDB.lua",
+      "PluribusCore/Hive/HiveDataDump.lua",
+      "PluribusInventory/Modules/HiveInventory.lua",
+    ],
+    `
+      -- 1. HiveDataDump O(1) count cache + nil safety (Issue #8 + #16)
+      local DD = _G.PluribusHiveDataDump
+      _G.PluribusCoreDB = { hiveDataDump = { items = { [101] = {}, [102] = {} }, units = {}, quests = {}, trainers = {}, objects = {} } }
+      local c1 = DD:GetBucketCount("items", _G.PluribusCoreDB.hiveDataDump.items)
+      DD:BumpBucketCount("items", 1)
+      local c2 = DD:GetBucketCount("items", _G.PluribusCoreDB.hiveDataDump.items)
+      local nilSafe = pcall(function() DD:RecordItem(nil) end)
+
+      -- 2. HiveInventory O(1) inverted item index + invalidation
+      local Inv = _G.PluribusHiveInventory
+      local hiveDB = PluribusHive:GetDB()
+      local realm = PluribusHive:GetRealmKey()
+      local me = PluribusHive:GetPlayerShortName()
+      hiveDB.alts[realm] = {
+        [me] = { bags = { [2447] = 12 }, bank = { [2447] = 8 } },
+        ["BankAlt"] = { bags = { [2447] = 5 }, bank = {} },
+      }
+      Inv:InvalidateItemCountsIndex()
+      local res1 = Inv:GetItemCounts(2447)
+      local indexBuilt = Inv._itemCountsIndex ~= nil and Inv._itemCountsDirty == false
+      Inv:InvalidateItemCountsIndex()
+      local indexDirty = Inv._itemCountsDirty == true
+      local res2 = Inv:GetItemCounts(2447)
+
+      -- 3. PerformanceOptimizer uses incremental step instead of full collectgarbage("collect")
+      local fullGcCalled = false
+      local origCG = _G.collectgarbage
+      _G.collectgarbage = function(opt, arg)
+        if opt == "collect" then fullGcCalled = true end
+        return 1024
+      end
+      if _G.PluribusPerformanceOptimizer and _G.PluribusPerformanceOptimizer.OptimizeAddon then
+        _G.PluribusPerformanceOptimizer:OptimizeAddon("PluribusCore")
+      end
+      _G.collectgarbage = origCG
+
+      __TEST_OUT = table.concat({
+        tostring(c1),
+        tostring(c2),
+        tostring(nilSafe),
+        tostring(res1 and res1.selfBags or 0),
+        tostring(res1 and res1.selfBank or 0),
+        tostring(res1 and res1.totalAlts or 0),
+        tostring(indexBuilt),
+        tostring(indexDirty),
+        tostring(res2 and res2.totalAlts or 0),
+        tostring(fullGcCalled),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "2|3|true|12|8|5|true|true|5|false");
+});
+
+test("Issue #15: BuildBatchedQuestRoute enforces accept->objective->turnin precedence, hub batching, and drop-rate XP/h prioritization", () => {
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusNavigation/Modules/HiveDynamicRoute.lua",
+    ],
+    `
+      local DR = _G.PluribusHiveDynamicRoute
+      local route = DR:BuildBatchedQuestRoute({
+        {
+          questID = 10, title = "Fast Kill Quest", level = 8,
+          accept = { zone = "Elwynn Forest", x = 42, y = 65 },
+          objective = { zone = "Elwynn Forest", x = 46, y = 60 },
+          turnin = { zone = "Elwynn Forest", x = 42, y = 65 },
+          estXP = 900, dropRate = 1.0, remainingCount = 6,
+        },
+        {
+          questID = 11, title = "Hub Companion Quest", level = 8,
+          accept = { zone = "Elwynn Forest", x = 42.2, y = 65.1 },
+          objective = { zone = "Elwynn Forest", x = 46.5, y = 60.2 },
+          turnin = { zone = "Elwynn Forest", x = 42.2, y = 65.1 },
+          estXP = 850, dropRate = 0.85, remainingCount = 4,
+        },
+        {
+          questID = 12, title = "Low Drop Outlier", level = 8,
+          accept = { zone = "Elwynn Forest", x = 42.1, y = 65.2 },
+          objective = { zone = "Elwynn Forest", x = 75, y = 80 },
+          turnin = { zone = "Elwynn Forest", x = 42.1, y = 65.2 },
+          estXP = 450, dropRate = 0.12, isDropObjective = true, remainingCount = 12,
+        },
+      }, "Elwynn Forest", 42, 65)
+
+      local pos = {}
+      for i, s in ipairs(route) do pos[s.id] = i end
+
+      -- All 3 hub accepts batched first (positions 1..3)
+      local acceptsBatched = (pos["q:10:accept"] <= 3) and (pos["q:11:accept"] <= 3) and (pos["q:12:accept"] <= 3)
+      -- Precedence respected for every quest: accept < objective < turnin
+      local prec10 = pos["q:10:accept"] < pos["q:10:obj"] and pos["q:10:obj"] < pos["q:10:turnin"]
+      local prec11 = pos["q:11:accept"] < pos["q:11:obj"] and pos["q:11:obj"] < pos["q:11:turnin"]
+      local prec12 = pos["q:12:accept"] < pos["q:12:obj"] and pos["q:12:obj"] < pos["q:12:turnin"]
+      -- High XP/h nearby cluster done before distant 12%-drop outlier
+      local fastBeforeOutlier = pos["q:10:obj"] < pos["q:12:obj"] and pos["q:11:obj"] < pos["q:12:obj"]
+
+      __TEST_OUT = table.concat({
+        tostring(#route),
+        tostring(acceptsBatched),
+        tostring(prec10),
+        tostring(prec11),
+        tostring(prec12),
+        tostring(fastBeforeOutlier),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "9|true|true|true|true|true");
+});
+
+test("Issues #6 & #7: HiveForever SetActiveGuide and PluribusCodex StartAttunementGuide show live steps in Tracker", () => {
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/UI/UIFramework.lua",
+      "PluribusNavigation/Modules/HiveForeverData.lua",
+      "PluribusNavigation/Modules/HiveForever.lua",
+      "PluribusLoot/Modules/HiveCodex.lua",
+    ],
+    `
+      local HF = _G.PluribusHiveForever
+      local Codex = _G.PluribusCodex
+
+      local okGuide = HF:SetActiveGuide({
+        id = "test_skill_guide",
+        title = "Kraeuterkunde 1-75",
+        steps = {
+          { title = "Schritt 1: Elwynn", zone = "Elwynn Forest", x = 45, y = 60 },
+          { title = "Schritt 2: Westfall", zone = "Westfall", x = 50, y = 40 },
+        },
+      })
+      local active1 = HF.activeGuide and HF.activeGuide.currentIdx or 0
+      local trackerShown = HF.trackerFrame ~= nil and HF.trackerFrame:IsShown()
+      HF:AdvanceActiveGuide()
+      local active2 = HF.activeGuide and HF.activeGuide.currentIdx or 0
+
+      local okAttune = Codex:StartAttunementGuide("mc")
+      local prepMode = Codex.prepState and Codex.prepState.mode or "none"
+      local prepShown = (Codex.prepFrame ~= nil and Codex.prepFrame:IsShown()) or (Codex.prepTracker ~= nil and Codex.prepTracker:IsShown())
+
+      __TEST_OUT = table.concat({
+        tostring(okGuide),
+        tostring(active1),
+        tostring(trackerShown),
+        tostring(active2),
+        tostring(okAttune),
+        tostring(prepMode),
+        tostring(prepShown),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "true|1|true|2|true|attune|true");
+});
+
+test("Unavailable addon buttons are greyed out with install/activate tooltips (missing vs disabled vs loaded)", () => {
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/UI/UIFramework.lua",
+    ],
+    `
+      local UI = _G.PluribusUIFramework
+      _G.IsAddOnLoaded = function(name) return name == "PluribusCore" end
+      _G.GetAddOnInfo = function(name)
+        if name == "PluribusCore" then return name, name, "", true, nil end
+        if name == "PluribusHealer" then return name, name, "", false, "DISABLED" end
+        return nil
+      end
+      _G.GetAddOnEnableState = function(_, name)
+        if name == "PluribusCore" then return 2 end
+        if name == "PluribusHealer" then return 0 end
+        return 0
+      end
+      _G.C_AddOns = {
+        IsAddOnLoaded = _G.IsAddOnLoaded,
+        GetAddOnInfo = _G.GetAddOnInfo,
+        GetAddOnEnableState = function(name) return _G.GetAddOnEnableState(nil, name) end,
+      }
+
+      local stCore, missCore = UI:GetAddonAvailability("PluribusCore")
+      local stHeal, missHeal = UI:GetAddonAvailability("PluribusHealer")
+      local stMiss, missEco = UI:GetAddonAvailability("PluribusEconomy")
+
+      local btn = UI:CreateButton(UIParent, 100, 22, "Economy")
+      local btnState = UI:ApplyModuleAvailabilityToButton(btn, "PluribusEconomy", "Economy & AH")
+      local dimmed = (btn:GetAlpha() <= 0.50)
+      local hdr, l1, l2 = UI:GetModuleUnavailableTooltip(btn._plbMissingAddon, btn._plbFeatureLabel, btn._plbUnavailableState)
+      local hasInstallTip = (l2 ~= nil) and string.find(l2, "Installiere", 1, true) ~= nil and string.find(l2, "PluribusEconomy", 1, true) ~= nil
+      local _, _, l2Dis = UI:GetModuleUnavailableTooltip("PluribusHealer", "Healer", "disabled")
+      local hasActivateTip = (l2Dis ~= nil) and string.find(l2Dis, "Aktiviere", 1, true) ~= nil
+
+      __TEST_OUT = table.concat({
+        tostring(stCore), tostring(missCore),
+        tostring(stHeal), tostring(missHeal),
+        tostring(stMiss), tostring(missEco),
+        tostring(btnState), tostring(btn._plbUnavailable), tostring(dimmed),
+        tostring(hasInstallTip), tostring(hasActivateTip),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "loaded|nil|disabled|PluribusHealer|missing|PluribusEconomy|missing|true|true|true|true");
+});
+
+
 
 

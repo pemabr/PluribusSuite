@@ -1322,6 +1322,20 @@ end
 -- ============================================================================
 -- LIVE AH QUERY DISPATCH (SELLING / SHOPPING / DISENCHANT)
 -- ============================================================================
+-- Warcraft Forever 1.60.1 runs a modern client engine with Classic AuctionFrame.
+-- C_AuctionHouse tables can exist globally even while Classic AuctionFrame is open;
+-- only use C_AuctionHouse APIs when the modern AuctionHouseFrame is actually active.
+local function IsModernAHActive()
+	if not C_AuctionHouse then return false end
+	if _G.AuctionFrame and _G.AuctionFrame.IsShown and _G.AuctionFrame:IsShown() then
+		return false
+	end
+	if _G.AuctionHouseFrame and _G.AuctionHouseFrame.IsShown and _G.AuctionHouseFrame:IsShown() then
+		return true
+	end
+	return not _G.QueryAuctionItems and not _G.StartAuction and not _G.PostAuction
+end
+
 function PluribusMarket:RunAHQuery(filter, kind, page)
 	if not _G.PluribusHiveAuction or not _G.PluribusHiveAuction.ahOpen then
 		if _G.PluribusUIFramework then
@@ -1335,8 +1349,8 @@ function PluribusMarket:RunAHQuery(filter, kind, page)
 	self.pendingQueryFilter = filter
 	page = tonumber(page) or 0
 
-	-- Modern C_AuctionHouse fallback
-	if C_AuctionHouse and C_AuctionHouse.SendBrowseQuery then
+	-- Modern C_AuctionHouse path (only when modern AuctionHouseFrame is actually active)
+	if IsModernAHActive() and C_AuctionHouse.SendBrowseQuery then
 		pcall(function()
 			C_AuctionHouse.SendBrowseQuery({
 				searchString = filter.name or "",
@@ -1889,12 +1903,14 @@ function PluribusMarket:PostSelectedAuction(unitBuyoutCopper, stackSize, numStac
 		return false
 	end
 
-	-- Modern C_AuctionHouse API path
-	if C_AuctionHouse and ItemLocation and ItemLocation.CreateFromBagAndSlot then
+	-- Modern C_AuctionHouse API path (ONLY when modern AuctionHouseFrame is open)
+	if IsModernAHActive() and ItemLocation and ItemLocation.CreateFromBagAndSlot then
 		local loc = ItemLocation:CreateFromBagAndSlot(bag, slot)
 		if C_AuctionHouse.PostCommodity and (item.maxStack or 1) > 1 then
 			local ok = pcall(C_AuctionHouse.PostCommodity, loc, durationCode, stackSize * numStacks, unitBuyoutCopper)
 			if ok then
+				self:RecordPostingHistory(item.itemID, unitBuyoutCopper, stackSize, numStacks, durationCode)
+				self:RecordDailyPrice(item.itemID, unitBuyoutCopper)
 				if _G.PluribusUIFramework then
 					_G.PluribusUIFramework:ShowNotification("|cff4ade80Auktion erstellt:|r " .. item.name, 2.5)
 				end
@@ -1903,6 +1919,8 @@ function PluribusMarket:PostSelectedAuction(unitBuyoutCopper, stackSize, numStac
 		elseif C_AuctionHouse.PostItem then
 			local ok = pcall(C_AuctionHouse.PostItem, loc, durationCode, stackSize, nil, unitBuyoutCopper * stackSize)
 			if ok then
+				self:RecordPostingHistory(item.itemID, unitBuyoutCopper, stackSize, numStacks, durationCode)
+				self:RecordDailyPrice(item.itemID, unitBuyoutCopper)
 				if _G.PluribusUIFramework then
 					_G.PluribusUIFramework:ShowNotification("|cff4ade80Auktion erstellt:|r " .. item.name, 2.5)
 				end
@@ -1913,16 +1931,45 @@ function PluribusMarket:PostSelectedAuction(unitBuyoutCopper, stackSize, numStac
 
 	-- Classic AH Posting API (hardware click required)
 	local pickup = (C_Container and C_Container.PickupContainerItem) or PickupContainerItem
-	if pickup and ClickAuctionSellItemButton and StartAuction then
+	local postFn = _G.PostAuction or _G.StartAuction
+	if pickup and ClickAuctionSellItemButton and postFn then
+		-- Ensure Classic AH Auctions tab (tab 3) is active so the sell slot accepts items
+		if _G.AuctionFrame and _G.AuctionFrameTab3 and _G.AuctionFrameTab_OnClick then
+			local curTab = _G.PanelTemplates_GetSelectedTab and _G.PanelTemplates_GetSelectedTab(_G.AuctionFrame) or nil
+			if curTab ~= 3 then
+				pcall(_G.AuctionFrameTab_OnClick, _G.AuctionFrameTab3, "LeftButton", true)
+			end
+		end
+
 		if ClearCursor then pcall(ClearCursor) end
+		-- Clear any previous item sitting in the Classic AH sell slot first
+		if GetAuctionSellItemInfo then
+			local existingName = GetAuctionSellItemInfo()
+			if existingName then
+				pcall(ClickAuctionSellItemButton)
+				if ClearCursor then pcall(ClearCursor) end
+			end
+		end
+
 		pcall(pickup, bag, slot)
 		pcall(ClickAuctionSellItemButton)
 		if ClearCursor then pcall(ClearCursor) end
 
+		-- Verify the item actually landed in the Classic AH sell slot before posting
+		if GetAuctionSellItemInfo then
+			local placedName = GetAuctionSellItemInfo()
+			if not placedName then
+				if _G.PluribusUIFramework then
+					_G.PluribusUIFramework:ShowNotification("|cfff87171Item konnte nicht ins Verkaufsfeld gelegt werden (evtl. gebunden oder beschädigt).|r", 3.5)
+				end
+				return false
+			end
+		end
+
 		local stackBuyout = unitBuyoutCopper * stackSize
 		local bidRatio = EnsureDB().sellPrefs.bidRatio or 0.95
 		local stackBid = math.max(1, math.floor(stackBuyout * bidRatio))
-		local ok, err = pcall(StartAuction, stackBid, stackBuyout, durationCode, stackSize, numStacks)
+		local ok, err = pcall(postFn, stackBid, stackBuyout, durationCode, stackSize, numStacks)
 		if ok then
 			self:RecordPostingHistory(item.itemID, unitBuyoutCopper, stackSize, numStacks, durationCode)
 			self:RecordDailyPrice(item.itemID, unitBuyoutCopper)
@@ -1943,7 +1990,12 @@ function PluribusMarket:PostSelectedAuction(unitBuyoutCopper, stackSize, numStac
 			if _G.PluribusUIFramework then
 				_G.PluribusUIFramework:ShowNotification("|cfff87171Auktion fehlgeschlagen: |r" .. tostring(err or ""), 3)
 			end
+			return false
 		end
+	end
+
+	if _G.PluribusUIFramework then
+		_G.PluribusUIFramework:ShowNotification("|cfff87171Auktionshaus-Verkaufs-API nicht verfügbar. Bitte am AH-NPC erneut versuchen.|r", 3.5)
 	end
 	return false
 end

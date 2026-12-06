@@ -1,4 +1,6 @@
 ## Interface: 16001
+## DefaultState: enabled
+## LoadOnDemand: 0
 ## Title: |cff00ccffPluribus|r Raid & Boss Mods
 ## Notes: Pluribus Boss Alerts & encounter timers, Raid Cooldowns, Ready Check & Marker Bar, Raid Command & Loot Ledger, Combat Meter (/dps) & Open-World SOS.
 ## Author: Pluribus Suite Team
