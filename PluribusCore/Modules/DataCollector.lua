@@ -84,18 +84,30 @@ function DataCollector:Initialize()
 			elseif event == "QUEST_TURN_IN" then
 				DataCollector:OnQuestTurnIn(a1)
 			elseif event == "PLAYER_TARGET_CHANGED" then
-				if UnitExists and UnitExists("target") and (not UnitIsPlayer or not UnitIsPlayer("target")) then
+				if DataCollector.config.collectMobData and UnitExists and UnitExists("target") and (not UnitIsPlayer or not UnitIsPlayer("target")) then
 					local guid = UnitGUID and UnitGUID("target")
 					local name = UnitName and SafeStr(UnitName("target"))
 					local level = UnitLevel and UnitLevel("target")
 					if guid and name and not SafeIsSecret(guid) and type(guid) == "string" and strsplit then
 						local npcId = tonumber((select(6, strsplit("-", guid))))
 						if npcId and not DataCollector.database.seenMobs[npcId] then
+							local safeLevel = (not SafeIsSecret(level) and tonumber(level)) or 0
+							local zone = (GetZoneText and SafeStr(GetZoneText())) or ""
+							local now = SafeNow()
 							DataCollector.database.seenMobs[npcId] = {
 								name = name,
-								level = (not SafeIsSecret(level) and tonumber(level)) or 0,
-								timestamp = SafeNow(),
+								level = safeLevel,
+								zone = zone,
+								timestamp = now,
 							}
+							table.insert(DataCollector.queues.mobData, {
+								id = npcId,
+								name = name,
+								level = safeLevel,
+								zone = zone,
+								timestamp = now,
+							})
+							DataCollector:CheckQueueSize()
 						end
 					end
 				end
@@ -106,6 +118,7 @@ function DataCollector:Initialize()
 			end
 		end)
 	end)
+	self._eventFrame = frame
 
 	-- Enable periodic sharing
 	if C_Timer and C_Timer.NewTicker then
@@ -351,11 +364,39 @@ end
 
 -- Check queue size and prevent overflow
 function DataCollector:CheckQueueSize()
-	local totalQueued = #self.queues.questData + #self.queues.mobData +
-	                   #self.queues.dropData + #self.queues.gatherNodeData
+	local qList = {
+		self.queues.questData,
+		self.queues.mobData,
+		self.queues.dropData,
+		self.queues.gatherNodeData,
+	}
+	local totalQueued = #qList[1] + #qList[2] + #qList[3] + #qList[4]
+	if totalQueued <= self.maxQueueSize then
+		return
+	end
 
-	if totalQueued > self.maxQueueSize then
+	if self:ShouldShare() then
 		self:ShareBatch()
+		totalQueued = #qList[1] + #qList[2] + #qList[3] + #qList[4]
+	end
+
+	-- If still above maxQueueSize (combat lockdown or share throttle active), trim oldest entries from largest queue(s)
+	local excess = totalQueued - self.maxQueueSize
+	while excess > 0 do
+		local largest = nil
+		local maxLen = 0
+		for i = 1, #qList do
+			local len = #qList[i]
+			if len > maxLen then
+				maxLen = len
+				largest = qList[i]
+			end
+		end
+		if not largest or maxLen == 0 then
+			break
+		end
+		table.remove(largest, 1)
+		excess = excess - 1
 	end
 end
 

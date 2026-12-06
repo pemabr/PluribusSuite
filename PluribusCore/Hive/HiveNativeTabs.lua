@@ -660,7 +660,8 @@ local function RenderForeverInlinePage(foreverTabKey)
 					local l1 = UI:CreateLabel(row, string.format("|cff4ade80%s|r · %s", tostring(u.slot or "Slot"), tostring(u.name or "Item"):sub(1, 24)))
 					l1:SetPoint("TOPLEFT", row, "TOPLEFT", 6, -3)
 					local l2 = UI:CreateLabel(row, tostring(u.source or u.zone or "Upgrade"), 0.72, 0.82, 0.92, "GameFontHighlightSmall")
-					l2:SetPoint("BOTTOMLEFT", row, "BOTTOMRIGHT", 6, 3)
+					l2:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 6, 3)
+					l2:SetWidth(math.max(60, rw - 12))
 					y = y - 36
 				end
 			else

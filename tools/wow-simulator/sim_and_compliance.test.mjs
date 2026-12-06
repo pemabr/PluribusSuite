@@ -1517,3 +1517,175 @@ test("HiveCompute action-aware auto-advance (A->inLog, C->complete, T->turned-in
   assert.equal(res.out, "1|2|3|4|40|40|true");
 });
 
+test("Issues #19 & #20: HiveNativeTabs GearQuest sublabel stays inside row and HiveNetworkDB isolates non-item kinds from store.items", () => {
+  const nativeSrc = fs.readFileSync(
+    path.join(REPO_ROOT, "PluribusCore/Hive/HiveNativeTabs.lua"),
+    "utf8"
+  );
+  assert.doesNotMatch(nativeSrc, /l2:SetPoint\("BOTTOMLEFT",\s*row,\s*"BOTTOMRIGHT"/);
+  assert.match(nativeSrc, /l2:SetPoint\("BOTTOMLEFT",\s*row,\s*"BOTTOMLEFT",\s*6,\s*3\)/);
+
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/Hive/HiveComms.lua",
+      "PluribusDB/Init.lua",
+      "PluribusCore/Hive/HiveNetworkDB.lua",
+    ],
+    `
+      local DB = _G.PluribusDB
+      local Net = _G.PluribusHiveNetworkDB
+      DB.Items = { [10] = "2|15|Real Item 10" }
+      DB.Spells = { [10] = "Blizzard" }
+      DB.Objects = { [80] = "Copper Vein" }
+
+      local store = Net:GetStore()
+      store.items = {}
+      store.quests = {}
+      store.npcs = {}
+      Net:EnsureCounts(true)
+
+      -- Querying spell/object must return external entry WITHOUT writing into store.items or colliding with item #10
+      local sp = Net:GetEntry("spell", 10)
+      local obj = Net:GetEntry("object", 80)
+      local bogus = Net:GetEntry("bogus", 10)
+      local itemAfterNonItems = store.items[10]
+      local statsBeforeItem = Net:GetStats()
+      local itemsCountBefore = statsBeforeItem.items
+
+      -- Querying real item #10 must still fetch Real Item 10 (not Blizzard!)
+      local realItem = Net:GetEntry("item", 10)
+      local statsAfterItem = Net:GetStats()
+
+      -- RequestEntry rejects unsupported kinds
+      local reqSpell = Net:RequestEntry("spell", 10)
+      local reqBogus = Net:RequestEntry("bogus", 10)
+
+      -- DBREQ handler ignores non-(item|quest|npc) kinds without touching store.items
+      local sentPayloads = {}
+      local origSend = PluribusHive.Send
+      PluribusHive.Send = function(_, cmd, payload)
+        table.insert(sentPayloads, tostring(cmd) .. ":" .. tostring(payload))
+      end
+      Net:Initialize()
+      local dbreqHandlers = PluribusHive.handlers and PluribusHive.handlers["DBREQ"]
+      for _, fn in ipairs(type(dbreqHandlers) == "table" and dbreqHandlers or { dbreqHandlers }) do
+        if type(fn) == "function" then
+          fn("Guildie", "spell|10")
+          fn("Guildie", "object|80")
+          fn("Guildie", "bogus|10")
+          fn("Guildie", "item|10")
+        end
+      end
+      PluribusHive.Send = origSend
+
+      __TEST_OUT = table.concat({
+        tostring(sp and sp.name),
+        tostring(obj and obj.name),
+        tostring(bogus),
+        tostring(itemAfterNonItems),
+        tostring(itemsCountBefore),
+        tostring(realItem and realItem.name),
+        tostring(statsAfterItem.items),
+        tostring(reqSpell),
+        tostring(reqBogus),
+        tostring(#sentPayloads),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "Blizzard|Copper Vein|nil|nil|0|Real Item 10|1|false|false|1");
+});
+
+test("Issues #21 & #22: DataCollector PLAYER_TARGET_CHANGED queues mobs respecting collectMobData and CheckQueueSize respects combat/throttle with trimming", () => {
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/Modules/DataCollector.lua",
+    ],
+    `
+      local DC = _G.PluribusDataCollector
+      local published = 0
+      _G.PluribusMessaging = {
+        Publish = function() published = published + 1 end,
+      }
+      _G.UnitExists = function(u) return u == "target" end
+      _G.UnitIsPlayer = function() return false end
+      _G.UnitGUID = function() return "Creature-0-1-0-0-448-0000001" end
+      _G.UnitName = function(u) return u == "target" and "Hogger" or "Hero" end
+      _G.UnitLevel = function() return 11 end
+      _G.GetZoneText = function() return "Elwynn Forest" end
+      local inCombat = false
+      local fakeTime = 100
+      _G.UnitAffectingCombat = function() return inCombat end
+      _G.GetTime = function() return fakeTime end
+
+      DC:Initialize()
+      local onEvent = DC._eventFrame and DC._eventFrame:GetScript("OnEvent")
+      assert(onEvent ~= nil, "expected DataCollector event frame")
+
+      -- 1. With collectMobData = false, PLAYER_TARGET_CHANGED must NOT record or queue
+      DC.config.collectMobData = false
+      onEvent(DC._eventFrame, "PLAYER_TARGET_CHANGED")
+      local seenWhenDisabled = DC.database.seenMobs[448] ~= nil
+      local queuedWhenDisabled = #DC.queues.mobData
+
+      -- 2. With collectMobData = true, PLAYER_TARGET_CHANGED records AND queues mob with zone
+      DC.config.collectMobData = true
+      onEvent(DC._eventFrame, "PLAYER_TARGET_CHANGED")
+      local seenWhenEnabled = DC.database.seenMobs[448] ~= nil
+      local queuedWhenEnabled = #DC.queues.mobData
+      local queuedZone = DC.queues.mobData[1] and DC.queues.mobData[1].zone or ""
+
+      -- 3. Issue #22: In combat (shareDuringCombat = false), overflow must NOT publish; must trim oldest entries to maxQueueSize
+      DC.maxQueueSize = 5
+      DC.config.shareDuringCombat = false
+      DC.queues.mobData = {}
+      inCombat = true
+      for i = 1, 8 do
+        table.insert(DC.queues.mobData, { id = i, name = "Mob" .. i })
+      end
+      DC:CheckQueueSize()
+      local pubInCombat = published
+      local lenInCombat = #DC.queues.mobData
+      local oldestKeptCombat = DC.queues.mobData[1] and DC.queues.mobData[1].id or 0
+
+      -- 4. Out of combat but within minShareInterval -> must NOT publish; must still trim oldest
+      inCombat = false
+      DC.config.lastShareTime = 98 -- only 2s ago (< 5s minShareInterval)
+      table.insert(DC.queues.mobData, { id = 9, name = "Mob9" })
+      table.insert(DC.queues.mobData, { id = 10, name = "Mob10" })
+      DC:CheckQueueSize()
+      local pubThrottled = published
+      local lenThrottled = #DC.queues.mobData
+      local oldestKeptThrottled = DC.queues.mobData[1] and DC.queues.mobData[1].id or 0
+
+      -- 5. Out of combat AND interval elapsed -> CheckQueueSize calls ShareBatch and publishes!
+      fakeTime = 120
+      table.insert(DC.queues.mobData, { id = 11, name = "Mob11" })
+      DC:CheckQueueSize()
+      local pubAllowed = published
+
+      __TEST_OUT = table.concat({
+        tostring(seenWhenDisabled),
+        tostring(queuedWhenDisabled),
+        tostring(seenWhenEnabled),
+        tostring(queuedWhenEnabled),
+        tostring(queuedZone),
+        tostring(pubInCombat),
+        tostring(lenInCombat),
+        tostring(oldestKeptCombat),
+        tostring(pubThrottled),
+        tostring(lenThrottled),
+        tostring(oldestKeptThrottled),
+        tostring(pubAllowed),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "false|0|true|1|Elwynn Forest|0|5|4|0|5|6|1");
+});
+
+

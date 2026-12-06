@@ -234,7 +234,18 @@ function PluribusHiveNetworkDB:GetEntry(kind, id)
 	id = tonumber(id)
 	if not id then return nil end
 	local store = self:GetStore()
-	local bucket = (kind == "quest" and store.quests) or (kind == "npc" and store.npcs) or store.items
+	local bucket, countKey
+	if kind == "item" then
+		bucket, countKey = store.items, "items"
+	elseif kind == "quest" then
+		bucket, countKey = store.quests, "quests"
+	elseif kind == "npc" then
+		bucket, countKey = store.npcs, "npcs"
+	elseif kind == "object" or kind == "spell" then
+		return self:LookupOptionalExternal(kind, id)
+	else
+		return nil
+	end
 	if bucket[id] then
 		return bucket[id]
 	end
@@ -242,8 +253,7 @@ function PluribusHiveNetworkDB:GetEntry(kind, id)
 	if ext then
 		bucket[id] = ext
 		if self._countsInitialized then
-			local k = (kind == "quest" and "quests") or (kind == "npc" and "npcs") or "items"
-			self._counts[k] = (self._counts[k] or 0) + 1
+			self._counts[countKey] = (self._counts[countKey] or 0) + 1
 			self:SyncCachedStats()
 		end
 		self.dataRevision = (self.dataRevision or 1) + 1
@@ -264,6 +274,7 @@ end
 function PluribusHiveNetworkDB:RequestEntry(kind, id)
 	id = tonumber(id)
 	if not id or id <= 0 then return false end
+	if kind ~= "item" and kind ~= "quest" and kind ~= "npc" then return false end
 	if self:GetEntry(kind, id) then return true end
 	if not PluribusHive:GetConfig().shareGameDB then return false end
 
@@ -342,7 +353,7 @@ function PluribusHiveNetworkDB:Initialize()
 		if not PluribusHive:GetConfig().shareGameDB or type(body) ~= "string" then return end
 		local kind, idStr = body:match("^([^|]+)|(%d+)$")
 		local id = tonumber(idStr)
-		if not kind or not id then return end
+		if (kind ~= "item" and kind ~= "quest" and kind ~= "npc") or not id then return end
 
 		local entry = PluribusHiveNetworkDB:GetEntry(kind, id)
 		if entry then
@@ -372,7 +383,7 @@ function PluribusHiveNetworkDB:Initialize()
 		if type(body) ~= "string" then return end
 		local kind, idStr, name, n1, n2, desc, revStr = body:match("^([^|]+)|(%d+)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|?(.*)$")
 		local id = tonumber(idStr)
-		if not kind or not id or not name or name == "" then return end
+		if (kind ~= "item" and kind ~= "quest" and kind ~= "npc") or not id or not name or name == "" then return end
 
 		local safeSender = tostring(sender or "Peer")
 		local store = PluribusHiveNetworkDB:GetStore()
