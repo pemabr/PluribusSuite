@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-06T11:52:57.599Z",
+  "updatedAt": "2026-12-06T18:48:24.104Z",
   "files": {
     "PluribusCore/CompatibilityMatrix.lua": {
       "hash": "e3c6619d1c9fa74d49e3558c5a98c33d4bb783fdbacad5501d114829d7011bf0",
@@ -291,10 +291,10 @@
       ]
     },
     "PluribusCore/Core/Constants.lua": {
-      "hash": "9648e21475c469674c9f276e3202296fbcfc8d359bbdd46a47a5b4212745ba5c",
+      "hash": "b123ba73c8da9dfa22cc5325dfecbd91b3dcefa95a7bcf31c21cddcf48d63d19",
       "addon": "PluribusCore",
       "lang": "lua",
-      "bytes": 2098,
+      "bytes": 2094,
       "lines": 75,
       "summary": "PluribusCore Constants — Global constants used throughout the suite",
       "globals": [],
@@ -1349,11 +1349,11 @@
       ]
     },
     "PluribusCore/Hive/HiveCompute.lua": {
-      "hash": "f96f59c2b8c54fce0741e5967e4898f1f02a4132803abf051b7310fca3b9a75e",
+      "hash": "acda4dbf80b7923262bb9b1445f18bcca715d461c4aed80a04cae1a8ffe9de98",
       "addon": "PluribusCore",
       "lang": "lua",
-      "bytes": 53880,
-      "lines": 1282,
+      "bytes": 62526,
+      "lines": 1543,
       "summary": "PluribusHiveCompute :: Offline Pre-Computed WoW-Pro 1-60 Leveling, — Profession 1-300, Recipe, Schlafsack, Checkpoint & AH-Boost Guide Viewer",
       "globals": [
         "PluribusHiveCompute"
@@ -1364,188 +1364,218 @@
       "symbols": [
         {
           "name": "PluribusHiveCompute:GetComputeDB",
-          "startLine": 32,
-          "endLine": 45,
+          "startLine": 35,
+          "endLine": 48,
           "local": 0
         },
         {
           "name": "PluribusHiveCompute:GetItemValueCopper",
-          "startLine": 46,
-          "endLine": 109,
+          "startLine": 49,
+          "endLine": 112,
           "local": 0
         },
         {
           "name": "PluribusHiveCompute:GetFarmRouteForItem",
-          "startLine": 110,
-          "endLine": 126,
+          "startLine": 113,
+          "endLine": 129,
           "local": 0
         },
         {
           "name": "PluribusHiveCompute:ParseWoWProGuide",
-          "startLine": 127,
-          "endLine": 171,
+          "startLine": 130,
+          "endLine": 180,
           "local": 0
         },
         {
           "name": "PluribusHiveCompute:ExportStepsToWoWPro",
-          "startLine": 172,
-          "endLine": 220,
+          "startLine": 181,
+          "endLine": 234,
           "local": 0
         },
         {
           "name": "DetectPlayerDefaults",
-          "startLine": 221,
-          "endLine": 275,
+          "startLine": 235,
+          "endLine": 289,
           "local": 1
         },
         {
           "name": "PluribusHiveCompute:GetLevelingGuidesDB",
-          "startLine": 276,
-          "endLine": 282,
+          "startLine": 290,
+          "endLine": 296,
           "local": 0
         },
         {
+          "name": "PluribusHiveCompute:GetLiveQuestLogState",
+          "startLine": 297,
+          "endLine": 355,
+          "local": 0
+        },
+        {
+          "name": "PluribusHiveCompute:EnforceQuestLogBudget",
+          "startLine": 356,
+          "endLine": 366,
+          "local": 0
+        },
+        {
+          "name": "removeActive",
+          "startLine": 367,
+          "endLine": 378,
+          "local": 1
+        },
+        {
+          "name": "addActive",
+          "startLine": 379,
+          "endLine": 472,
+          "local": 1
+        },
+        {
           "name": "PluribusHiveCompute:BuildActiveGuideSteps",
-          "startLine": 283,
-          "endLine": 293,
+          "startLine": 473,
+          "endLine": 484,
           "local": 0
         },
         {
           "name": "addList",
-          "startLine": 294,
-          "endLine": 350,
+          "startLine": 485,
+          "endLine": 550,
           "local": 1
         },
         {
           "name": "StepStorageKey",
-          "startLine": 351,
-          "endLine": 354,
+          "startLine": 551,
+          "endLine": 554,
+          "local": 1
+        },
+        {
+          "name": "IsQuestCompletedFlag",
+          "startLine": 555,
+          "endLine": 567,
           "local": 1
         },
         {
           "name": "IsStepDone",
-          "startLine": 355,
-          "endLine": 371,
+          "startLine": 568,
+          "endLine": 589,
           "local": 1
         },
         {
           "name": "GetStepBadge",
-          "startLine": 372,
-          "endLine": 385,
+          "startLine": 590,
+          "endLine": 613,
           "local": 1
         },
         {
           "name": "PluribusHiveCompute:NavigateToStep",
-          "startLine": 386,
-          "endLine": 421,
+          "startLine": 614,
+          "endLine": 649,
           "local": 0
         },
         {
           "name": "PluribusHiveCompute:GetFilteredGuideSteps",
-          "startLine": 422,
-          "endLine": 439,
+          "startLine": 650,
+          "endLine": 667,
           "local": 0
         },
         {
           "name": "PluribusHiveCompute:GetActiveGuideTitle",
-          "startLine": 440,
-          "endLine": 447,
-          "local": 0
-        },
-        {
-          "name": "PluribusHiveCompute:StartGuideRoute",
-          "startLine": 448,
-          "endLine": 520,
-          "local": 0
-        },
-        {
-          "name": "PluribusHiveCompute:StopGuideRoute",
-          "startLine": 521,
-          "endLine": 536,
-          "local": 0
-        },
-        {
-          "name": "PluribusHiveCompute:GetActiveGuideSummary",
-          "startLine": 537,
-          "endLine": 565,
-          "local": 0
-        },
-        {
-          "name": "PluribusHiveCompute:AdvanceGuideStep",
-          "startLine": 566,
-          "endLine": 584,
-          "local": 0
-        },
-        {
-          "name": "PluribusHiveCompute:JumpToGuideStep",
-          "startLine": 585,
-          "endLine": 603,
-          "local": 0
-        },
-        {
-          "name": "PluribusHiveCompute:CompleteCurrentGuideStep",
-          "startLine": 604,
-          "endLine": 644,
-          "local": 0
-        },
-        {
-          "name": "PluribusHiveCompute:CheckAutoAdvance",
-          "startLine": 645,
+          "startLine": 668,
           "endLine": 675,
           "local": 0
         },
         {
-          "name": "PluribusHiveCompute:EnsureGuideTrackerHUD",
+          "name": "PluribusHiveCompute:StartGuideRoute",
           "startLine": 676,
-          "endLine": 730,
+          "endLine": 749,
+          "local": 0
+        },
+        {
+          "name": "PluribusHiveCompute:StopGuideRoute",
+          "startLine": 750,
+          "endLine": 765,
+          "local": 0
+        },
+        {
+          "name": "PluribusHiveCompute:GetActiveGuideSummary",
+          "startLine": 766,
+          "endLine": 801,
+          "local": 0
+        },
+        {
+          "name": "PluribusHiveCompute:AdvanceGuideStep",
+          "startLine": 802,
+          "endLine": 820,
+          "local": 0
+        },
+        {
+          "name": "PluribusHiveCompute:JumpToGuideStep",
+          "startLine": 821,
+          "endLine": 839,
+          "local": 0
+        },
+        {
+          "name": "PluribusHiveCompute:CompleteCurrentGuideStep",
+          "startLine": 840,
+          "endLine": 881,
+          "local": 0
+        },
+        {
+          "name": "PluribusHiveCompute:CheckAutoAdvance",
+          "startLine": 882,
+          "endLine": 914,
+          "local": 0
+        },
+        {
+          "name": "PluribusHiveCompute:EnsureGuideTrackerHUD",
+          "startLine": 915,
+          "endLine": 969,
           "local": 0
         },
         {
           "name": "onResize",
-          "startLine": 731,
-          "endLine": 743,
+          "startLine": 970,
+          "endLine": 982,
           "local": 0
         },
         {
           "name": "PluribusHiveCompute:RefreshGuideTrackerHUD",
-          "startLine": 744,
-          "endLine": 849,
+          "startLine": 983,
+          "endLine": 1103,
           "local": 0
         },
         {
           "name": "PluribusHiveCompute:OpenWoWProModal",
-          "startLine": 850,
-          "endLine": 928,
-          "local": 0
-        },
-        {
-          "name": "CycleValue",
-          "startLine": 929,
-          "endLine": 937,
-          "local": 1
-        },
-        {
-          "name": "PluribusHiveCompute:RefreshUI",
-          "startLine": 938,
-          "endLine": 943,
-          "local": 0
-        },
-        {
-          "name": "PluribusHiveCompute:RenderPanel",
-          "startLine": 944,
+          "startLine": 1104,
           "endLine": 1182,
           "local": 0
         },
         {
-          "name": "PluribusHiveCompute:RenderDataDumpSubPanel",
+          "name": "CycleValue",
           "startLine": 1183,
-          "endLine": 1228,
+          "endLine": 1191,
+          "local": 1
+        },
+        {
+          "name": "PluribusHiveCompute:RefreshUI",
+          "startLine": 1192,
+          "endLine": 1197,
+          "local": 0
+        },
+        {
+          "name": "PluribusHiveCompute:RenderPanel",
+          "startLine": 1198,
+          "endLine": 1443,
+          "local": 0
+        },
+        {
+          "name": "PluribusHiveCompute:RenderDataDumpSubPanel",
+          "startLine": 1444,
+          "endLine": 1489,
           "local": 0
         },
         {
           "name": "PluribusHiveCompute:Initialize",
-          "startLine": 1229,
-          "endLine": 1282,
+          "startLine": 1490,
+          "endLine": 1543,
           "local": 0
         }
       ]
@@ -10253,11 +10283,11 @@
       ]
     },
     "PluribusNavigation/Modules/HiveForever.lua": {
-      "hash": "0e344c54ce15a1112bfcf110af08e95508a83ca407651314734dbdf2963c8702",
+      "hash": "4552c1423667d6ec5355471ae73cca76c91f802b2e8f827ff7eecff3a0a61ba1",
       "addon": "PluribusNavigation",
       "lang": "lua",
-      "bytes": 61274,
-      "lines": 1593,
+      "bytes": 62026,
+      "lines": 1611,
       "summary": "Pluribus Wayfinder — Journey, SkillUp, Adventure, GearQuest & Harvest Paths — Original clean-room implementation for the Pluribus Suite (GPLv3 License).",
       "globals": [
         "PluribusHiveForever"
@@ -10493,49 +10523,49 @@
         {
           "name": "PluribusHiveForever:UpdateTracker",
           "startLine": 768,
-          "endLine": 923,
+          "endLine": 941,
           "local": 0
         },
         {
           "name": "PluribusHiveForever:CreateWindow",
-          "startLine": 924,
-          "endLine": 971,
+          "startLine": 942,
+          "endLine": 989,
           "local": 0
         },
         {
           "name": "onResize",
-          "startLine": 972,
-          "endLine": 984,
-          "local": 0
-        },
-        {
-          "name": "PluribusHiveForever:Open",
-          "startLine": 985,
-          "endLine": 992,
-          "local": 0
-        },
-        {
-          "name": "PluribusHiveForever:Toggle",
-          "startLine": 993,
+          "startLine": 990,
           "endLine": 1002,
           "local": 0
         },
         {
-          "name": "PluribusHiveForever:RefreshWindow",
+          "name": "PluribusHiveForever:Open",
           "startLine": 1003,
-          "endLine": 1502,
+          "endLine": 1010,
+          "local": 0
+        },
+        {
+          "name": "PluribusHiveForever:Toggle",
+          "startLine": 1011,
+          "endLine": 1020,
+          "local": 0
+        },
+        {
+          "name": "PluribusHiveForever:RefreshWindow",
+          "startLine": 1021,
+          "endLine": 1520,
           "local": 0
         },
         {
           "name": "IsGatherItem",
-          "startLine": 1503,
-          "endLine": 1517,
+          "startLine": 1521,
+          "endLine": 1535,
           "local": 1
         },
         {
           "name": "PluribusHiveForever:Initialize",
-          "startLine": 1518,
-          "endLine": 1593,
+          "startLine": 1536,
+          "endLine": 1611,
           "local": 0
         }
       ]
@@ -13306,11 +13336,11 @@
       ]
     },
     "tools/dbm_builder.py": {
-      "hash": "23ac2f278bb8d5f697bc2d08262f00db7707ef5dcfaf797f92412a34bff053bc",
+      "hash": "4536c89dfba2f65256cc525b3173b184d2ae66bbf2d3e41b273dc64b6fc516bd",
       "addon": "",
       "lang": "python",
-      "bytes": 66344,
-      "lines": 890,
+      "bytes": 66528,
+      "lines": 895,
       "summary": "",
       "globals": [],
       "events": [],
@@ -13352,13 +13382,13 @@
         {
           "name": "write_dbm_lua_file",
           "startLine": 778,
-          "endLine": 836,
+          "endLine": 841,
           "local": 0
         },
         {
           "name": "run_dbm_self_test",
-          "startLine": 837,
-          "endLine": 890,
+          "startLine": 842,
+          "endLine": 895,
           "local": 0
         }
       ]
@@ -14290,11 +14320,11 @@
       ]
     },
     "tools/leveling_guide_builder.py": {
-      "hash": "b6700bf528160598ccc8bb53fb8303f59794156090a4e68edda176260ca7ef94",
+      "hash": "837d2aea697eba6b55cfdc8dab6c521a96ee6afc87c49e31f1448144c900cf2b",
       "addon": "",
       "lang": "python",
-      "bytes": 102574,
-      "lines": 1297,
+      "bytes": 151581,
+      "lines": 1995,
       "summary": "",
       "globals": [],
       "events": [],
@@ -14336,67 +14366,103 @@
         {
           "name": "_annotate_etas",
           "startLine": 145,
-          "endLine": 786,
+          "endLine": 1079,
           "local": 1
         },
         {
+          "name": "_format_expected_kills_note",
+          "startLine": 1080,
+          "endLine": 1094,
+          "local": 1
+        },
+        {
+          "name": "expand_and_schedule_quest_steps",
+          "startLine": 1095,
+          "endLine": 1114,
+          "local": 0
+        },
+        {
+          "name": "_flush_batch",
+          "startLine": 1115,
+          "endLine": 1316,
+          "local": 1
+        },
+        {
+          "name": "enforce_quest_log_budget",
+          "startLine": 1317,
+          "endLine": 1333,
+          "local": 0
+        },
+        {
+          "name": "_emit",
+          "startLine": 1334,
+          "endLine": 1400,
+          "local": 1
+        },
+        {
+          "name": "validate_quest_log_budget",
+          "startLine": 1401,
+          "endLine": 1424,
+          "local": 0
+        },
+        {
           "name": "step_to_wowpro_line",
-          "startLine": 787,
-          "endLine": 879,
+          "startLine": 1425,
+          "endLine": 1524,
           "local": 0
         },
         {
           "name": "compile_steps_to_wowpro_script",
-          "startLine": 880,
-          "endLine": 902,
+          "startLine": 1525,
+          "endLine": 1549,
           "local": 0
         },
         {
           "name": "_merge_dump_into_guide_steps",
-          "startLine": 903,
-          "endLine": 967,
+          "startLine": 1550,
+          "endLine": 1616,
           "local": 1
         },
         {
           "name": "build_leveling_guides_dataset",
-          "startLine": 968,
-          "endLine": 1135,
+          "startLine": 1617,
+          "endLine": 1793,
           "local": 0
         },
         {
           "name": "_lua_escape",
-          "startLine": 1136,
-          "endLine": 1139,
+          "startLine": 1794,
+          "endLine": 1797,
           "local": 1
         },
         {
           "name": "_to_lua",
-          "startLine": 1140,
-          "endLine": 1165,
+          "startLine": 1798,
+          "endLine": 1823,
           "local": 1
         },
         {
           "name": "_lua_long_string",
-          "startLine": 1166,
-          "endLine": 1172,
+          "startLine": 1824,
+          "endLine": 1830,
           "local": 1
         },
         {
           "name": "write_leveling_guides_lua",
-          "startLine": 1173,
-          "endLine": 1230,
+          "startLine": 1831,
+          "endLine": 1894,
           "local": 0
         },
         {
           "name": "export_wowpro_standalone_guides",
-          "startLine": 1231,
-          "endLine": 1248,
+          "startLine": 1895,
+          "endLine": 1912,
           "local": 0
         },
         {
           "name": "run_leveling_guides_self_test",
-          "startLine": 1249,
-          "endLine": 1297,
+          "startLine": 1913,
+          "endLine": 1995,
           "local": 0
         }
       ]
