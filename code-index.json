@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-06T19:14:16.114Z",
+  "updatedAt": "2026-12-06T20:58:37.463Z",
   "files": {
     "PluribusCore/CompatibilityMatrix.lua": {
       "hash": "e3c6619d1c9fa74d49e3558c5a98c33d4bb783fdbacad5501d114829d7011bf0",
@@ -291,10 +291,10 @@
       ]
     },
     "PluribusCore/Core/Constants.lua": {
-      "hash": "b123ba73c8da9dfa22cc5325dfecbd91b3dcefa95a7bcf31c21cddcf48d63d19",
+      "hash": "cdd2d11a55d8c50830aead304f1c3ea42266161e6c0f6aac8373d343ac264cbc",
       "addon": "PluribusCore",
       "lang": "lua",
-      "bytes": 2094,
+      "bytes": 2098,
       "lines": 75,
       "summary": "PluribusCore Constants — Global constants used throughout the suite",
       "globals": [],

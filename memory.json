@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-06T19:14:16.117Z",
+  "updatedAt": "2026-12-06T20:58:37.467Z",
   "lessons": [
     {
       "id": "inv-lua51",
@@ -152,12 +152,27 @@
       "hash": "50ef3521f20380866dd5c704f6cb412f5ca133de709b32be41b163fd80f5fe40",
       "lastAuditedAt": "2026-12-06T18:50:48.019Z",
       "status": "findings_opened"
+    },
+    "PluribusCore/Modules/DataSanitizer.lua": {
+      "hash": "431f251a66d4784503be487cd21a9f32a29fa02a0fe357dc3bf8f478f074272b",
+      "lastAuditedAt": "2026-12-06T20:58:37.458Z",
+      "status": "clean"
+    },
+    "PluribusCore/Modules/PerformanceProfiler.lua": {
+      "hash": "136a7892b14b46baa405df61e29038fbdef611e2a13778e1cec066742531affb",
+      "lastAuditedAt": "2026-12-06T20:58:37.458Z",
+      "status": "findings_opened"
+    },
+    "PluribusCore/Modules/QuestieDBIntegration.lua": {
+      "hash": "513d87309e0c6a4bc1fb2a18596655d1ba9d55bc28a283e64a075caa562c04d3",
+      "lastAuditedAt": "2026-12-06T20:58:37.458Z",
+      "status": "findings_opened"
     }
   },
   "stats": {
-    "totalTokensSavedEstimate": 50214,
+    "totalTokensSavedEstimate": 73267,
     "fileLocateCallsSkipped": 0,
-    "unchangedFilesSkipped": 18,
+    "unchangedFilesSkipped": 26,
     "lessonsRecorded": 0
   }
 }
