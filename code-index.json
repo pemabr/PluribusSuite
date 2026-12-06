@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-06T18:58:01.895Z",
+  "updatedAt": "2026-12-06T19:14:16.114Z",
   "files": {
     "PluribusCore/CompatibilityMatrix.lua": {
       "hash": "e3c6619d1c9fa74d49e3558c5a98c33d4bb783fdbacad5501d114829d7011bf0",
@@ -1936,11 +1936,11 @@
       ]
     },
     "PluribusCore/Hive/HiveNativeTabs.lua": {
-      "hash": "6e0cdd80e501f1b156af9812712ab3d90213ddc6123bfd7daa1e5058301618c5",
+      "hash": "38220a9e715ce369c5f6d4c8969ef607adec3a9196d73b45c9c7cee90f3fd945",
       "addon": "PluribusCore",
       "lang": "lua",
-      "bytes": 32346,
-      "lines": 801,
+      "bytes": 32385,
+      "lines": 802,
       "summary": "PluribusHive Native Window Side Tabs (Authentic WoW UI Bookmark Pagination) — Attaches classic WoW SpellBook-style right-edge side tabs to Guild / Social, Quest Log,",
       "globals": [
         "PluribusHiveNativeTabs"
@@ -2027,35 +2027,35 @@
         {
           "name": "RenderForeverInlinePage",
           "startLine": 628,
-          "endLine": 695,
+          "endLine": 696,
           "local": 1
         },
         {
           "name": "PluribusHiveNativeTabs:AttachForeverQuickTab",
-          "startLine": 696,
-          "endLine": 725,
+          "startLine": 697,
+          "endLine": 726,
           "local": 0
         },
         {
           "name": "PluribusHiveNativeTabs:TryAttachAll",
-          "startLine": 726,
-          "endLine": 762,
+          "startLine": 727,
+          "endLine": 763,
           "local": 0
         },
         {
           "name": "PluribusHiveNativeTabs:Initialize",
-          "startLine": 763,
-          "endLine": 801,
+          "startLine": 764,
+          "endLine": 802,
           "local": 0
         }
       ]
     },
     "PluribusCore/Hive/HiveNetworkDB.lua": {
-      "hash": "64af01c822790cf91a61e553af4269a2a6879ca76d3812f56115ef5b40ca90e2",
+      "hash": "b3d77e8bdf5114f2c7e1a1b7489edb83f1116f922924d7cba119fbade91be1cf",
       "addon": "PluribusCore",
       "lang": "lua",
-      "bytes": 17173,
-      "lines": 459,
+      "bytes": 17523,
+      "lines": 470,
       "summary": "PluribusHive On-Demand Network Game Database — Guild P2P on-demand item/quest/NPC lookup (DBREQ / DBRES) + periodic revision sync (DBVER)",
       "globals": [
         "PluribusHiveNetworkDB"
@@ -2111,67 +2111,67 @@
         {
           "name": "PluribusHiveNetworkDB:GetEntry",
           "startLine": 233,
-          "endLine": 254,
+          "endLine": 264,
           "local": 0
         },
         {
           "name": "PluribusHiveNetworkDB:GetItem",
-          "startLine": 255,
-          "endLine": 258,
+          "startLine": 265,
+          "endLine": 268,
           "local": 0
         },
         {
           "name": "PluribusHiveNetworkDB:GetQuest",
-          "startLine": 259,
-          "endLine": 263,
+          "startLine": 269,
+          "endLine": 273,
           "local": 0
         },
         {
           "name": "PluribusHiveNetworkDB:RequestEntry",
-          "startLine": 264,
-          "endLine": 285,
+          "startLine": 274,
+          "endLine": 296,
           "local": 0
         },
         {
           "name": "PluribusHiveNetworkDB:RequestItem",
-          "startLine": 286,
-          "endLine": 289,
+          "startLine": 297,
+          "endLine": 300,
           "local": 0
         },
         {
           "name": "PluribusHiveNetworkDB:RequestQuest",
-          "startLine": 290,
-          "endLine": 294,
+          "startLine": 301,
+          "endLine": 305,
           "local": 0
         },
         {
           "name": "PluribusHiveNetworkDB:CheckForNetworkUpdates",
-          "startLine": 295,
-          "endLine": 302,
+          "startLine": 306,
+          "endLine": 313,
           "local": 0
         },
         {
           "name": "PluribusHiveNetworkDB:SendRecentDelta",
-          "startLine": 303,
-          "endLine": 316,
+          "startLine": 314,
+          "endLine": 327,
           "local": 0
         },
         {
           "name": "PluribusHiveNetworkDB:GetStats",
-          "startLine": 317,
-          "endLine": 321,
+          "startLine": 328,
+          "endLine": 332,
           "local": 0
         },
         {
           "name": "PluribusHiveNetworkDB:GetMissingIDsString",
-          "startLine": 322,
-          "endLine": 333,
+          "startLine": 333,
+          "endLine": 344,
           "local": 0
         },
         {
           "name": "PluribusHiveNetworkDB:Initialize",
-          "startLine": 334,
-          "endLine": 459,
+          "startLine": 345,
+          "endLine": 470,
           "local": 0
         }
       ]
@@ -2722,11 +2722,11 @@
       ]
     },
     "PluribusCore/Modules/DataCollector.lua": {
-      "hash": "50ef3521f20380866dd5c704f6cb412f5ca133de709b32be41b163fd80f5fe40",
+      "hash": "5354247cc4bdec55b100629e128c09ebd0cd9761598b6544362b6ac689427c24",
       "addon": "PluribusCore",
       "lang": "lua",
-      "bytes": 11934,
-      "lines": 401,
+      "bytes": 12973,
+      "lines": 442,
       "summary": "Data Collector Module — Gathers game data (quests, mobs, drops, gather nodes) and queues for sharing",
       "globals": [
         "PluribusDataCollector"
@@ -2756,85 +2756,85 @@
         {
           "name": "DataCollector:Initialize",
           "startLine": 55,
-          "endLine": 122,
+          "endLine": 135,
           "local": 0
         },
         {
           "name": "DataCollector:ShouldShare",
-          "startLine": 123,
-          "endLine": 143,
+          "startLine": 136,
+          "endLine": 156,
           "local": 0
         },
         {
           "name": "DataCollector:ShareBatch",
-          "startLine": 144,
-          "endLine": 197,
+          "startLine": 157,
+          "endLine": 210,
           "local": 0
         },
         {
           "name": "DataCollector:OnQuestAccepted",
-          "startLine": 198,
-          "endLine": 243,
+          "startLine": 211,
+          "endLine": 256,
           "local": 0
         },
         {
           "name": "DataCollector:OnQuestComplete",
-          "startLine": 244,
-          "endLine": 250,
+          "startLine": 257,
+          "endLine": 263,
           "local": 0
         },
         {
           "name": "DataCollector:OnQuestTurnIn",
-          "startLine": 251,
-          "endLine": 255,
+          "startLine": 264,
+          "endLine": 268,
           "local": 0
         },
         {
           "name": "DataCollector:OnCombatLogEvent",
-          "startLine": 256,
-          "endLine": 303,
+          "startLine": 269,
+          "endLine": 316,
           "local": 0
         },
         {
           "name": "DataCollector:OnLootOpened",
-          "startLine": 304,
-          "endLine": 345,
+          "startLine": 317,
+          "endLine": 358,
           "local": 0
         },
         {
           "name": "DataCollector:OnZoneChanged",
-          "startLine": 346,
-          "endLine": 352,
+          "startLine": 359,
+          "endLine": 365,
           "local": 0
         },
         {
           "name": "DataCollector:CheckQueueSize",
-          "startLine": 353,
-          "endLine": 362,
+          "startLine": 366,
+          "endLine": 403,
           "local": 0
         },
         {
           "name": "DataCollector:GetStats",
-          "startLine": 363,
-          "endLine": 363,
+          "startLine": 404,
+          "endLine": 404,
           "local": 0
         },
         {
           "name": "sizeFn",
-          "startLine": 364,
-          "endLine": 380,
+          "startLine": 405,
+          "endLine": 421,
           "local": 1
         },
         {
           "name": "DataCollector:DisplayStats",
-          "startLine": 381,
-          "endLine": 392,
+          "startLine": 422,
+          "endLine": 433,
           "local": 0
         },
         {
           "name": "DataCollector:SetEnabled",
-          "startLine": 393,
-          "endLine": 401,
+          "startLine": 434,
+          "endLine": 442,
           "local": 0
         }
       ]
