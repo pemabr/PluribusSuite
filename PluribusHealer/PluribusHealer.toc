@@ -4,7 +4,7 @@
 ## Title: |cff00ccffPluribus|r Healer
 ## Notes: Pluribus Vital Grid click-casting raid frames, 1-click debuff cleansing & Line-of-Sight alerts. Disable independently if a WoW patch changes healing APIs.
 ## Author: Pluribus Suite Team
-## Version: 2.2.2-beta.3
+## Version: 2.2.2-beta.4
 ## Dependencies: PluribusCore
 ## X-Category: Healing
 ## X-License: GPLv3
