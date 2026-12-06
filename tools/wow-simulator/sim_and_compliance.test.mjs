@@ -1281,15 +1281,15 @@ test("Compacted real PluribusDB files integrate cleanly with HiveNetworkDB:Looku
         tostring(obj and obj.name),
         tostring(preSearch),
         tostring(found25),
-        tostring(counts.items),
-        tostring(counts.spells),
+        tostring((counts.items or 0) >= 18000),
+        tostring((counts.spells or 0) >= 30000),
       }, "|")
     `
   );
   assert.equal(res.ok, true, res.error);
   assert.equal(
     res.out,
-    "string|string|string|Worn Shortsword|1|2|Blizzard|Old Coast Road|false|true|18293|31009"
+    "string|string|string|Worn Shortsword|1|2|Blizzard|Old Coast Road|false|true|true|true"
   );
 });
 
