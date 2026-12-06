@@ -5,7 +5,11 @@ local DB = _G.PluribusDB
 local L = (DB and DB.LevelingGuides) or _G.PluribusLevelingGuidesDB or {}
 if DB then DB.LevelingGuides = L end
 _G.PluribusLevelingGuidesDB = L
+<<<<<<< Updated upstream
 L._meta = { version = "2.3-wowpro-full", format = "WoWPro", maxActiveQuests = 40, generatedAt = "2026-12-06T12:30:44Z", dumpEnriched = 0 }
+=======
+L._meta = { version = "2.3-wowpro-full", format = "WoWPro", maxActiveQuests = 40, generatedAt = "2026-12-06T12:34:17Z", dumpEnriched = 0 }
+>>>>>>> Stashed changes
 local function _c(fn) fn(L) end
 _c(function(t)
 t.checkpoints={{id=1,lvl=1,name="CP 1: Startgebiet (Lvl 1-12)",desc="Startquests, erste Klassen-Zauberquests (Lvl 4-12), Berufe 1-75"},{id=2,lvl=12,name="CP 2: Erste Hauptstadt & AH-Prep (12-20)",desc="Westfall/Brachland, Klassen-Zauber/Gestalten/Gifte, DM/HdW, AH-Boost #1"},{id=3,lvl=20,name="CP 3: Schlafsack-Quest & Skill 150 (20-30)",desc="Gemütlicher Schlafsack (+3% EP!), Gnomeregan-Key, Klassenquests Lvl 20-30"},{id=4,lvl=30,name="CP 4: Schimmernde Ebene & Kloster (30-40)",desc="Scharlachroter Schlüssel, Berserker/Lufttotem/Teufelsjäger, 1.Hilfe/Angeln 300"},{id=5,lvl=40,name="CP 5: 60% Reittier, ZF & Maraudon (40-50)",desc="Mount/Klassenmount, ZF-Hammer, Maraudon-Zepter, Kochen 300, Fachmann-Berufe"},{id=6,lvl=50,name="CP 6: Attunements, Schlüssel & Lvl 60 (50-60)",desc="ST-Pre, BRD/DM/Scholo/Strat/UBRS-Keys, MC/Ony/BWL-Attunements & Lvl-60-Zauber"}}
