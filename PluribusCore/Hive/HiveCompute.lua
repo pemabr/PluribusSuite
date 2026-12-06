@@ -9,8 +9,11 @@
 -- by tools/fetch_wowhead_db.py (--guides-only) into WoW-Pro compatible format.
 -- ============================================================================
 
+local MAX_ACTIVE_QUESTS = 40
+
 PluribusHiveCompute = {
 	initialized = false,
+	MAX_ACTIVE_QUESTS = MAX_ACTIVE_QUESTS,
 	subView = "guide", -- guide | wowpro | datadump
 	selectedStart = nil,
 	selectedClass = nil,
@@ -146,6 +149,12 @@ function PluribusHiveCompute:ParseWoWProGuide(rawText)
 				local prof = rest:match("|P|([^|]+)|")
 				local cls = rest:match("|C|([^|]+)|")
 				local fac = rest:match("|F|([^|]+)|")
+				local ql = tonumber(rest:match("|QL|(%d+)"))
+				local npc = rest:match("|NPC|([^|]+)|")
+				if (not npc or npc == "") and note ~= "" then
+					npc = note:match("NPC:%s*([^·|]+)")
+					if npc then npc = npc:match("^%s*(.-)%s*$") end
+				end
 				local kind = "quest"
 				if cp then kind = "checkpoint"
 				elseif useItem then kind = "sleepingbag"
@@ -155,13 +164,13 @@ function PluribusHiveCompute:ParseWoWProGuide(rawText)
 				elseif act == "B" then kind = "recipe"
 				elseif act == "L" then kind = "prof"
 				elseif act == "K" then kind = "grind"
-				elseif act == "R" or act == "F" or act == "f" or act == "H" then kind = "travel"
+				elseif act == "R" or act == "F" or act == "f" or act == "H" or act == "h" then kind = "travel"
 				end
 				table.insert(steps, {
 					act = act, k = kind, q = qid, t = title, z = zone,
 					x = tonumber(mx) or 50.0, y = tonumber(my) or 50.0,
 					lvl = lvl, note = note, cp = cp, item = useItem,
-					prof = prof, cls = cls, f = fac,
+					prof = prof, cls = cls, f = fac, npc = npc, ql = ql,
 				})
 			end
 		end
@@ -171,7 +180,7 @@ end
 
 function PluribusHiveCompute:ExportStepsToWoWPro(steps, title)
 	local out = {
-		'-- Pluribus WoW-Pro Guide Export (' .. tostring(title or "1-60") .. ')',
+		'-- Pluribus WoW-Pro Guide Export (' .. tostring(title or "1-60") .. ' · Max ' .. tostring(MAX_ACTIVE_QUESTS) .. ' aktive Quests)',
 		'WoWPro.Leveling:RegisterGuide("PlurCustom", "' .. tostring(title or "Pluribus 1-60") .. '", "Pluribus", "01", "60", "", "' .. tostring(UnitFactionGroup and UnitFactionGroup("player") or "Alliance") .. '", function()',
 		'return [[',
 	}
@@ -186,7 +195,12 @@ function PluribusHiveCompute:ExportStepsToWoWPro(steps, title)
 		table.insert(tags, string.format("|M|%.1f,%.1f|", tonumber(st.x) or 50, tonumber(st.y) or 50))
 		if st.z and st.z ~= "" then table.insert(tags, "|Z|" .. tostring(st.z) .. "|") end
 		if st.lvl then table.insert(tags, "|LVL|" .. tostring(st.lvl) .. "|") end
+		local qlVal = tonumber(st._plannedQL or st.ql)
+		if qlVal and (act == "A" or act == "C" or act == "T") then
+			table.insert(tags, string.format("|QL|%d/%d|", qlVal, MAX_ACTIVE_QUESTS))
+		end
 		local noteParts = {}
+		if st.npc and st.npc ~= "" then table.insert(noteParts, "NPC: " .. tostring(st.npc)) end
 		if st.spell and st.spell ~= "" then table.insert(noteParts, "Zauber/Fähigkeit: " .. tostring(st.spell)) end
 		if st.unlock and st.unlock ~= "" then table.insert(noteParts, "Freischaltung: " .. tostring(st.unlock)) end
 		if st.note and st.note ~= "" then table.insert(noteParts, tostring(st.note)) end
@@ -280,9 +294,185 @@ function PluribusHiveCompute:GetLevelingGuidesDB()
 	return _G.PluribusLevelingGuidesDB or (_G.PluribusDB and _G.PluribusDB.LevelingGuides)
 end
 
+function PluribusHiveCompute:GetLiveQuestLogState()
+	local state = {
+		activeCount = 0,
+		maxQuests = MAX_ACTIVE_QUESTS,
+		inLog = {},
+	}
+	local numEntries = 0
+	local reportedQuests = nil
+	if C_QuestLog and C_QuestLog.GetNumQuestLogEntries then
+		local ok, a, b = pcall(C_QuestLog.GetNumQuestLogEntries)
+		if ok then
+			numEntries = tonumber(a) or 0
+			reportedQuests = tonumber(b)
+		end
+	elseif GetNumQuestLogEntries then
+		local ok, a, b = pcall(GetNumQuestLogEntries)
+		if ok then
+			numEntries = tonumber(a) or 0
+			reportedQuests = tonumber(b)
+		end
+	end
+	local counted = 0
+	for i = 1, numEntries do
+		local isHeader, isComplete, qid
+		if C_QuestLog and C_QuestLog.GetInfo then
+			local ok, info = pcall(C_QuestLog.GetInfo, i)
+			if ok and type(info) == "table" then
+				isHeader = info.isHeader
+				qid = tonumber(info.questID)
+				if qid and C_QuestLog.IsComplete then
+					local cok, comp = pcall(C_QuestLog.IsComplete, qid)
+					isComplete = (cok and comp == true) or (info.isComplete == true or info.isComplete == 1)
+				else
+					isComplete = (info.isComplete == true or info.isComplete == 1)
+				end
+			end
+		elseif GetQuestLogTitle then
+			local ok, _, _, _, hdr, _, comp, _, id = pcall(GetQuestLogTitle, i)
+			if ok then
+				isHeader = hdr
+				qid = tonumber(id)
+				isComplete = (comp == 1 or comp == true)
+			end
+		end
+		if not isHeader then
+			counted = counted + 1
+			if qid and qid > 0 then
+				state.inLog[qid] = { isComplete = isComplete == true }
+			end
+		end
+	end
+	if reportedQuests and reportedQuests >= counted then
+		state.activeCount = reportedQuests
+	else
+		state.activeCount = counted
+	end
+	return state
+end
+
+function PluribusHiveCompute:EnforceQuestLogBudget(steps, maxActiveQuests)
+	local cap = math.max(1, math.floor(tonumber(maxActiveQuests) or MAX_ACTIVE_QUESTS))
+	if not steps or #steps == 0 then return {} end
+
+	local n = #steps
+	local consumed = {}
+	local active = {}
+	local activeOrder = {}
+	local activeCount = 0
+	local out = {}
+
+	local function removeActive(qid)
+		if not active[qid] then return end
+		active[qid] = nil
+		activeCount = math.max(0, activeCount - 1)
+		for oi = #activeOrder, 1, -1 do
+			if activeOrder[oi] == qid then
+				table.remove(activeOrder, oi)
+				break
+			end
+		end
+	end
+
+	local function addActive(qid)
+		if active[qid] then return end
+		active[qid] = true
+		activeCount = activeCount + 1
+		table.insert(activeOrder, qid)
+	end
+
+	for idx = 1, n do
+		if not consumed[idx] then
+			local st = steps[idx]
+			local act = tostring(st.act or "")
+			local qid = tonumber(st.q)
+
+			if act == "A" and qid and not active[qid] then
+				local guard = 0
+				while activeCount >= cap and guard < 64 do
+					guard = guard + 1
+					-- Prefer flushing the earliest upcoming turn-in for an active quest
+					local flushTurnIdx = nil
+					for j = idx + 1, n do
+						if not consumed[j] then
+							local cand = steps[j]
+							local cQid = tonumber(cand.q)
+							if tostring(cand.act or "") == "T" and cQid and active[cQid] then
+								flushTurnIdx = j
+								break
+							end
+						end
+					end
+					if flushTurnIdx then
+						local flushQid = tonumber(steps[flushTurnIdx].q)
+						-- Pull any unconsumed Complete steps for this quest first so A -> C -> T stays valid
+						for j = idx + 1, flushTurnIdx - 1 do
+							if not consumed[j] then
+								local cand = steps[j]
+								if tonumber(cand.q) == flushQid and tostring(cand.act or "") == "C" then
+									consumed[j] = true
+									cand._plannedQL = activeCount
+									cand.ql = activeCount
+									table.insert(out, cand)
+								end
+							end
+						end
+						local tStep = steps[flushTurnIdx]
+						consumed[flushTurnIdx] = true
+						removeActive(flushQid)
+						tStep._plannedQL = activeCount
+						tStep.ql = activeCount
+						table.insert(out, tStep)
+					else
+						-- Fallback for imported guides without explicit T steps: insert flush reminder and free 5 slots
+						local toDrop = math.min(5, #activeOrder)
+						for _ = 1, toDrop do
+							local oldest = activeOrder[1]
+							if oldest then removeActive(oldest) end
+						end
+						table.insert(out, {
+							act = "T",
+							k = "quest",
+							lvl = st.lvl or 1,
+							z = st.z or "",
+							x = st.x or 50,
+							y = st.y or 50,
+							t = "Questlog-Flush: Offene Quests abgeben",
+							note = string.format("%d-Quest-Limit erreicht — erledigte Quests im Hub abgeben bevor neue angenommen werden.", cap),
+							_plannedQL = activeCount,
+							ql = activeCount,
+						})
+						break
+					end
+				end
+				consumed[idx] = true
+				addActive(qid)
+				st._plannedQL = activeCount
+				st.ql = activeCount
+				table.insert(out, st)
+			elseif act == "T" and qid then
+				consumed[idx] = true
+				removeActive(qid)
+				st._plannedQL = activeCount
+				st.ql = activeCount
+				table.insert(out, st)
+			else
+				consumed[idx] = true
+				st._plannedQL = activeCount
+				st.ql = activeCount
+				table.insert(out, st)
+			end
+		end
+	end
+
+	return out
+end
+
 function PluribusHiveCompute:BuildActiveGuideSteps()
 	if self.customWoWProSteps and #self.customWoWProSteps > 0 then
-		return self.customWoWProSteps, {}
+		return self:EnforceQuestLogBudget(self.customWoWProSteps, MAX_ACTIVE_QUESTS), {}
 	end
 	DetectPlayerDefaults(self)
 	local db = self:GetLevelingGuidesDB()
@@ -291,12 +481,15 @@ function PluribusHiveCompute:BuildActiveGuideSteps()
 	local startDef = db.starts[self.selectedStart] or db.starts["elwynn"]
 	local faction = (startDef and startDef.faction) or (UnitFactionGroup and UnitFactionGroup("player")) or "Alliance"
 	local steps = {}
+	local seq = 0
 	local function addList(list, tag)
 		for _, s in ipairs(list or {}) do
 			if not s.f or s.f == "Neutral" or s.f == faction then
+				seq = seq + 1
 				local cp = {}
 				for k, v in pairs(s) do cp[k] = v end
 				cp._tag = tag
+				cp._seq = seq
 				table.insert(steps, cp)
 			end
 		end
@@ -305,10 +498,11 @@ function PluribusHiveCompute:BuildActiveGuideSteps()
 	-- Inject Checkpoints
 	local checkpoints = db.checkpoints or {}
 	for _, cp in ipairs(checkpoints) do
+		seq = seq + 1
 		table.insert(steps, {
-			lvl = cp.lvl or 1, k = "checkpoint", cp = cp.id,
+			lvl = cp.lvl or 1, k = "checkpoint", act = "N", cp = cp.id,
 			z = (faction == "Alliance" and "Stormwind City" or "Orgrimmar"), x = 50, y = 50,
-			t = cp.name, note = cp.desc, _tag = "CP",
+			t = cp.name, note = cp.desc, _tag = "CP", _seq = seq,
 		})
 	end
 
@@ -336,31 +530,55 @@ function PluribusHiveCompute:BuildActiveGuideSteps()
 		addList(db.professions[self.selectedProf2], "PROF2")
 	end
 
-	local kindOrder = { checkpoint = 0, ah = 1, sleepingbag = 2, class = 3, quest = 4, attune = 5, dungeon = 6, recipe = 7, sec = 8, prof = 9 }
+	-- Preserve pre-compiled A -> C -> T & TSP sequence via _seq (never alphabetical sort!)
+	local kindOrder = {
+		checkpoint = 0, ah = 1, sleepingbag = 2, travel = 3,
+		class = 4, quest = 5, attune = 6, dungeon = 7,
+		recipe = 8, sec = 9, prof = 10,
+	}
 	table.sort(steps, function(a, b)
 		local la, lb = tonumber(a.lvl) or 1, tonumber(b.lvl) or 1
 		if la ~= lb then return la < lb end
-		local ka, kb = kindOrder[a.k or "quest"] or 10, kindOrder[b.k or "quest"] or 10
+		local ka, kb = kindOrder[a.k or "quest"] or 11, kindOrder[b.k or "quest"] or 11
 		if ka ~= kb then return ka < kb end
-		return tostring(a.t or "") < tostring(b.t or "")
+		return (tonumber(a._seq) or 0) < (tonumber(b._seq) or 0)
 	end)
 
+	steps = self:EnforceQuestLogBudget(steps, MAX_ACTIVE_QUESTS)
 	return steps, checkpoints
 end
 
 local function StepStorageKey(step)
-	return tostring(step and step.lvl or 0) .. ":" .. tostring(step and step.t or "")
+	return tostring(step and step.lvl or 0) .. ":" .. tostring(step and step.act or "") .. ":" .. tostring(step and step.t or "")
 end
 
-local function IsStepDone(step, cdb)
-	if not step then return false end
-	if step.q and C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted then
-		local ok, done = pcall(C_QuestLog.IsQuestFlaggedCompleted, step.q)
+local function IsQuestCompletedFlag(qid)
+	if not qid then return false end
+	if C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted then
+		local ok, done = pcall(C_QuestLog.IsQuestFlaggedCompleted, qid)
 		if ok and done then return true end
 	end
-	if step.q and IsQuestFlaggedCompleted then
-		local ok, done = pcall(IsQuestFlaggedCompleted, step.q)
+	if IsQuestFlaggedCompleted then
+		local ok, done = pcall(IsQuestFlaggedCompleted, qid)
 		if ok and done then return true end
+	end
+	return false
+end
+
+local function IsStepDone(step, cdb, qState)
+	if not step then return false end
+	local qid = tonumber(step.q)
+	if qid then
+		if IsQuestCompletedFlag(qid) then
+			return true
+		end
+		local act = tostring(step.act or "")
+		local entry = qState and qState.inLog and qState.inLog[qid] or nil
+		if act == "A" and entry then
+			return true
+		elseif act == "C" and entry and entry.isComplete then
+			return true
+		end
 	end
 	if step.k == "attune" and step.item and GetItemCount and (GetItemCount(step.item, true) or 0) > 0 then
 		return true
@@ -379,6 +597,16 @@ local function GetStepBadge(st)
 	elseif st.k == "prof" or st.k == "sec" then return "|cff66ccff", "BERUF"
 	elseif st.k == "class" then return "|cffff77cc", "KLASSE"
 	elseif st.k == "dungeon" then return "|cffff6644", "INI"
+	end
+	local act = tostring(st.act or "")
+	if act == "A" then return "|cff4ade80", "ANNEHMEN"
+	elseif act == "C" then return "|cfffbbf24", "ERLEDIGEN"
+	elseif act == "T" then return "|cff38bdf8", "ABGEBEN"
+	elseif act == "h" or act == "H" then return "|cffc084fc", "RUHESTEIN"
+	elseif act == "f" or act == "F" then return "|cff22d3ee", "FLUG"
+	elseif act == "B" then return "|cffffaa44", "KAUFEN"
+	elseif act == "L" then return "|cff66ccff", "LERNEN"
+	elseif act == "U" then return "|cffcc88ff", "NUTZEN"
 	end
 	return "|cffffd100", "Q"
 end
@@ -469,8 +697,9 @@ function PluribusHiveCompute:StartGuideRoute(startAtStep)
 		end
 	end
 	if not startIdx then
+		local qState = self:GetLiveQuestLogState()
 		for i, st in ipairs(routeSteps) do
-			if not IsStepDone(st, cdb) then
+			if not IsStepDone(st, cdb, qState) then
 				startIdx = i
 				break
 			end
@@ -540,26 +769,33 @@ function PluribusHiveCompute:GetActiveGuideSummary()
 		return nil
 	end
 	local cdb = self:GetComputeDB()
+	local qState = self:GetLiveQuestLogState()
 	local total = #r.steps
 	local idx = math.max(1, math.min(total, tonumber(r.currentIdx) or 1))
 	r.currentIdx = idx
 	local doneCount = 0
 	for _, st in ipairs(r.steps) do
-		if IsStepDone(st, cdb) then doneCount = doneCount + 1 end
+		if IsStepDone(st, cdb, qState) then doneCount = doneCount + 1 end
 	end
 	local upcoming = {}
 	for i = idx + 1, math.min(total, idx + 4) do
-		table.insert(upcoming, { idx = i, step = r.steps[i], done = IsStepDone(r.steps[i], cdb) })
+		table.insert(upcoming, { idx = i, step = r.steps[i], done = IsStepDone(r.steps[i], cdb, qState) })
 	end
+	local cur = r.steps[idx]
+	local liveQuestCount = qState.activeCount or 0
+	local questLogFull = (liveQuestCount >= MAX_ACTIVE_QUESTS and cur ~= nil and tostring(cur.act or "") == "A")
 	return {
 		active = true,
 		title = r.title or self:GetActiveGuideTitle(),
 		currentIdx = idx,
 		totalSteps = total,
 		doneCount = doneCount,
-		currentStep = r.steps[idx],
-		currentDone = IsStepDone(r.steps[idx], cdb),
+		currentStep = cur,
+		currentDone = IsStepDone(cur, cdb, qState),
 		upcomingSteps = upcoming,
+		liveQuestCount = liveQuestCount,
+		maxActiveQuests = MAX_ACTIVE_QUESTS,
+		questLogFull = questLogFull,
 	}
 end
 
@@ -611,9 +847,10 @@ function PluribusHiveCompute:CompleteCurrentGuideStep()
 	end
 
 	-- Find next incomplete step
+	local qState = self:GetLiveQuestLogState()
 	local foundNext = nil
 	for i = r.currentIdx + 1, #r.steps do
-		if not IsStepDone(r.steps[i], cdb) then
+		if not IsStepDone(r.steps[i], cdb, qState) then
 			foundNext = i
 			break
 		end
@@ -646,11 +883,12 @@ function PluribusHiveCompute:CheckAutoAdvance()
 	local r = self.activeGuideRoute
 	if not r or not r.active or not r.steps or #r.steps == 0 then return false end
 	local cdb = self:GetComputeDB()
+	local qState = self:GetLiveQuestLogState()
 	local cur = r.steps[r.currentIdx]
 	if not cur then return false end
-	if IsStepDone(cur, cdb) then
+	if IsStepDone(cur, cdb, qState) then
 		for i = r.currentIdx + 1, #r.steps do
-			if not IsStepDone(r.steps[i], cdb) then
+			if not IsStepDone(r.steps[i], cdb, qState) then
 				r.currentIdx = i
 				if cdb.activeGuideRoute then cdb.activeGuideRoute.currentIdx = i end
 				local nxt = r.steps[i]
@@ -670,6 +908,7 @@ function PluribusHiveCompute:CheckAutoAdvance()
 			end
 		end
 	end
+	self:RefreshGuideTrackerHUD()
 	return false
 end
 
@@ -754,7 +993,10 @@ function PluribusHiveCompute:RefreshGuideTrackerHUD(forceShow)
 	if not f:IsShown() then return end
 
 	local cdb = self:GetComputeDB()
-	f.hdr:SetText(string.format("|cff00ccffGuide|r |cff94a3b8(%d/%d · %d OK)|r", summary.currentIdx, summary.totalSteps, summary.doneCount))
+	local qlCount = summary.liveQuestCount or 0
+	local qlMax = summary.maxActiveQuests or MAX_ACTIVE_QUESTS
+	local qlCol = (qlCount >= 39) and "|cffff5555" or ((qlCount >= 35) and "|cfffbbf24" or "|cff4ade80")
+	f.hdr:SetText(string.format("|cff00ccffGuide|r |cff94a3b8(%d/%d)|r %sQL:%d/%d|r", summary.currentIdx, summary.totalSteps, qlCol, qlCount, qlMax))
 
 	if cdb.trackerCollapsed then
 		f.body:Hide()
@@ -774,10 +1016,15 @@ function PluribusHiveCompute:RefreshGuideTrackerHUD(forceShow)
 
 	local cur = summary.currentStep
 	local bCol, bTxt = GetStepBadge(cur)
+	local cardH = summary.questLogFull and 100 or 86
 	local curCard = CreateFrame("Frame", nil, p, BackdropTemplateMixin and "BackdropTemplate" or nil)
-	curCard:SetSize(innerW, 66)
+	curCard:SetSize(innerW, cardH)
 	curCard:SetPoint("TOPLEFT", p, "TOPLEFT", 0, 0)
-	UI:ApplyBackdrop(curCard, 0.08, 0.14, 0.22, 0.96, 0.22, 0.68, 0.96, 0.95)
+	if summary.questLogFull then
+		UI:ApplyBackdrop(curCard, 0.22, 0.08, 0.10, 0.96, 0.96, 0.32, 0.32, 0.96)
+	else
+		UI:ApplyBackdrop(curCard, 0.08, 0.14, 0.22, 0.96, 0.22, 0.68, 0.96, 0.95)
+	end
 
 	local curTitle = UI:CreateLabel(curCard,
 		string.format("%s[%s L%d]|r |cffffffff%s|r", bCol, bTxt, tonumber(cur.lvl) or 1, tostring(cur.t or "Schritt")),
@@ -787,16 +1034,23 @@ function PluribusHiveCompute:RefreshGuideTrackerHUD(forceShow)
 	if curTitle.SetWordWrap then curTitle:SetWordWrap(false) end
 
 	local locParts = {}
+	if cur.npc and cur.npc ~= "" then
+		table.insert(locParts, "|cff4ade80NPC: " .. tostring(cur.npc) .. "|r")
+	end
 	if cur.z and cur.z ~= "" then
 		table.insert(locParts, string.format("|cfffbbf24%s (%.1f, %.1f)|r", cur.z, tonumber(cur.x) or 50, tonumber(cur.y) or 50))
 	end
 	if cur.note and cur.note ~= "" then
 		table.insert(locParts, tostring(cur.note))
 	end
-	local curSub = UI:CreateLabel(curCard, table.concat(locParts, " · "), 0.78, 0.86, 0.94, "GameFontHighlightSmall")
-	curSub:SetPoint("TOPLEFT", curCard, "TOPLEFT", 7, -21)
+	if summary.questLogFull then
+		table.insert(locParts, "|cffff5555Questlog voll (40/40) — erst abgeben!|r")
+	end
+	local curSub = UI:CreateLabel(curCard, table.concat(locParts, " · "), 0.80, 0.88, 0.96, "GameFontHighlightSmall")
+	curSub:SetPoint("TOPLEFT", curCard, "TOPLEFT", 7, -20)
 	curSub:SetWidth(innerW - 14)
-	if curSub.SetWordWrap then curSub:SetWordWrap(false) end
+	if curSub.SetWordWrap then curSub:SetWordWrap(true) end
+	if curSub.SetMaxLines then curSub:SetMaxLines(3) end
 
 	local okBtn = UI:CreateButton(curCard, "Erledigt", 72, 20, function()
 		PluribusHiveCompute:CompleteCurrentGuideStep()
@@ -819,7 +1073,7 @@ function PluribusHiveCompute:RefreshGuideTrackerHUD(forceShow)
 	routeBtn:SetPoint("BOTTOMRIGHT", curCard, "BOTTOMRIGHT", -6, 5)
 
 	-- Next upcoming steps list
-	local y = -72
+	local y = -(cardH + 6)
 	local upHdr = UI:CreateLabel(p, "|cff94a3b8Nächste Schritte:|r", 0.72, 0.80, 0.90, "GameFontHighlightSmall")
 	upHdr:SetPoint("TOPLEFT", p, "TOPLEFT", 2, y)
 	y = y - 16
@@ -840,7 +1094,7 @@ function PluribusHiveCompute:RefreshGuideTrackerHUD(forceShow)
 		y = y - 26
 	end
 
-	local targetH = math.max(140, 34 + math.abs(y) + 6)
+	local targetH = math.max(156, 34 + math.abs(y) + 6)
 	f:SetHeight(targetH)
 end
 
@@ -957,9 +1211,11 @@ function PluribusHiveCompute:RenderPanel(parent)
 		if reg.Hide then reg:Hide() end
 	end
 
+	local qState = self:GetLiveQuestLogState()
+	local qlCol = (qState.activeCount >= 39) and "|cffff5555" or ((qState.activeCount >= 35) and "|cfffbbf24" or "|cff4ade80")
 	local header = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	header:SetPoint("TOPLEFT", 12, -10)
-	header:SetText("|cff00ccff1-60 WoW-Pro Leveling- & Berufe-Guides|r |cff888888(Offline vorkompiliert · 0% In-Game CPU)|r")
+	header:SetText(string.format("|cff00ccff1-60 WoW-Pro Leveling- & Berufe-Guides|r %s[QL: %d/%d]|r |cff888888(Vorkompiliert)|r", qlCol, qState.activeCount or 0, MAX_ACTIVE_QUESTS))
 
 	-- Sub-view tabs + Guide Route Launch/Stop controls
 	local tabGuide = UI:CreateButton(parent, "1-60 WoW-Pro Guide", 148, 24, self.subView == "guide" and "primary" or "default")
@@ -1099,12 +1355,12 @@ function PluribusHiveCompute:RenderPanel(parent)
 	for idx, st in ipairs(steps) do
 		if (tonumber(st.lvl) or 1) >= cpMinLvl or self.customWoWProSteps then
 			shown = shown + 1
-			local done = IsStepDone(st, cdb)
+			local done = IsStepDone(st, cdb, qState)
 			local isActiveStep = (activeStepKey ~= nil and st.k ~= "checkpoint" and StepStorageKey(st) == activeStepKey)
 			local row = CreateFrame("Frame", nil, content, BackdropTemplateMixin and "BackdropTemplate" or nil)
 			row:SetPoint("TOPLEFT", 2, cy)
 			row:SetPoint("TOPRIGHT", -2, cy)
-			row:SetHeight(st.k == "checkpoint" and 28 or 38)
+			row:SetHeight(st.k == "checkpoint" and 28 or 42)
 			if UI and UI.ApplyBackdrop then
 				if isActiveStep then
 					UI:ApplyBackdrop(row, 0.08, 0.16, 0.26, 0.96, 0.22, 0.72, 0.98, 0.96)
@@ -1131,9 +1387,14 @@ function PluribusHiveCompute:RenderPanel(parent)
 				sub:SetPoint("BOTTOMRIGHT", -142, 4)
 				sub:SetJustifyH("LEFT")
 				local meta = {}
+				if st.npc and st.npc ~= "" then table.insert(meta, "|cff4ade80NPC: " .. tostring(st.npc) .. "|r") end
 				if st.spell and st.spell ~= "" then table.insert(meta, "|cffff99ddZauber: " .. tostring(st.spell) .. "|r") end
 				if st.unlock and st.unlock ~= "" then table.insert(meta, "|cff38bdf8Freischaltung: " .. tostring(st.unlock) .. "|r") end
 				if st.z and st.z ~= "" then table.insert(meta, string.format("%s (%.1f, %.1f)", st.z, tonumber(st.x) or 50, tonumber(st.y) or 50)) end
+				local qlVal = tonumber(st._plannedQL or st.ql)
+				if qlVal and (st.act == "A" or st.act == "C" or st.act == "T") then
+					table.insert(meta, string.format("QL:%d/%d", qlVal, MAX_ACTIVE_QUESTS))
+				end
 				if st.eta then table.insert(meta, string.format("~%.1f Min", tonumber(st.eta) or 0)) end
 				if st.saveMin then table.insert(meta, string.format("AH spart ~%dm", tonumber(st.saveMin) or 0)) end
 				if st.dr and tonumber(st.dr) < 0.99 then table.insert(meta, string.format("Drop %d%%", math.floor(tonumber(st.dr) * 100))) end
@@ -1168,7 +1429,7 @@ function PluribusHiveCompute:RenderPanel(parent)
 				end)
 			end
 
-			cy = cy - (st.k == "checkpoint" and 32 or 42)
+			cy = cy - (st.k == "checkpoint" and 32 or 46)
 		end
 	end
 

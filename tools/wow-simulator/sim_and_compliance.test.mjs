@@ -680,9 +680,9 @@ test("Issues #6 & #7: Starting a Guide as a Route drives navigation, opens On-Sc
         UpdateTracker = function() end,
       }
 
-      -- Load a 3-step WoW-Pro guide
+      -- Load a 3-step WoW-Pro guide (use unaccepted QID 784 since wow_env pre-populates 783 in mock Quest Log)
       HC.customWoWProSteps = HC:ParseWoWProGuide(table.concat({
-        "A Eine Bedrohung im Westen |QID|783| |M|48.9,41.6| |Z|Elwynn Forest| |LVL|1| |N|Bei Marschall McBride|",
+        "A Eine Bedrohung im Westen |QID|784| |M|48.9,41.6| |Z|Elwynn Forest| |LVL|1| |N|Bei Marschall McBride|",
         "C Koboldlager säubern |QID|7| |M|50.2,35.4| |Z|Elwynn Forest| |LVL|2| |N|10 Koboldungeziefer|",
         "T Bericht an Goldhain |QID|54| |M|42.1,65.9| |Z|Elwynn Forest| |LVL|4| |N|Bei Marschall Dughan|",
       }, "\\n"))
@@ -1322,3 +1322,198 @@ print("PY_COMPACT_OK")
   const pySrc = fs.readFileSync(path.join(REPO_ROOT, "tools/fetch_wowhead_db.py"), "utf8");
   assert.match(pySrc, /"## DefaultState: enabled"/);
 });
+
+test("LevelingGuides.lua ships fuller A/C/T/h/f instructions, preserves A->C->T order in HiveCompute, and enforces 40-quest active cap", () => {
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/UI/UIFramework.lua",
+      "PluribusDB/Init.lua",
+      "PluribusDB/Data/LevelingGuides.lua",
+      "PluribusCore/Hive/HiveCompute.lua",
+    ],
+    `
+      local DB = _G.PluribusDB
+      local HC = _G.PluribusHiveCompute
+      local L = DB:GetLevelingGuides()
+      assert(L and L._meta and L._meta.maxActiveQuests == 40, "expected maxActiveQuests == 40")
+
+      local starts = { "elwynn", "dun_morogh", "teldrassil", "durotar", "mulgore", "tirisfal" }
+      local allWithin40 = true
+      local allOrderValid = true
+      local sawAccept, sawComplete, sawTurnin, sawHearth, sawFlight, sawNpc = false, false, false, false, false, false
+
+      for _, stKey in ipairs(starts) do
+        HC.customWoWProSteps = nil
+        HC.selectedStart = stKey
+        HC.selectedClass = "WARRIOR"
+        local steps = HC:BuildActiveGuideSteps()
+        local active = {}
+        local activeCount = 0
+        local peak = 0
+        local firstAct = {}
+        for idx, s in ipairs(steps) do
+          local act = tostring(s.act or "")
+          if act == "A" then sawAccept = true
+          elseif act == "C" then sawComplete = true
+          elseif act == "T" then sawTurnin = true
+          elseif act == "h" then sawHearth = true
+          elseif act == "f" then sawFlight = true end
+          if s.npc and s.npc ~= "" then sawNpc = true end
+
+          local qid = tonumber(s.q)
+          if qid then
+            firstAct[qid] = firstAct[qid] or {}
+            if not firstAct[qid][act] then firstAct[qid][act] = idx end
+            if act == "A" and not active[qid] then
+              active[qid] = true
+              activeCount = activeCount + 1
+              if activeCount > peak then peak = activeCount end
+            elseif act == "T" and active[qid] then
+              active[qid] = nil
+              activeCount = activeCount - 1
+            end
+          end
+        end
+        if peak > 40 then allWithin40 = false end
+        for _, pos in pairs(firstAct) do
+          if pos.A and pos.T and pos.A > pos.T then allOrderValid = false end
+          if pos.A and pos.C and pos.A > pos.C then allOrderValid = false end
+          if pos.C and pos.T and pos.C > pos.T then allOrderValid = false end
+        end
+      end
+
+      -- Stress-test Lua EnforceQuestLogBudget with 50 simultaneous accepts + completes + turnins
+      local stress = {}
+      for i = 1, 50 do
+        table.insert(stress, { act = "A", k = "quest", q = 80000 + i, lvl = 20, t = "Annehmen: Q" .. i })
+      end
+      for i = 1, 50 do
+        table.insert(stress, { act = "C", k = "quest", q = 80000 + i, lvl = 20, t = "Erledigen: Q" .. i })
+      end
+      for i = 1, 50 do
+        table.insert(stress, { act = "T", k = "quest", q = 80000 + i, lvl = 20, t = "Abgeben: Q" .. i })
+      end
+      local fixed = HC:EnforceQuestLogBudget(stress, 40)
+      local sActive, sCount, sPeak = {}, 0, 0
+      local sOrderOk = true
+      local sPos = {}
+      for idx, s in ipairs(fixed) do
+        local qid = tonumber(s.q)
+        local act = tostring(s.act or "")
+        sPos[qid] = sPos[qid] or {}
+        sPos[qid][act] = idx
+        if act == "A" and not sActive[qid] then
+          sActive[qid] = true; sCount = sCount + 1
+          if sCount > sPeak then sPeak = sCount end
+        elseif act == "T" and sActive[qid] then
+          sActive[qid] = nil; sCount = sCount - 1
+        end
+      end
+      for _, p in pairs(sPos) do
+        if not (p.A < p.C and p.C < p.T) then sOrderOk = false end
+      end
+
+      -- Stress-test imported guide with 50 A-only steps (no T steps) -> injects flush step & never exceeds 40
+      local aOnly = {}
+      for i = 1, 50 do
+        table.insert(aOnly, { act = "A", k = "quest", q = 90000 + i, lvl = 30, t = "Annehmen: ImportQ" .. i })
+      end
+      local fixedImport = HC:EnforceQuestLogBudget(aOnly, 40)
+      local hasFlush = false
+      for _, s in ipairs(fixedImport) do
+        if s.act == "T" and string.find(tostring(s.t or ""), "Questlog-Flush", 1, true) then
+          hasFlush = true
+        end
+      end
+
+      __TEST_OUT = table.concat({
+        tostring(L._meta.maxActiveQuests),
+        tostring(allWithin40),
+        tostring(allOrderValid),
+        tostring(sawAccept and sawComplete and sawTurnin and sawHearth and sawFlight and sawNpc),
+        tostring(sPeak <= 40 and sPeak == 40),
+        tostring(sOrderOk),
+        tostring(#fixed == 150),
+        tostring(hasFlush),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "40|true|true|true|true|true|true|true");
+});
+
+test("HiveCompute action-aware auto-advance (A->inLog, C->complete, T->turned-in) and live 40/40 Quest Log warning", () => {
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/UI/UIFramework.lua",
+      "PluribusCore/Hive/HiveCompute.lua",
+    ],
+    `
+      local HC = _G.PluribusHiveCompute
+      local mockLog = {}
+      local mockCompleted = {}
+
+      _G.C_QuestLog = {
+        GetNumQuestLogEntries = function() return #mockLog, #mockLog end,
+        GetInfo = function(i) return mockLog[i] end,
+        IsComplete = function(qid)
+          for _, e in ipairs(mockLog) do
+            if e.questID == qid then return e.isComplete == true end
+          end
+          return false
+        end,
+        IsQuestFlaggedCompleted = function(qid) return mockCompleted[qid] == true end,
+      }
+
+      HC.customWoWProSteps = {
+        { act = "A", k = "quest", q = 783, lvl = 1, z = "Elwynn Forest", x = 48.2, y = 42.9, npc = "Deputy Willem", t = "Annehmen: Eine Bedrohung im Innern", note = "Direkt vor der Abtei" },
+        { act = "C", k = "quest", q = 783, lvl = 1, z = "Elwynn Forest", x = 49.0, y = 41.6, t = "Erledigen: Eine Bedrohung im Innern", note = "Mit Marshall McBride sprechen" },
+        { act = "T", k = "quest", q = 783, lvl = 1, z = "Elwynn Forest", x = 48.9, y = 41.6, npc = "Marshal McBride", t = "Abgeben: Eine Bedrohung im Innern", note = "In der Abtei" },
+        { act = "A", k = "quest", q = 7, lvl = 1, z = "Elwynn Forest", x = 48.9, y = 41.6, npc = "Marshal McBride", t = "Annehmen: Säuberung des Koboldlagers", note = "Nordhain" },
+      }
+
+      -- 1. Start route with empty log -> stays on step 1 (A 783)
+      HC:StartGuideRoute(1)
+      local s1 = HC:GetActiveGuideSummary()
+      local idx1 = s1.currentIdx
+
+      -- 2. Accept quest 783 (inLog, not complete) -> CheckAutoAdvance moves from A(1) to C(2)
+      table.insert(mockLog, { questID = 783, isHeader = false, isComplete = false })
+      HC:CheckAutoAdvance()
+      local s2 = HC:GetActiveGuideSummary()
+      local idx2 = s2.currentIdx
+
+      -- 3. Complete quest 783 (isComplete = true) -> CheckAutoAdvance moves from C(2) to T(3)
+      mockLog[1].isComplete = true
+      HC:CheckAutoAdvance()
+      local s3 = HC:GetActiveGuideSummary()
+      local idx3 = s3.currentIdx
+
+      -- 4. Turn in quest 783 (flagged completed) & fill Quest Log to 40 active quests -> moves to A(4) AND sets questLogFull = true
+      mockCompleted[783] = true
+      mockLog = {}
+      for i = 1, 40 do
+        table.insert(mockLog, { questID = 50000 + i, isHeader = false, isComplete = false })
+      end
+      HC:CheckAutoAdvance()
+      local s4 = HC:GetActiveGuideSummary()
+
+      __TEST_OUT = table.concat({
+        tostring(idx1),
+        tostring(idx2),
+        tostring(idx3),
+        tostring(s4.currentIdx),
+        tostring(s4.liveQuestCount),
+        tostring(s4.maxActiveQuests),
+        tostring(s4.questLogFull),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "1|2|3|4|40|40|true");
+});
+

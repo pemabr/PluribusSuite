@@ -776,15 +776,33 @@ function PluribusHiveForever:UpdateTracker()
 	local lines = {}
 	local hasContent = false
 
-	-- 0. Active 1-60 / WoW-Pro Guide Route (with current + next 3 upcoming steps!)
+	-- 0. Active 1-60 / WoW-Pro Guide Route (with current + instructions + 40/40 QL alert + next 3 upcoming steps!)
 	local hc = _G.PluribusHiveCompute
 	local gSum = hc and hc.GetActiveGuideSummary and hc:GetActiveGuideSummary() or nil
 	if gSum and gSum.active and gSum.currentStep then
 		hasContent = true
 		local cur = gSum.currentStep
-		table.insert(lines, string.format("|cff00ccff[Guide %d/%d]|r |cffffffff%s|r", gSum.currentIdx, gSum.totalSteps, tostring(cur.t or "")))
+		local qlTag = ""
+		if gSum.liveQuestCount and gSum.maxActiveQuests then
+			local qc = (gSum.liveQuestCount >= 39) and "|cffff5555" or ((gSum.liveQuestCount >= 35) and "|cfffbbf24" or "|cff4ade80")
+			qlTag = string.format(" %s[QL %d/%d]|r", qc, gSum.liveQuestCount, gSum.maxActiveQuests)
+		end
+		table.insert(lines, string.format("|cff00ccff[Guide %d/%d]|r%s |cffffffff%s|r", gSum.currentIdx, gSum.totalSteps, qlTag, tostring(cur.t or "")))
+		if gSum.questLogFull then
+			table.insert(lines, "  |cffff5555! Questlog voll (40/40) — erst Quests abgeben!|r")
+		end
+		local locStr = ""
+		if cur.npc and cur.npc ~= "" then
+			locStr = tostring(cur.npc) .. " · "
+		end
 		if cur.z and cur.z ~= "" then
-			table.insert(lines, string.format("  |cff4ade80>|r %s (%.1f, %.1f)", tostring(cur.z), tonumber(cur.x) or 50, tonumber(cur.y) or 50))
+			locStr = locStr .. string.format("%s (%.1f, %.1f)", tostring(cur.z), tonumber(cur.x) or 50, tonumber(cur.y) or 50)
+		end
+		if locStr ~= "" then
+			table.insert(lines, "  |cff4ade80>|r " .. locStr)
+		end
+		if cur.note and cur.note ~= "" then
+			table.insert(lines, "    |cffcbd5e1" .. tostring(cur.note):sub(1, 56) .. "|r")
 		end
 		for ui = 1, math.min(3, #(gSum.upcomingSteps or {})) do
 			local up = gSum.upcomingSteps[ui]

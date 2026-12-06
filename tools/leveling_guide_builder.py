@@ -156,8 +156,11 @@ def _annotate_etas(steps: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return out
 
 
+MAX_ACTIVE_QUESTS = 40
+SAFE_HUB_FLUSH_QUESTS = 34
+
 # ==============================================================================
-# 1. STARTING ZONES (LEVEL 1-12, ALL 6 CLASSIC STARTING ZONES)
+# 1. STARTING ZONES (LEVEL 1-12, ALL 6 CLASSIC STARTING ZONES — FULL DETAILS)
 # ==============================================================================
 
 START_ZONES: Dict[str, Dict[str, Any]] = {
@@ -166,16 +169,52 @@ START_ZONES: Dict[str, Dict[str, Any]] = {
         "faction": "Alliance",
         "races": ["Human"],
         "steps": [
-            {"lvl": 1,  "k": "quest", "q": 783,  "z": "Elwynn Forest", "x": 48.2, "y": 42.9, "t": "Bedrohung von innen -> Kobolde in Nordhain", "cnt": 8, "dr": 1.0, "xp": 340, "fixed": True},
-            {"lvl": 2,  "k": "quest", "q": 5261, "z": "Elwynn Forest", "x": 47.6, "y": 35.4, "t": "Eagan Peltskinner: 8 Jungwölfe (Fleisch für Kochen behalten!)", "cnt": 8, "dr": 0.75, "xp": 450},
-            {"lvl": 3,  "k": "quest", "q": 7,    "z": "Elwynn Forest", "x": 49.5, "y": 38.0, "t": "Säuberung der Kobold-Mine (Nordhain)", "cnt": 10, "dr": 1.0, "xp": 620},
-            {"lvl": 4,  "k": "quest", "q": 3904, "z": "Elwynn Forest", "x": 54.0, "y": 44.5, "t": "Millys Ernte + Garrick Schleichfuß (Defias-Weinberg)", "cnt": 8, "dr": 0.9, "xp": 920},
-            {"lvl": 5,  "k": "quest", "q": 60,   "z": "Elwynn Forest", "x": 42.1, "y": 65.9, "t": "Goldhain: Ruhestein setzen, Erste Hilfe & Kochen lernen!", "cnt": 0, "dr": 1.0, "xp": 450, "fixed": True},
-            {"lvl": 6,  "k": "quest", "q": 85,   "z": "Elwynn Forest", "x": 38.6, "y": 81.8, "t": "Fargotiefmine + Koboldkerzen (8 Kerzen, ~65% Drop)", "cnt": 8, "dr": 0.65, "xp": 1150},
-            {"lvl": 7,  "k": "quest", "q": 88,   "z": "Elwynn Forest", "x": 69.5, "y": 79.4, "t": "Prinzessin muss sterben! (Brackwells Kürbisbeet)", "cnt": 1, "dr": 1.0, "xp": 1200},
-            {"lvl": 8,  "k": "quest", "q": 40,   "z": "Elwynn Forest", "x": 74.0, "y": 72.2, "t": "Holzfällerlager des Osttals: Murlocs & Wölfe", "cnt": 10, "dr": 0.60, "xp": 1450},
-            {"lvl": 9,  "k": "quest", "q": 176,  "z": "Elwynn Forest", "x": 27.6, "y": 93.0, "t": "Gesucht: Hogger! (Gruppe oder Kiten -> Lvl 10-11)", "cnt": 1, "dr": 1.0, "xp": 1950},
-            {"lvl": 11, "k": "quest", "q": 109,  "z": "Westfall",      "x": 56.3, "y": 47.5, "t": "Späherkuppe Westfall: Flugpunkt & Eintopf-Quest annehmen!", "cnt": 0, "dr": 1.0, "xp": 850, "fixed": True},
+            {"lvl": 1, "k": "quest", "q": 783, "z": "Elwynn Forest", "x": 48.2, "y": 42.9, "ox": 48.9, "oy": 41.6, "tx": 48.9, "ty": 41.6,
+             "npc": "Hilfssheriff Willem", "tnpc": "Marschall McBride", "t": "Bedrohung von innen",
+             "obj": "Mit Marschall McBride in der Abtei von Nordhain sprechen", "cnt": 0, "dr": 1.0, "xp": 340, "fixed": True,
+             "note": "Startquest direkt vor der Abtei — öffnet die gesamte Nordhain-Kette"},
+            {"lvl": 1, "k": "quest", "q": 7, "z": "Elwynn Forest", "x": 48.9, "y": 41.6, "ox": 49.5, "oy": 38.0, "tx": 48.9, "ty": 41.6,
+             "npc": "Marschall McBride", "tnpc": "Marschall McBride", "t": "Säuberung des Koboldlagers",
+             "obj": "10x Koboldungeziefer nördlich der Abtei besiegen", "cnt": 10, "dr": 1.0, "xp": 620,
+             "note": "Zusammen mit den Wölfen direkt nördlich der Abtei erledigen"},
+            {"lvl": 2, "k": "quest", "q": 5261, "z": "Elwynn Forest", "x": 48.2, "y": 42.9, "ox": 47.6, "oy": 35.4, "tx": 48.9, "ty": 40.1,
+             "npc": "Hilfssheriff Willem", "tnpc": "Eagan Peltskinner", "t": "Eagan Peltskinner -> Wölfe vor der Tür",
+             "obj": "8x Zähes Wolfsfleisch von Jungwölfen/Waldwölfen sammeln", "cnt": 8, "dr": 0.75, "xp": 450,
+             "note": "Überzähliges Fleisch für Kochen aufheben!"},
+            {"lvl": 3, "k": "quest", "q": 15, "z": "Elwynn Forest", "x": 48.9, "y": 41.6, "ox": 50.4, "oy": 31.8, "tx": 48.9, "ty": 41.6,
+             "npc": "Marschall McBride", "tnpc": "Marschall McBride", "t": "Untersuchung der Echokamm-Mine",
+             "obj": "10x Koboldarbeiter an und in der Echokamm-Mine besiegen", "cnt": 10, "dr": 1.0, "xp": 720,
+             "note": "In der Höhle nicht zu tief pullen — schnelle Respawns"},
+            {"lvl": 4, "k": "quest", "q": 3904, "z": "Elwynn Forest", "x": 50.7, "y": 39.3, "ox": 54.0, "oy": 44.5, "tx": 50.7, "ty": 39.3,
+             "npc": "Milly Osworth", "tnpc": "Milly Osworth", "t": "Millys Ernte + Garrick Schleichfuß",
+             "obj": "8x Millys Traubenkisten im Weinberg einsammeln & Garrick Schleichfuß (57.5, 48.2) besiegen", "cnt": 8, "dr": 0.90, "xp": 920,
+             "note": "Garrick steht an der Hütte östlich des Weinbergs (Kopf für Willem mitnehmen!)"},
+            {"lvl": 5, "k": "quest", "q": 60, "z": "Elwynn Forest", "x": 43.3, "y": 65.7, "ox": 38.6, "oy": 81.8, "tx": 43.3, "ty": 65.7,
+             "npc": "William Pestle", "tnpc": "William Pestle", "t": "Koboldkerzen (Goldhain-Runde)",
+             "obj": "8x Große Kerze von Kobolden rund um die Fargotiefmine looten", "cnt": 8, "dr": 0.65, "xp": 1150, "fixed": True,
+             "hearth": {"hub": "Goldhain", "npc": "Gastwirt Farley", "x": 43.8, "y": 65.8},
+             "note": "In Goldhain zuerst Ruhestein setzen, Erste Hilfe (Michelle Belle) & Kochen (Tomas) lernen!"},
+            {"lvl": 6, "k": "quest", "q": 62, "z": "Elwynn Forest", "x": 42.1, "y": 65.9, "ox": 39.2, "oy": 82.3, "tx": 42.1, "ty": 65.9,
+             "npc": "Marschall Dughan", "tnpc": "Marschall Dughan", "t": "Die Fargotiefmine",
+             "obj": "Fargotiefmine bis zum unteren Tunnel erkunden (zusammen mit Koboldkerzen!)", "cnt": 1, "dr": 1.0, "xp": 980,
+             "note": "Unterer Eingang (38.6, 81.8) rein -> nach der Erkundung sofort raus"},
+            {"lvl": 7, "k": "quest", "q": 88, "z": "Elwynn Forest", "x": 34.5, "y": 84.3, "ox": 69.5, "oy": 79.4, "tx": 34.5, "ty": 84.3,
+             "npc": "Ma Stonefield", "tnpc": "Ma Stonefield", "t": "Prinzessin muss sterben!",
+             "obj": "Prinzessin bei Brackwells Kürbisbeet besiegen & Messinghalsband looten", "cnt": 1, "dr": 1.0, "xp": 1200,
+             "note": "Erst die 2 Begleit-Eber einzeln pullen, danach Prinzessin erledigen"},
+            {"lvl": 8, "k": "quest", "q": 40, "z": "Elwynn Forest", "x": 74.0, "y": 72.2, "ox": 76.8, "oy": 78.2, "tx": 74.0, "ty": 72.2,
+             "npc": "Wache Thomas", "tnpc": "Wache Thomas", "t": "Holzfällerlager des Osttals: Murlocs & Wölfe",
+             "obj": "10x Murlocs am Steinhügelsee & Osttal-Wölfe besiegen + Bündel Holz sammeln", "cnt": 10, "dr": 0.60, "xp": 1450,
+             "note": "Murlocs vorsichtig einzeln pullen — hohe Aggro-Reichweite!"},
+            {"lvl": 9, "k": "quest", "q": 176, "z": "Elwynn Forest", "x": 42.1, "y": 65.9, "ox": 27.6, "oy": 93.0, "tx": 42.1, "ty": 65.9,
+             "npc": "Steckbrief (Goldhain)", "tnpc": "Marschall Dughan", "t": "Gesucht: Hogger!",
+             "obj": "Hogger (Stufe 11 Elite) im Südwesten besiegen & Riesen-Gnollklaue looten", "cnt": 1, "dr": 1.0, "xp": 1950,
+             "note": "In 2er-Gruppe oder durch Kiten leicht machbar -> bringt dich auf Stufe 10-11"},
+            {"lvl": 11, "k": "quest", "q": 109, "z": "Westfall", "x": 42.1, "y": 65.9, "ox": 56.3, "oy": 47.5, "tx": 56.3, "ty": 47.5,
+             "npc": "Marschall Dughan", "tnpc": "Gryan Stoutmantle", "t": "Meldung bei Gryan Stoutmantle (Späherkuppe)",
+             "obj": "Nach Westfall zur Späherkuppe laufen, Flugpunkt holen & Westfall-Eintopf annehmen", "cnt": 0, "dr": 1.0, "xp": 850, "fixed": True,
+             "fp": {"hub": "Späherkuppe (Westfall)", "npc": "Flugmeister Thor", "x": 56.5, "y": 52.6},
+             "note": "Übergang in die 12-60 Hauptroute — Flugpunkt Späherkuppe unbedingt aktivieren!"},
         ],
     },
     "dun_morogh": {
@@ -183,12 +222,32 @@ START_ZONES: Dict[str, Dict[str, Any]] = {
         "faction": "Alliance",
         "races": ["Dwarf", "Gnome"],
         "steps": [
-            {"lvl": 1,  "k": "quest", "q": 179,  "z": "Dun Morogh", "x": 29.9, "y": 71.2, "t": "Eisklammtal: Wölfe & Troggs (Fleisch für Kochen sammeln!)", "cnt": 8, "dr": 0.80, "xp": 420, "fixed": True},
-            {"lvl": 3,  "k": "quest", "q": 182,  "z": "Dun Morogh", "x": 22.7, "y": 71.4, "t": "Die Trollhöhle: Frostmähnen-Welpen", "cnt": 10, "dr": 1.0, "xp": 720},
-            {"lvl": 5,  "k": "quest", "q": 384,  "z": "Dun Morogh", "x": 46.7, "y": 53.8, "t": "Kharanos: Ruhestein, Berufe & Bier-Eberrippchen (Kochrezept!)", "cnt": 6, "dr": 0.70, "xp": 980, "fixed": True},
-            {"lvl": 7,  "k": "quest", "q": 312,  "z": "Dun Morogh", "x": 38.5, "y": 54.0, "t": "Tundras Vorräte + Wendigos in der Eisbärenhöhle", "cnt": 10, "dr": 0.65, "xp": 1350},
-            {"lvl": 9,  "k": "quest", "q": 412,  "z": "Dun Morogh", "x": 68.7, "y": 56.0, "t": "Steinbruch Gol'Bolar & Piloten-Quests -> Loch Modan", "cnt": 10, "dr": 0.70, "xp": 1750},
-            {"lvl": 11, "k": "quest", "q": 418,  "z": "Loch Modan", "x": 34.5, "y": 49.0, "t": "Thelsamar: Flugpunkt & Thelsamar-Blutwurst (Kochrezept!)", "cnt": 9, "dr": 0.55, "xp": 1900, "fixed": True},
+            {"lvl": 1, "k": "quest", "q": 179, "z": "Dun Morogh", "x": 29.9, "y": 71.2, "ox": 28.5, "oy": 74.8, "tx": 29.9, "ty": 71.2,
+             "npc": "Sten Stoutarm", "tnpc": "Sten Stoutarm", "t": "Zwergenausstattung (Wölfe im Eisklammtal)",
+             "obj": "8x Zähes Wolfsfleisch von zottigen Wölfen sammeln", "cnt": 8, "dr": 0.80, "xp": 420, "fixed": True,
+             "note": "Überschüssiges Fleisch für Kochen in Kharanos aufheben!"},
+            {"lvl": 3, "k": "quest", "q": 182, "z": "Dun Morogh", "x": 25.0, "y": 75.7, "ox": 22.7, "oy": 71.4, "tx": 25.0, "ty": 75.7,
+             "npc": "Grelin Whitebeard", "tnpc": "Grelin Whitebeard", "t": "Die Trollhöhle (Frostmähnen-Welpen)",
+             "obj": "10x Frostmähnen-Trollwelpen südwestlich im Eisklammtal besiegen", "cnt": 10, "dr": 1.0, "xp": 720,
+             "note": "Danach Folgequest zum Tunnel Richtung Kharanos mitnehmen"},
+            {"lvl": 5, "k": "quest", "q": 384, "z": "Dun Morogh", "x": 46.7, "y": 53.8, "ox": 44.5, "oy": 56.5, "tx": 46.7, "ty": 53.8,
+             "npc": "Ragnar Donnerbräu", "tnpc": "Ragnar Donnerbräu", "t": "Bier-Eberrippchen (Kharanos-Hub)",
+             "obj": "6x Felsklauen-Eberrippen sammeln & 1x Rhapsodiemalz beim Gastwirt kaufen", "cnt": 6, "dr": 0.70, "xp": 980, "fixed": True,
+             "hearth": {"hub": "Kharanos", "npc": "Gastwirt Belm", "x": 47.4, "y": 52.5},
+             "note": "Gibt das wichtige Kochrezept 'Bier-Eberrippchen'! In Kharanos Berufe & Erste Hilfe lernen"},
+            {"lvl": 7, "k": "quest", "q": 312, "z": "Dun Morogh", "x": 34.6, "y": 51.6, "ox": 38.5, "oy": 54.0, "tx": 34.6, "ty": 51.6,
+             "npc": "Tundra MacGrann", "tnpc": "Tundra MacGrann", "t": "Tundras Vorräte + Wendigos",
+             "obj": "MacGranns Vorratskiste aus der Eisbärenhöhle holen & Wendigos besiegen", "cnt": 10, "dr": 0.65, "xp": 1350,
+             "note": "Alt-Eisbart weglocken oder besiegen, bevor du die Kiste öffnest"},
+            {"lvl": 9, "k": "quest", "q": 412, "z": "Dun Morogh", "x": 68.7, "y": 56.0, "ox": 71.2, "oy": 52.8, "tx": 68.7, "ty": 56.0,
+             "npc": "Senator Mehr Steinherz", "tnpc": "Pilot Bellowfiz", "t": "Steinbruch Gol'Bolar & Piloten-Quests",
+             "obj": "10x Steinbruch-Troggs besiegen & Piloten-Ersatzteile bergen", "cnt": 10, "dr": 0.70, "xp": 1750,
+             "note": "Danach über das Nordtor direkt Richtung Loch Modan weiterreisen"},
+            {"lvl": 11, "k": "quest", "q": 418, "z": "Loch Modan", "x": 34.5, "y": 49.0, "ox": 37.0, "oy": 44.5, "tx": 34.5, "ty": 49.0,
+             "npc": "Vidra Ofenheiz", "tnpc": "Vidra Ofenheiz", "t": "Thelsamar-Blutwurst (Loch Modan)",
+             "obj": "3x Ebergedärme, 3x Bärenfleisch & 3x Spinnenichor sammeln", "cnt": 9, "dr": 0.55, "xp": 1900, "fixed": True,
+             "fp": {"hub": "Thelsamar (Loch Modan)", "npc": "Flugmeister Thorgrum Borrelson", "x": 33.9, "y": 50.9},
+             "note": "Belohnung: Kochrezept Thelsamar-Blutwurst! Danach per Tiefenbahn nach Sturmwind/Westfall"},
         ],
     },
     "teldrassil": {
@@ -196,12 +255,32 @@ START_ZONES: Dict[str, Dict[str, Any]] = {
         "faction": "Alliance",
         "races": ["Night Elf"],
         "steps": [
-            {"lvl": 1,  "k": "quest", "q": 456,  "z": "Teldrassil", "x": 58.7, "y": 44.3, "t": "Laubschattental: Nachtsäbler & Eber", "cnt": 8, "dr": 1.0, "xp": 410, "fixed": True},
-            {"lvl": 3,  "k": "quest", "q": 916,  "z": "Teldrassil", "x": 57.8, "y": 35.0, "t": "Waldweber-Gift (10 Giftbeutel, ~65% Drop)", "cnt": 10, "dr": 0.65, "xp": 780},
-            {"lvl": 5,  "k": "quest", "q": 2159, "z": "Teldrassil", "x": 55.6, "y": 59.8, "t": "Dolanaar: Ruhestein, Kochen/Angeln/Erste Hilfe lernen", "cnt": 0, "dr": 1.0, "xp": 650, "fixed": True},
-            {"lvl": 7,  "k": "quest", "q": 488,  "z": "Teldrassil", "x": 60.4, "y": 56.3, "t": "Zenns Gebot (Eulen/Säbler/Spinnen effizient kombinieren)", "cnt": 9, "dr": 0.60, "xp": 1350},
-            {"lvl": 9,  "k": "quest", "q": 932,  "z": "Teldrassil", "x": 45.0, "y": 58.0, "t": "Gewundener Hass (Lord Melenas) + Relikte des Erwachens", "cnt": 5, "dr": 0.9, "xp": 1800},
-            {"lvl": 11, "k": "quest", "q": 983,  "z": "Darkshore",  "x": 37.0, "y": 44.0, "t": "Auberdine (Dunkelküste): Flugpunkt & Hafen-Quest-Hub", "cnt": 6, "dr": 0.70, "xp": 1650, "fixed": True},
+            {"lvl": 1, "k": "quest", "q": 456, "z": "Teldrassil", "x": 58.7, "y": 44.3, "ox": 60.2, "oy": 41.5, "tx": 58.7, "ty": 44.3,
+             "npc": "Konservator Ilthalaine", "tnpc": "Konservator Ilthalaine", "t": "Das Gleichgewicht der Natur",
+             "obj": "7x Junger Nachtsäbler & 4x Junger Disteleber im Laubschattental besiegen", "cnt": 11, "dr": 1.0, "xp": 410, "fixed": True,
+             "note": "Erste Runde direkt vor dem Startpunkt — sofort Folgequest annehmen"},
+            {"lvl": 3, "k": "quest", "q": 916, "z": "Teldrassil", "x": 57.8, "y": 41.6, "ox": 57.8, "oy": 35.0, "tx": 57.8, "ty": 41.6,
+             "npc": "Gilshalan Windwandler", "tnpc": "Gilshalan Windwandler", "t": "Waldweber-Gift",
+             "obj": "10x Waldweber-Giftbeutel von Spinnen in der nördlichen Höhle sammeln", "cnt": 10, "dr": 0.65, "xp": 780,
+             "note": "Am Höhleneingang kämpfen, um Doppel-Pulls zu vermeiden"},
+            {"lvl": 5, "k": "quest", "q": 2159, "z": "Teldrassil", "x": 55.6, "y": 59.8, "ox": 55.6, "oy": 59.8, "tx": 55.6, "ty": 59.8,
+             "npc": "Gastwirt Keldamyr", "tnpc": "Gastwirt Keldamyr", "t": "Dolanaar-Lieferung & Berufs-Setup",
+             "obj": "Lieferung in Dolanaar abgeben, Ruhestein setzen & Kochen/Angeln/Erste Hilfe lernen", "cnt": 0, "dr": 1.0, "xp": 650, "fixed": True,
+             "hearth": {"hub": "Dolanaar", "npc": "Gastwirt Keldamyr", "x": 55.6, "y": 59.8},
+             "note": "Alle Quests in Dolanaar gebündelt annehmen, bevor du nach Osten ziehst"},
+            {"lvl": 7, "k": "quest", "q": 488, "z": "Teldrassil", "x": 60.4, "y": 56.3, "ox": 62.5, "oy": 52.0, "tx": 60.4, "ty": 56.3,
+             "npc": "Zenn Faulhuf", "tnpc": "Zenn Faulhuf", "t": "Zenns Gebot (Sammel-Schleife)",
+             "obj": "3x Nachtsäblerzahn, 3x Strigideulenfeder & 3x Waldweberseide sammeln", "cnt": 9, "dr": 0.60, "xp": 1350,
+             "note": "Perfekt kombinierbar mit den Smaragd-Traumfänger- & Furbolg-Quests"},
+            {"lvl": 9, "k": "quest", "q": 932, "z": "Teldrassil", "x": 55.6, "y": 56.9, "ox": 50.8, "oy": 50.6, "tx": 55.6, "ty": 56.9,
+             "npc": "Tallonkai Flinkwurzel", "tnpc": "Tallonkai Flinkwurzel", "t": "Gewundener Hass (Lord Melenas)",
+             "obj": "Lord Melenas in der Höhle bei (50.8, 50.6) besiegen & Kopf looten", "cnt": 5, "dr": 0.90, "xp": 1800,
+             "note": "Danach nach Darnassus -> Portal nach Rut'theran -> Schiff nach Auberdine"},
+            {"lvl": 11, "k": "quest", "q": 983, "z": "Darkshore", "x": 37.0, "y": 44.0, "ox": 36.2, "oy": 49.5, "tx": 37.0, "ty": 44.0,
+             "npc": "Gwennyth Bly'Leggonde", "tnpc": "Gwennyth Bly'Leggonde", "t": "Auberdine-Hafen: Summbox 827",
+             "obj": "6x Kriecherbeine am Strand südlich von Auberdine sammeln", "cnt": 6, "dr": 0.70, "xp": 1650, "fixed": True,
+             "fp": {"hub": "Auberdine (Dunkelküste)", "npc": "Flugmeister Caylais Mondfeder", "x": 36.3, "y": 45.6},
+             "note": "Flugpunkt Auberdine holen -> Schiff nach Menethil/Westfall für die 12-60 Hauptroute"},
         ],
     },
     "durotar": {
@@ -209,12 +288,34 @@ START_ZONES: Dict[str, Dict[str, Any]] = {
         "faction": "Horde",
         "races": ["Orc", "Troll"],
         "steps": [
-            {"lvl": 1,  "k": "quest", "q": 4641, "z": "Durotar", "x": 43.3, "y": 68.5, "t": "Tal der Prüfungen: Eber, Skorpide & Sarkoth", "cnt": 10, "dr": 0.75, "xp": 540, "fixed": True},
-            {"lvl": 4,  "k": "quest", "q": 792,  "z": "Durotar", "x": 42.6, "y": 54.0, "t": "Brennende Klinge in der Höhle -> Auf nach Klingenhügel", "cnt": 12, "dr": 0.85, "xp": 890},
-            {"lvl": 6,  "k": "quest", "q": 784,  "z": "Durotar", "x": 51.9, "y": 43.5, "t": "Klingenhügel: Berufe & Kochen/Erste Hilfe lernen + Sen'jin", "cnt": 10, "dr": 0.70, "xp": 1150, "fixed": True},
-            {"lvl": 8,  "k": "quest", "q": 815,  "z": "Durotar", "x": 62.0, "y": 82.0, "t": "Echoinseln: Raptoreneier & Zalazane (hohe XP-Dichte!)", "cnt": 10, "dr": 0.65, "xp": 1650},
-            {"lvl": 10, "k": "quest", "q": 835,  "z": "Durotar", "x": 52.0, "y": 27.0, "t": "Schädelspalter-Höhle + Orgrimmar Flugpunkt -> Wegekreuz", "cnt": 10, "dr": 0.70, "xp": 1950},
-            {"lvl": 12, "k": "quest", "q": 844,  "z": "The Barrens", "x": 51.5, "y": 30.3, "t": "Das Wegekreuz (Brachland): Ruhestein & alle Quests annehmen", "cnt": 7, "dr": 0.65, "xp": 1750, "fixed": True},
+            {"lvl": 1, "k": "quest", "q": 4641, "z": "Durotar", "x": 43.3, "y": 68.5, "ox": 42.1, "oy": 63.8, "tx": 43.3, "ty": 68.5,
+             "npc": "Kaltunk -> Gornek", "tnpc": "Gornek", "t": "Euer Platz in der Welt -> Eber & Skorpide",
+             "obj": "10x Gesprenkelte Eber & Skorpide im Tal der Prüfungen besiegen + Sarkoth (40.6, 67.1)", "cnt": 10, "dr": 0.75, "xp": 540, "fixed": True,
+             "note": "Sarkoths Klaue beim Skorpiden-Plateau direkt westlich mitnehmen!"},
+            {"lvl": 4, "k": "quest", "q": 792, "z": "Durotar", "x": 42.8, "y": 69.1, "ox": 42.6, "oy": 54.0, "tx": 42.8, "ty": 69.1,
+             "npc": "Zureetha Fargaze", "tnpc": "Zureetha Fargaze", "t": "Üble Familiare (Brennende Klinge)",
+             "obj": "12x Üble Familiare vor & in der Höhle der Brennenden Klinge besiegen", "cnt": 12, "dr": 0.85, "xp": 890,
+             "note": "Danach über das Osttor direkt weiter nach Klingenhügel"},
+            {"lvl": 6, "k": "quest", "q": 784, "z": "Durotar", "x": 51.9, "y": 43.5, "ox": 57.5, "oy": 54.8, "tx": 51.9, "ty": 43.5,
+             "npc": "Gar'Thok", "tnpc": "Gar'Thok", "t": "Vernichtet die Verräter (Burg Tiragarde)",
+             "obj": "10x Kul-Tiras-Matrosen & Seesoldaten in Burg Tiragarde besiegen", "cnt": 10, "dr": 0.70, "xp": 1150, "fixed": True,
+             "hearth": {"hub": "Klingenhügel", "npc": "Gastwirt Grosk", "x": 51.5, "y": 41.6},
+             "note": "In Klingenhügel Ruhestein setzen, Berufe & Erste Hilfe lernen + Sen'jin-Quests mitnehmen"},
+            {"lvl": 8, "k": "quest", "q": 815, "z": "Durotar", "x": 55.9, "y": 74.7, "ox": 62.0, "oy": 82.0, "tx": 55.9, "ty": 74.7,
+             "npc": "Meister Gadrin (Sen'jin)", "tnpc": "Meister Gadrin", "t": "Echoinseln: Raptoreneier & Zalazane",
+             "obj": "10x Tiger/Raptoreneier einsammeln & Zalazane (67.4, 86.5) besiegen", "cnt": 10, "dr": 0.65, "xp": 1650,
+             "note": "Alle Echoinsel-Quests aus Sen'jin zusammen annehmen — extrem hohe XP-Dichte!"},
+            {"lvl": 10, "k": "quest", "q": 835, "z": "Durotar", "x": 51.9, "y": 43.5, "ox": 52.0, "oy": 27.0, "tx": 51.9, "ty": 43.5,
+             "npc": "Orgnil Seelennarbe", "tnpc": "Thrall / Orgnil", "t": "Schädelspalter-Höhle & Orgrimmar-Flugpunkt",
+             "obj": "10x Brennende-Klinge-Kultisten in der Schädelspalter-Höhle besiegen", "cnt": 10, "dr": 0.70, "xp": 1950,
+             "fp": {"hub": "Orgrimmar", "npc": "Flugmeister Doras", "x": 45.2, "y": 63.8},
+             "note": "In Orgrimmar Klassenlehrer besuchen & Flugpunkt aktivieren -> weiter ins Brachland"},
+            {"lvl": 12, "k": "quest", "q": 844, "z": "The Barrens", "x": 51.5, "y": 30.3, "ox": 50.8, "oy": 26.5, "tx": 51.5, "ty": 30.3,
+             "npc": "Sergra Dunkeldorn", "tnpc": "Sergra Dunkeldorn", "t": "Ebenenschreiter-Bedrohung (Wegekreuz)",
+             "obj": "7x Ebenenschreiterschnabel rund um das Wegekreuz sammeln", "cnt": 7, "dr": 0.65, "xp": 1750, "fixed": True,
+             "hearth": {"hub": "Das Wegekreuz", "npc": "Gastwirt Boorand", "x": 52.0, "y": 29.9},
+             "fp": {"hub": "Das Wegekreuz", "npc": "Flugmeister Devrak", "x": 51.5, "y": 30.3},
+             "note": "Ruhestein & Flugpunkt im Wegekreuz setzen -> alle Quests für die erste Schleife annehmen!"},
         ],
     },
     "mulgore": {
@@ -222,11 +323,30 @@ START_ZONES: Dict[str, Dict[str, Any]] = {
         "faction": "Horde",
         "races": ["Tauren"],
         "steps": [
-            {"lvl": 1,  "k": "quest", "q": 747,  "z": "Mulgore", "x": 44.9, "y": 77.1, "t": "Camp Narache: Ebenenschreiter & Pumas (Fleisch für Kochen!)", "cnt": 10, "dr": 0.80, "xp": 500, "fixed": True},
-            {"lvl": 4,  "k": "quest", "q": 750,  "z": "Mulgore", "x": 50.0, "y": 81.0, "t": "Dornennarben-Stacheleber -> Auf nach Dorf der Bluthufe", "cnt": 10, "dr": 0.85, "xp": 860},
-            {"lvl": 6,  "k": "quest", "q": 766,  "z": "Mulgore", "x": 47.0, "y": 60.5, "t": "Dorf der Bluthufe: Berufe, Angeln & Mazzranache", "cnt": 6, "dr": 0.60, "xp": 1250, "fixed": True},
-            {"lvl": 9,  "k": "quest", "q": 772,  "z": "Mulgore", "x": 59.0, "y": 25.0, "t": "Venture Co. Mine & Donnerfels Flugpunkt -> Wegekreuz", "cnt": 12, "dr": 0.75, "xp": 1850},
-            {"lvl": 12, "k": "quest", "q": 844,  "z": "The Barrens", "x": 51.5, "y": 30.3, "t": "Das Wegekreuz (Brachland): Ruhestein & Haupt-Questschleife", "cnt": 7, "dr": 0.65, "xp": 1750, "fixed": True},
+            {"lvl": 1, "k": "quest", "q": 747, "z": "Mulgore", "x": 44.9, "y": 77.1, "ox": 47.2, "oy": 78.5, "tx": 44.9, "ty": 77.1,
+             "npc": "Grull Falkenwind", "tnpc": "Grull Falkenwind", "t": "Die Jagd beginnt (Camp Narache)",
+             "obj": "7x Ebenenschreiterfleisch & 7x Ebenenschreiterfedern sammeln", "cnt": 10, "dr": 0.80, "xp": 500, "fixed": True,
+             "note": "Zusätzliches Fleisch für Kochen aufheben!"},
+            {"lvl": 4, "k": "quest", "q": 750, "z": "Mulgore", "x": 44.5, "y": 76.5, "ox": 50.0, "oy": 81.0, "tx": 44.5, "ty": 76.5,
+             "npc": "Häuptling Falkenwind", "tnpc": "Häuptling Falkenwind", "t": "Dornennarben-Stacheleber -> Bluthufe",
+             "obj": "10x Stacheleber bei der Dornennarbe besiegen & Wasserquelle untersuchen", "cnt": 10, "dr": 0.85, "xp": 860,
+             "note": "Danach die Lieferquest Richtung Dorf der Bluthufe mitnehmen"},
+            {"lvl": 6, "k": "quest", "q": 766, "z": "Mulgore", "x": 47.0, "y": 60.5, "ox": 49.5, "oy": 53.0, "tx": 47.0, "ty": 60.5,
+             "npc": "Maur Regenrufer", "tnpc": "Maur Regenrufer", "t": "Mazzranache & Dorf der Bluthufe",
+             "obj": "4 Tierzutaten (Wolfsherz, Pumafemur, Schreitermagen, Swoop-Galle) sammeln", "cnt": 6, "dr": 0.60, "xp": 1250, "fixed": True,
+             "hearth": {"hub": "Dorf der Bluthufe", "npc": "Gastwirt Kauth", "x": 46.6, "y": 61.1},
+             "note": "In Bluthufe Ruhestein setzen + Berufe, Kochen, Angeln & Erste Hilfe lernen"},
+            {"lvl": 9, "k": "quest", "q": 772, "z": "Mulgore", "x": 47.5, "y": 60.2, "ox": 59.0, "oy": 25.0, "tx": 47.5, "ty": 60.2,
+             "npc": "Ruul Eichenhuf", "tnpc": "Ruul Eichenhuf", "t": "Venture Co. Mine & Donnerfels",
+             "obj": "12x Venture-Co.-Arbeiter & Vorarbeiter Fizsprocket in der Mine besiegen", "cnt": 12, "dr": 0.75, "xp": 1850,
+             "fp": {"hub": "Donnerfels", "npc": "Flugmeister Tal", "x": 47.0, "y": 49.8},
+             "note": "In Donnerfels Flugpunkt holen, Lehrer besuchen & nach Osten ins Brachland laufen"},
+            {"lvl": 12, "k": "quest", "q": 844, "z": "The Barrens", "x": 51.5, "y": 30.3, "ox": 50.8, "oy": 26.5, "tx": 51.5, "ty": 30.3,
+             "npc": "Sergra Dunkeldorn", "tnpc": "Sergra Dunkeldorn", "t": "Ebenenschreiter-Bedrohung (Wegekreuz)",
+             "obj": "7x Ebenenschreiterschnabel sammeln & Wegekreuz-Schleife starten", "cnt": 7, "dr": 0.65, "xp": 1750, "fixed": True,
+             "hearth": {"hub": "Das Wegekreuz", "npc": "Gastwirt Boorand", "x": 52.0, "y": 29.9},
+             "fp": {"hub": "Das Wegekreuz", "npc": "Flugmeister Devrak", "x": 51.5, "y": 30.3},
+             "note": "Übergang in die 12-60 Hauptroute im Brachland"},
         ],
     },
     "tirisfal": {
@@ -234,11 +354,29 @@ START_ZONES: Dict[str, Dict[str, Any]] = {
         "faction": "Horde",
         "races": ["Undead"],
         "steps": [
-            {"lvl": 1,  "k": "quest", "q": 363,  "z": "Tirisfal Glades", "x": 30.8, "y": 66.2, "t": "Todesend: Geistlose Zombies & Nachtweber", "cnt": 10, "dr": 0.85, "xp": 520, "fixed": True},
-            {"lvl": 4,  "k": "quest", "q": 3902, "z": "Tirisfal Glades", "x": 36.0, "y": 62.0, "t": "Scharlachrote in Todesend -> Auf nach Brill", "cnt": 10, "dr": 0.80, "xp": 890},
-            {"lvl": 6,  "k": "quest", "q": 367,  "z": "Tirisfal Glades", "x": 60.6, "y": 51.8, "t": "Brill: Ruhestein, Berufe & Eine neue Seuche", "cnt": 8, "dr": 0.65, "xp": 1250, "fixed": True},
-            {"lvl": 9,  "k": "quest", "q": 374,  "z": "Tirisfal Glades", "x": 79.0, "y": 55.0, "t": "Scharlachrote Höfe + Unterstadt -> Zeppelin Orgrimmar / Silberwald", "cnt": 10, "dr": 0.70, "xp": 1850},
-            {"lvl": 12, "k": "quest", "q": 421,  "z": "Silverpine Forest", "x": 45.6, "y": 42.6, "t": "Das Grabmal (Silberwald): Flugpunkt & Questschleife / Brachland", "cnt": 8, "dr": 0.75, "xp": 1900, "fixed": True},
+            {"lvl": 1, "k": "quest", "q": 363, "z": "Tirisfal Glades", "x": 30.8, "y": 66.2, "ox": 33.5, "oy": 64.5, "tx": 30.8, "ty": 66.2,
+             "npc": "Schattenpriester Sarvis", "tnpc": "Schattenpriester Sarvis", "t": "Erwachen -> Geistlose Zombies & Nachtweber",
+             "obj": "10x Geistlose Zombies & Klapperskelette rund um Todesend besiegen", "cnt": 10, "dr": 0.85, "xp": 520, "fixed": True,
+             "note": "Nachtweberspinnen direkt im Norden mitnehmen"},
+            {"lvl": 4, "k": "quest", "q": 3902, "z": "Tirisfal Glades", "x": 32.2, "y": 66.0, "ox": 36.0, "oy": 62.0, "tx": 32.2, "ty": 66.0,
+             "npc": "Todeswache Saltain", "tnpc": "Todeswache Saltain", "t": "Die Scharlachroten in Todesend",
+             "obj": "10x Scharlachrote Konvertiten & Initianden im Ostlager besiegen", "cnt": 10, "dr": 0.80, "xp": 890,
+             "note": "Danach die Straße nach Osten Richtung Brill folgen"},
+            {"lvl": 6, "k": "quest", "q": 367, "z": "Tirisfal Glades", "x": 60.6, "y": 51.8, "ox": 56.5, "oy": 48.0, "tx": 60.6, "ty": 51.8,
+             "npc": "Apotheker Johaan", "tnpc": "Apotheker Johaan", "t": "Eine neue Seuche (Brill-Hub)",
+             "obj": "8x Blut von Decrepit-Fledermäusen & Hunden westlich von Brill sammeln", "cnt": 8, "dr": 0.65, "xp": 1250, "fixed": True,
+             "hearth": {"hub": "Brill", "npc": "Gastwirtin Renee", "x": 61.7, "y": 52.0},
+             "note": "In Brill Ruhestein setzen + Berufe, Kochen & Erste Hilfe lernen"},
+            {"lvl": 9, "k": "quest", "q": 374, "z": "Tirisfal Glades", "x": 60.9, "y": 52.1, "ox": 79.0, "oy": 55.0, "tx": 60.9, "ty": 52.1,
+             "npc": "Todeswache Burgess", "tnpc": "Todeswache Burgess", "t": "Beweis des Ablebens (Scharlachrote Höfe)",
+             "obj": "10x Scharlachrote Insignien bei den östlichen Höfen & Turm looten", "cnt": 10, "dr": 0.70, "xp": 1850,
+             "fp": {"hub": "Unterstadt", "npc": "Flugmeister Michael Garrett", "x": 63.3, "y": 48.5},
+             "note": "Danach Flugpunkt Unterstadt holen (Zeppelin nach Orgrimmar steht direkt vor Brill!)"},
+            {"lvl": 12, "k": "quest", "q": 421, "z": "Silverpine Forest", "x": 45.6, "y": 42.6, "ox": 48.5, "oy": 38.0, "tx": 45.6, "ty": 42.6,
+             "npc": "Hoch-Exekutor Hadrec", "tnpc": "Hoch-Exekutor Hadrec", "t": "Beweist Euren Wert (Das Grabmal)",
+             "obj": "8x Mondzorn-Worgen besiegen -> danach Zeppelin nach Orgrimmar / Brachland", "cnt": 8, "dr": 0.75, "xp": 1900, "fixed": True,
+             "fp": {"hub": "Das Grabmal (Silberwald)", "npc": "Flugmeister Karos Razok", "x": 45.6, "y": 42.6},
+             "note": "Flugpunkt Grabmal sichern -> per Zeppelin nach Orgrimmar für die schnelle Brachland-Route"},
         ],
     },
 }
@@ -249,50 +387,205 @@ START_ZONES: Dict[str, Dict[str, Any]] = {
 
 MAIN_ROUTES: Dict[str, List[Dict[str, Any]]] = {
     "Alliance": [
-        {"lvl": 12, "k": "quest", "q": 38,   "z": "Westfall",           "x": 56.3, "y": 47.5, "t": "Westfall-Eintopf (Kochrezept!) + Defias-Kopftücher (65% Drop)", "cnt": 15, "dr": 0.65, "xp": 2400},
-        {"lvl": 14, "k": "quest", "q": 153,  "z": "Westfall",           "x": 45.0, "y": 69.0, "t": "Goretusk-Leberpastete (Kochrezept!) + Erntewächter", "cnt": 16, "dr": 0.55, "xp": 2900},
-        {"lvl": 16, "k": "quest", "q": 244,  "z": "Redridge Mountains", "x": 30.8, "y": 59.8, "t": "Seenhain: Flugpunkt, Rotkammgulasch (Kochrezept!) & Gnolle", "cnt": 12, "dr": 0.60, "xp": 3300},
-        {"lvl": 18, "k": "dungeon","inst":"dm","z": "Westfall",         "x": 42.5, "y": 71.7, "t": "Todesminen-Komplettlauf (alle 5 Quests vorher einsammeln!)", "cnt": 5, "dr": 1.0, "xp": 8500, "fixed": True},
-        {"lvl": 20, "k": "quest", "q": 129,  "z": "Redridge Mountains", "x": 30.8, "y": 59.8, "t": "Schwarzfels-Orks & Burg Steinwacht", "cnt": 14, "dr": 0.75, "xp": 4100},
-        {"lvl": 22, "k": "quest", "q": 56,   "z": "Duskwood",           "x": 77.5, "y": 44.3, "t": "Dunkelhain: Nachtwache, Spinnen & Wölfe (Gewürztes Wolfsfleisch!)", "cnt": 15, "dr": 0.65, "xp": 4900},
-        {"lvl": 24, "k": "quest", "q": 276,  "z": "Wetlands",           "x": 9.5,  "y": 59.7, "t": "Hafen von Menethil: Krokilisken (Krokiliskensteak Rezept!) & Gnolle", "cnt": 12, "dr": 0.60, "xp": 5400},
-        {"lvl": 26, "k": "quest", "q": 173,  "z": "Duskwood",           "x": 18.0, "y": 56.0, "t": "Rabenflucht-Friedhof: Untote, Morbent Fel & Stalvan-Kette", "cnt": 16, "dr": 0.75, "xp": 6200},
-        {"lvl": 28, "k": "quest", "q": 1007, "z": "Ashenvale",          "x": 34.4, "y": 48.0, "t": "Astranaar: Flugpunkt, Satyrn & Tiefschwarze Grotte Quests", "cnt": 12, "dr": 0.70, "xp": 6600},
-        {"lvl": 30, "k": "quest", "q": 1104, "z": "Thousand Needles",   "x": 78.0, "y": 77.0, "t": "Schimmernde Ebene: Alle 6 Rennbahn-Quests in EINER Schleife!", "cnt": 20, "dr": 0.55, "xp": 9800, "fixed": True},
-        {"lvl": 32, "k": "quest", "q": 583,  "z": "Stranglethorn Vale", "x": 35.6, "y": 10.5, "t": "Nesingwarys Expedition: Tiger, Panther & Raptoren (Stufe 1-3)", "cnt": 30, "dr": 1.0, "xp": 11200},
-        {"lvl": 35, "k": "quest", "q": 6624, "z": "Dustwallow Marsh",   "x": 67.5, "y": 49.0, "t": "Theramore: Erste Hilfe Triage (225->300!) + Nat Pagle Angeln (225->300!)", "cnt": 15, "dr": 1.0, "xp": 6200, "fixed": True},
-        {"lvl": 37, "k": "dungeon","inst":"sm","z": "Tirisfal Glades",  "x": 85.2, "y": 32.5, "t": "Scharlachrotes Kloster (Bibliothek/Waffenkammer/Kathedrale + Quests)", "cnt": 4, "dr": 1.0, "xp": 14500, "fixed": True},
-        {"lvl": 40, "k": "quest", "q": 576,  "z": "Stranglethorn Vale", "x": 27.5, "y": 77.0, "t": "Beutebucht + 60% Reittier kaufen! Blutsegelbukaniere & Zanzil", "cnt": 18, "dr": 0.65, "xp": 12000, "fixed": True},
-        {"lvl": 43, "k": "quest", "q": 1707, "z": "Tanaris",            "x": 51.5, "y": 28.0, "t": "Gadgetzan: Ruhestein, Muschelette (Kochen 225->300!) & Piraten", "cnt": 20, "dr": 0.65, "xp": 13500},
-        {"lvl": 45, "k": "dungeon","inst":"zf","z": "Tanaris",          "x": 38.7, "y": 20.0, "t": "Zul'Farrak-Komplettlauf (alle 6 ZF-Quests inkl. Karotte am Stiel!)", "cnt": 6, "dr": 1.0, "xp": 19500, "fixed": True},
-        {"lvl": 47, "k": "quest", "q": 2866, "z": "Feralas",            "x": 30.2, "y": 43.2, "t": "Mondfederfeste: Yetis, Gnoll-Lager & Nistgipfel-Hinterland", "cnt": 18, "dr": 0.65, "xp": 15200},
-        {"lvl": 50, "k": "quest", "q": 4493, "z": "Un'Goro Crater",     "x": 43.5, "y": 7.0,  "t": "Marshals Zuflucht: Kristalle, Dinos & Affen (beste 50-54 XP/Std!)", "cnt": 24, "dr": 0.70, "xp": 22000, "fixed": True},
-        {"lvl": 53, "k": "quest", "q": 5155, "z": "Felwood",            "x": 62.5, "y": 24.2, "t": "Teufelswald: Holzschlundfeste-Ruf + Korrumpierte Bären/Wölfe", "cnt": 20, "dr": 0.75, "xp": 18500},
-        {"lvl": 55, "k": "quest", "q": 5092, "z": "Western Plaguelands","x": 43.0, "y": 84.5, "t": "Zugwindlager: 4 Geißelkessel-Kette (riesige XP-Kette!)", "cnt": 20, "dr": 0.80, "xp": 24000},
-        {"lvl": 57, "k": "dungeon","inst":"brd","z":"Burning Steppes",  "x": 29.4, "y": 38.2, "t": "Schwarzfelstiefen: MC-Attunement + Onyxia-Pre + BiS-Quests", "cnt": 5, "dr": 1.0, "xp": 26000, "fixed": True},
-        {"lvl": 59, "k": "quest", "q": 5211, "z": "Eastern Plaguelands","x": 81.6, "y": 59.8, "t": "Kapelle des hoffnungsvollen Lichts + Winterquell -> Level 60!", "cnt": 15, "dr": 0.80, "xp": 24000, "fixed": True},
+        {"lvl": 12, "k": "quest", "q": 38, "z": "Westfall", "x": 56.4, "y": 30.5, "ox": 52.5, "oy": 36.0, "tx": 56.4, "ty": 30.5,
+         "npc": "Salma Saldean", "tnpc": "Salma Saldean", "t": "Westfall-Eintopf & Defias-Kopftücher",
+         "obj": "Je 3x Okra, Geierfleisch, Blutschnauze & Murloc-Auge + 15x Rote Defias-Kopftücher sammeln", "cnt": 15, "dr": 0.65, "xp": 2400,
+         "note": "Gibt das Kochrezept Westfall-Eintopf! Zutaten können auch per AH-Boost gekauft werden"},
+        {"lvl": 14, "k": "quest", "q": 153, "z": "Westfall", "x": 56.3, "y": 47.5, "ox": 45.0, "oy": 69.0, "tx": 56.3, "ty": 47.5,
+         "npc": "Gryan Stoutmantle", "tnpc": "Gryan Stoutmantle", "t": "Die Volksmiliz & Goretusk-Leberpastete",
+         "obj": "Defias-Plünderer bei Mondbruch & Erntewächter auf den Feldern besiegen + 8x Eberlebern", "cnt": 16, "dr": 0.55, "xp": 2900,
+         "note": "Lebern bei Salma Saldean für Kochrezept abgeben; öffnet die Todesminen-Questkette"},
+        {"lvl": 16, "k": "quest", "q": 244, "z": "Redridge Mountains", "x": 30.8, "y": 59.8, "ox": 34.5, "oy": 68.0, "tx": 30.8, "ty": 59.8,
+         "npc": "Wache Parker", "tnpc": "Chefkoch Grual / Marschall Marris", "t": "Seenhain: Gnolle & Rotkammgulasch",
+         "obj": "12x Gnolle südlich der Brücke besiegen + Kondorfleisch/Spinnenfleisch für Rotkammgulasch", "cnt": 12, "dr": 0.60, "xp": 3300,
+         "fp": {"hub": "Seenhain (Rotkammgebirge)", "npc": "Flugmeister Ariena Sturmfeind", "x": 30.6, "y": 59.4},
+         "note": "Flugpunkt Seenhain holen! Rotkammgulasch gibt Kochrezept + Buff-Food"},
+        {"lvl": 18, "k": "dungeon", "inst": "dm", "z": "Westfall", "x": 42.5, "y": 71.7, "ox": 42.5, "oy": 71.7,
+         "npc": "Gryan Stoutmantle / Sturmwind", "t": "Todesminen-Komplettlauf (alle 5 Quests vorher einsammeln!)",
+         "obj": "Alle 5 DM-Quests (VanCleef, Defias-Bruderschaft, Oh Brother, Rote Seidenkopftücher, Unterirdischer Angriff) abschließen", "cnt": 5, "dr": 1.0, "xp": 8500, "fixed": True,
+         "note": "Vor dem Betreten in Westfall & Sturmwind (Zwergendistrikt) alle 5 Quests holen!"},
+        {"lvl": 20, "k": "quest", "q": 129, "z": "Redridge Mountains", "x": 30.8, "y": 59.8, "ox": 62.5, "oy": 43.0, "tx": 30.8, "ty": 59.8,
+         "npc": "Marschall Marris", "tnpc": "Marschall Marris", "t": "Schwarzfels-Orks & Burg Steinwacht",
+         "obj": "14x Schwarzfels-Orks rund um den Immerruhsee & Burg Steinwacht besiegen", "cnt": 14, "dr": 0.75, "xp": 4100,
+         "note": "Gute Gruppe für Burg Steinwacht spart enorm viel Zeit"},
+        {"lvl": 22, "k": "quest", "q": 56, "z": "Duskwood", "x": 73.6, "y": 46.8, "ox": 79.5, "oy": 68.0, "tx": 73.6, "ty": 46.8,
+         "npc": "Kommandant Althea Ebonlocke", "tnpc": "Kommandant Althea Ebonlocke", "t": "Dunkelhain: Nachtwache, Spinnen & Wölfe",
+         "obj": "15x Skelette, Giftweber-Spinnen & Düsterwölfe südlich von Dunkelhain besiegen", "cnt": 15, "dr": 0.65, "xp": 4900,
+         "hearth": {"hub": "Dunkelhain", "npc": "Gastwirt Trelayne", "x": 73.9, "y": 44.4},
+         "fp": {"hub": "Dunkelhain (Dämmerwald)", "npc": "Flugmeister Felicia Maline", "x": 77.5, "y": 44.3},
+         "note": "Gewürztes Wolfsfleisch nebenbei kochen; Flugpunkt & Ruhestein Dunkelhain sichern"},
+        {"lvl": 24, "k": "quest", "q": 276, "z": "Wetlands", "x": 9.5, "y": 59.7, "ox": 18.0, "oy": 55.0, "tx": 9.5, "ty": 59.7,
+         "npc": "Hauptmann Stoutfist", "tnpc": "Hauptmann Stoutfist", "t": "Hafen von Menethil: Krokilisken & Gnolle",
+         "obj": "12x Jungkrokilisken (Krokiliskensteak-Rezept!) & Mosshide-Gnolle östlich von Menethil besiegen", "cnt": 12, "dr": 0.60, "xp": 5400,
+         "fp": {"hub": "Hafen von Menethil", "npc": "Flugmeister Shellei Brondir", "x": 9.5, "y": 59.7},
+         "note": "Flugpunkt Menethil ist wichtig für Schiffsreisen nach Theramore & Auberdine"},
+        {"lvl": 26, "k": "quest", "q": 173, "z": "Duskwood", "x": 75.8, "y": 45.3, "ox": 18.0, "oy": 56.0, "tx": 75.8, "ty": 45.3,
+         "npc": "Bruder Anton / Sven Yorgen", "tnpc": "Kommandant Ebonlocke", "t": "Rabenflucht-Friedhof: Untote, Morbent Fel & Stalvan",
+         "obj": "16x Untote in Rabenflucht besiegen, Morbent Fel (17.5, 33.4) mit Lichtwaffe schwächen & Stalvan abschließen", "cnt": 16, "dr": 0.75, "xp": 6200,
+         "note": "Auf Mor'Ladim (Stufe 35 Elite Patrouille) auf dem Friedhof achten!"},
+        {"lvl": 28, "k": "quest", "q": 1007, "z": "Ashenvale", "x": 34.4, "y": 48.0, "ox": 14.5, "oy": 20.5, "tx": 34.4, "ty": 48.0,
+         "npc": "Shindrell Flinkfeuer", "tnpc": "Shindrell Flinkfeuer", "t": "Astranaar: Satyrn & Tiefschwarze Grotte",
+         "obj": "12x Satyrn & Naga-Zoramstrand-Quests erledigen + BFD-Quests einsammeln", "cnt": 12, "dr": 0.70, "xp": 6600,
+         "fp": {"hub": "Astranaar (Eschental)", "npc": "Flugmeister Daelyshia", "x": 34.4, "y": 48.0},
+         "note": "Flugpunkt Astranaar holen & Experten-Kochbuch bei Shandrina (36.6, 49.6) mitnehmen!"},
+        {"lvl": 30, "k": "quest", "q": 1104, "z": "Thousand Needles", "x": 78.0, "y": 77.0, "ox": 81.5, "oy": 74.0, "tx": 78.0, "ty": 77.0,
+         "npc": "Fizzle Messingbolzen & Rennbahn-NPCs", "tnpc": "Rennbahn-NPCs", "t": "Schimmernde Ebene: Alle 6 Rennbahn-Quests in EINER Schleife!",
+         "obj": "20x Geier, Skorpide, Basilisken & Schildkröten rund um die Salzwüste in einer Runde farmen", "cnt": 20, "dr": 0.55, "xp": 9800, "fixed": True,
+         "note": "Vor Abgabe unbedingt den Schlafsack (+3% EP) auslegen! Alle 6 Quests gleichzeitig abgeben"},
+        {"lvl": 32, "k": "quest", "q": 583, "z": "Stranglethorn Vale", "x": 35.6, "y": 10.5, "ox": 31.0, "oy": 18.0, "tx": 35.6, "ty": 10.5,
+         "npc": "Hemet Nesingwary & Ajeck Rouack", "tnpc": "Hemet Nesingwary", "t": "Nesingwarys Expedition: Tiger, Panther & Raptoren (Stufe 1-3)",
+         "obj": "Je 10x Junge Tiger, Junge Panther & Junge Raptoren in einer Dreiecks-Schleife besiegen", "cnt": 30, "dr": 1.0, "xp": 11200,
+         "note": "Grüne-Hügel-Seiten sammeln oder günstig im AH vervollständigen (+15.000 EP!)"},
+        {"lvl": 35, "k": "quest", "q": 6624, "z": "Dustwallow Marsh", "x": 67.5, "y": 49.0, "ox": 67.5, "oy": 49.0, "tx": 67.5, "ty": 49.0,
+         "npc": "Doktor Gustaf VanHowzen & Nat Pagle", "tnpc": "Doktor Gustaf VanHowzen", "t": "Theramore: Erste Hilfe Triage (225->300) + Nat Pagle Angeln",
+         "obj": "15 verwundete Soldaten in Theramore verbinden (Triage) & Nat Pagle (58.8, 60.1) besuchen", "cnt": 15, "dr": 1.0, "xp": 6200, "fixed": True,
+         "fp": {"hub": "Theramore", "npc": "Flugmeister Baldruc", "x": 67.5, "y": 51.3},
+         "note": "Kritische Patienten immer ZUERST heilen -> schaltet Erste Hilfe bis 300 frei!"},
+        {"lvl": 37, "k": "dungeon", "inst": "sm", "z": "Tirisfal Glades", "x": 85.2, "y": 32.5, "ox": 85.2, "oy": 32.5,
+         "npc": "Raleigh der Fromme (Süderstade) / Eisenschmiede", "t": "Scharlachrotes Kloster (Bibliothek/Waffenkammer/Kathedrale + Quests)",
+         "obj": "Im Namen des Lichts, Mythologie der Titanen & Kompendium der Gefallenen abschließen + Scharlachroten Schlüssel looten", "cnt": 4, "dr": 1.0, "xp": 14500, "fixed": True,
+         "note": "Schlaf­sack vor dem Eingang auslegen! Schlüssel liegt in der Truhe direkt hinter Arkanist Doan"},
+        {"lvl": 40, "k": "quest", "q": 576, "z": "Stranglethorn Vale", "x": 27.5, "y": 77.0, "ox": 31.5, "oy": 81.0, "tx": 27.5, "ty": 77.0,
+         "npc": "Flottenmeister Seahorn & Dizzy", "tnpc": "Flottenmeister Seahorn", "t": "Beutebucht + 60% Reittier kaufen! Blutsegelbukaniere & Zanzil",
+         "obj": "60% Reittier/Reiten kaufen, dann 18x Blutsegelbukaniere & Zanzil-Trolle südöstlich von Beutebucht besiegen", "cnt": 18, "dr": 0.65, "xp": 12000, "fixed": True,
+         "fp": {"hub": "Beutebucht", "npc": "Flugmeister Gyll", "x": 27.5, "y": 77.8},
+         "note": "Mit 60% Mount sinkt deine Reisezeit ab sofort um 38%!"},
+        {"lvl": 43, "k": "quest", "q": 1707, "z": "Tanaris", "x": 51.5, "y": 28.0, "ox": 68.5, "oy": 42.0, "tx": 51.5, "ty": 28.0,
+         "npc": "Chefingenieur Bilgewhizzle & Dirge", "tnpc": "Chefingenieur Bilgewhizzle", "t": "Gadgetzan: Piraten, Wasserbeutel & Muschelette (Kochen 225->300)",
+         "obj": "20x Südmeerpiraten an der Küste (Hüte & Karten) + Wüstenläufer-Wasserbeutel sammeln", "cnt": 20, "dr": 0.65, "xp": 13500,
+         "hearth": {"hub": "Gadgetzan", "npc": "Gastwirt Fizzgrimble", "x": 52.5, "y": 27.9},
+         "fp": {"hub": "Gadgetzan (Tanaris)", "npc": "Flugmeister Bera Donnerknall", "x": 51.0, "y": 29.3},
+         "note": "Ruhestein & Flugpunkt Gadgetzan setzen — perfekter Hub für 43-50 (Tanaris, ZF, Un'Goro)"},
+        {"lvl": 45, "k": "dungeon", "inst": "zf", "z": "Tanaris", "x": 38.7, "y": 20.0, "ox": 38.7, "oy": 20.0,
+         "npc": "Gadgetzan / Tausend Nadeln / Hinterland", "t": "Zul'Farrak-Komplettlauf (alle 6 ZF-Quests inkl. Karotte am Stiel!)",
+         "obj": "Alle 6 ZF-Quests (Gahz'rilla, Skarabäus-Schalen, Wünschel-mato-Rute, Tiara der Tiefen, Trollaushärter, Nekrum) in EINEM Lauf abschließen", "cnt": 6, "dr": 1.0, "xp": 19500, "fixed": True,
+         "note": "Gahz'rilla-Quest (Rennbahn) gibt 'Karotte am Stiel' (+3% Reittempo)! Schlafsack vor Eingang nutzen"},
+        {"lvl": 47, "k": "quest", "q": 2866, "z": "Feralas", "x": 30.2, "y": 43.2, "ox": 52.5, "oy": 56.0, "tx": 30.2, "ty": 43.2,
+         "npc": "Shandris Mondfeder & Latronicus", "tnpc": "Shandris Mondfeder", "t": "Mondfederfeste: Yetis, Gnoll-Lager & Nistgipfel-Hinterland",
+         "obj": "18x Narbenpelz-Yetis & Holzpfoten-Gnolle rund um Feralas besiegen", "cnt": 18, "dr": 0.65, "xp": 15200,
+         "fp": {"hub": "Mondfederfeste (Feralas)", "npc": "Flugmeister Fyldren Mondfeder", "x": 30.2, "y": 43.2},
+         "note": "Rettung des mechanischen Huhns OOX-22/FE bei Bedarf direkt mitnehmen"},
+        {"lvl": 50, "k": "quest", "q": 4493, "z": "Un'Goro Crater", "x": 43.5, "y": 7.0, "ox": 52.0, "oy": 48.0, "tx": 43.5, "ty": 7.0,
+         "npc": "Williden Marshal & Larion & Muigin", "tnpc": "Williden Marshal", "t": "Marshals Zuflucht: Kristalle, Dinos & Affen (beste 50-54 XP/Std!)",
+         "obj": "Je 7x rote/blaue/grüne/gelbe Machtkristalle + 24x Dinos, Teerbestien & Affen im Uhrzeigersinn farmen", "cnt": 24, "dr": 0.70, "xp": 22000, "fixed": True,
+         "fp": {"hub": "Marshals Zuflucht", "npc": "Flugmeister Gryfe", "x": 45.2, "y": 5.8},
+         "note": "ALLE Quests in Marshals Zuflucht zusammen annehmen -> eine große Kreisrunde im Krater!"},
+        {"lvl": 53, "k": "quest", "q": 5155, "z": "Felwood", "x": 62.5, "y": 24.2, "ox": 60.5, "oy": 14.0, "tx": 62.5, "ty": 24.2,
+         "npc": "Grazle & Greta Mooshuf", "tnpc": "Grazle", "t": "Teufelswald: Holzschlundfeste-Ruf + Korrumpierte Bären/Wölfe",
+         "obj": "20x Totenwaldfelle-Furbolgs (Ruf für Tunnel!) & korrumpierte Bären/Wölfe besiegen", "cnt": 20, "dr": 0.75, "xp": 18500,
+         "fp": {"hub": "Nachtlaube (Teufelswald)", "npc": "Flugmeister Mishellena", "x": 62.5, "y": 24.2},
+         "note": "Holzschlundfeste auf 'Unfreundlich' bringen -> sicherer Durchgang nach Winterquell!"},
+        {"lvl": 55, "k": "quest", "q": 5092, "z": "Western Plaguelands", "x": 43.0, "y": 84.5, "ox": 46.0, "oy": 52.0, "tx": 43.0, "ty": 84.5,
+         "npc": "Hochpriesterin MacDonnell & Kommandant Ashlam", "tnpc": "Hochpriesterin MacDonnell", "t": "Zugwindlager: 4 Geißelkessel-Kette (riesige XP-Kette!)",
+         "obj": "Alle 4 Geißelkessel (Felstone, Dalson, Writhing Haunt, Gahrron) nacheinander reinigen", "cnt": 20, "dr": 0.80, "xp": 24000,
+         "fp": {"hub": "Zugwindlager (WPL)", "npc": "Flugmeister Bibilfaz Federkiel", "x": 42.9, "y": 85.1},
+         "note": "Anstecknadel der Argentumdämmerung anlegen für Geißelsteine! Scholomance-Pre parallel annehmen"},
+        {"lvl": 57, "k": "dungeon", "inst": "brd", "z": "Burning Steppes", "x": 29.4, "y": 38.2, "ox": 29.4, "oy": 38.2,
+         "npc": "Lothos Felsspalter / Morgans Wacht", "t": "Schwarzfelstiefen: MC-Attunement + Onyxia-Pre + BiS-Quests",
+         "obj": "Einstimmung auf den Kern, Schattenschmiedeschlüssel, Marschall Windsor & BiS-Drops abschließen", "cnt": 5, "dr": 1.0, "xp": 26000, "fixed": True,
+         "note": "Vor dem Run alle BRD- & Attunement-Quests (Morgans Wacht + Eisenschmiede) einsammeln!"},
+        {"lvl": 59, "k": "quest", "q": 5211, "z": "Eastern Plaguelands", "x": 81.6, "y": 59.8, "ox": 72.0, "oy": 52.0, "tx": 81.6, "ty": 59.8,
+         "npc": "Betina Bigglezink & Tirion Fordring", "tnpc": "Kapelle des hoffnungsvollen Lichts", "t": "Kapelle des hoffnungsvollen Lichts + Winterquell -> Level 60!",
+         "obj": "15x Geißel-Quests rund um die Kapelle & Tirions 'In Träumen'-Kette bis Level 60 abschließen", "cnt": 15, "dr": 0.80, "xp": 24000, "fixed": True,
+         "fp": {"hub": "Kapelle des hoffnungsvollen Lichts", "npc": "Flugmeister Khaelyn Stahlflügel", "x": 81.6, "y": 59.3},
+         "note": "Letzter Sprint auf Stufe 60 — danach direkt Stratholme/Scholomance/UBRS für Pre-Raid BiS!"},
     ],
     "Horde": [
-        {"lvl": 12, "k": "quest", "q": 871,  "z": "The Barrens",        "x": 51.5, "y": 30.3, "t": "Wegekreuz-Schleife: Ebenenschreiter, Zhevra (35% Hufe!) & Stacheleber", "cnt": 16, "dr": 0.45, "xp": 3200},
-        {"lvl": 15, "k": "quest", "q": 865,  "z": "The Barrens",        "x": 63.1, "y": 37.2, "t": "Ratschet: Flugpunkt, Raptorenhörner (55% Drop) & Samophlang", "cnt": 14, "dr": 0.55, "xp": 3600},
-        {"lvl": 18, "k": "dungeon","inst":"wc","z": "The Barrens",      "x": 46.0, "y": 36.4, "t": "Höhlen des Wehklagens (alle 6 Quests + Abweichender Fisch!)", "cnt": 6, "dr": 1.0, "xp": 8800, "fixed": True},
-        {"lvl": 20, "k": "quest", "q": 899,  "z": "The Barrens",        "x": 44.4, "y": 59.1, "t": "Camp Taurajo: Süd-Brachland Stacheleber & Donnerfalken", "cnt": 16, "dr": 0.65, "xp": 4500},
-        {"lvl": 22, "k": "quest", "q": 6548, "z": "Ashenvale",          "x": 73.2, "y": 61.6, "t": "Splitterholzposten: Flugpunkt, Hirsche, Nachtelfen & Warsong", "cnt": 15, "dr": 0.70, "xp": 5400},
-        {"lvl": 24, "k": "quest", "q": 549,  "z": "Hillsbrad Foothills","x": 62.4, "y": 19.2, "t": "Tarrens Mühle: Schlacht im Hügelland (sehr hohe XP/Std!)", "cnt": 20, "dr": 0.85, "xp": 6900},
-        {"lvl": 27, "k": "quest", "q": 4842, "z": "Thousand Needles",   "x": 45.1, "y": 49.1, "t": "Freiwindposten: Zentauren, Wyvern & Grimmtotem", "cnt": 16, "dr": 0.70, "xp": 7400},
-        {"lvl": 30, "k": "quest", "q": 1105, "z": "Thousand Needles",   "x": 78.0, "y": 77.0, "t": "Schimmernde Ebene: Alle 6 Rennbahn-Quests in EINER Schleife!", "cnt": 20, "dr": 0.55, "xp": 9800, "fixed": True},
-        {"lvl": 32, "k": "quest", "q": 583,  "z": "Stranglethorn Vale", "x": 35.6, "y": 10.5, "t": "Grom'gol + Nesingwary: Tiger, Panther & Raptoren", "cnt": 30, "dr": 1.0, "xp": 11200},
-        {"lvl": 35, "k": "quest", "q": 6622, "z": "Arathi Highlands",   "x": 73.4, "y": 36.8, "t": "Hammerfall: Erste Hilfe Triage (225->300!) + Brackenwall Nat Pagle!", "cnt": 15, "dr": 1.0, "xp": 6200, "fixed": True},
-        {"lvl": 37, "k": "dungeon","inst":"sm","z": "Tirisfal Glades",  "x": 85.2, "y": 32.5, "t": "Scharlachrotes Kloster (alle 4 Flügel + In das Scharlachrote Kloster)", "cnt": 4, "dr": 1.0, "xp": 14800, "fixed": True},
-        {"lvl": 40, "k": "quest", "q": 576,  "z": "Stranglethorn Vale", "x": 27.5, "y": 77.0, "t": "Beutebucht + 60% Reittier kaufen! Blutsegel & Oger", "cnt": 18, "dr": 0.65, "xp": 12000, "fixed": True},
-        {"lvl": 43, "k": "quest", "q": 1707, "z": "Tanaris",            "x": 51.5, "y": 28.0, "t": "Gadgetzan: Ruhestein, Muschelette (Kochen 225->300!) & Piraten", "cnt": 20, "dr": 0.65, "xp": 13500},
-        {"lvl": 45, "k": "dungeon","inst":"zf","z": "Tanaris",          "x": 38.7, "y": 20.0, "t": "Zul'Farrak-Komplettlauf (alle 6 ZF-Quests inkl. Karotte am Stiel!)", "cnt": 6, "dr": 1.0, "xp": 19500, "fixed": True},
-        {"lvl": 47, "k": "quest", "q": 7843, "z": "The Hinterlands",    "x": 77.5, "y": 79.5, "t": "Dorf der Bruchhauer: Jintha'Alor + Hauptmanns-Rune (BiS Trinket!)", "cnt": 20, "dr": 0.70, "xp": 17200},
-        {"lvl": 50, "k": "quest", "q": 4493, "z": "Un'Goro Crater",     "x": 43.5, "y": 7.0,  "t": "Marshals Zuflucht: Kristalle, Dinos & Affen (beste 50-54 XP/Std!)", "cnt": 24, "dr": 0.70, "xp": 22000, "fixed": True},
-        {"lvl": 53, "k": "quest", "q": 5155, "z": "Felwood",            "x": 34.4, "y": 53.9, "t": "Blutgiftposten: Holzschlundfeste-Ruf + Korrumpierte Mobs", "cnt": 20, "dr": 0.75, "xp": 18500},
-        {"lvl": 55, "k": "quest", "q": 5228, "z": "Western Plaguelands","x": 83.2, "y": 68.9, "t": "Das Bollwerk: 4 Geißelkessel-Kette (riesige XP-Kette!)", "cnt": 20, "dr": 0.80, "xp": 24000},
-        {"lvl": 57, "k": "dungeon","inst":"brd","z":"Burning Steppes",  "x": 29.4, "y": 38.2, "t": "Schwarzfelstiefen: MC-Attunement + Onyxia-Pre + BiS-Quests", "cnt": 5, "dr": 1.0, "xp": 26000, "fixed": True},
-        {"lvl": 59, "k": "quest", "q": 5211, "z": "Eastern Plaguelands","x": 81.6, "y": 59.8, "t": "Kapelle des hoffnungsvollen Lichts + Winterquell -> Level 60!", "cnt": 15, "dr": 0.80, "xp": 24000, "fixed": True},
+        {"lvl": 12, "k": "quest", "q": 871, "z": "The Barrens", "x": 51.5, "y": 30.3, "ox": 56.0, "oy": 26.5, "tx": 51.5, "ty": 30.3,
+         "npc": "Thork & Sergra Dunkeldorn", "tnpc": "Thork", "t": "Wegekreuz-Schleife: Stacheleber, Zhevra & Ebenenschreiter",
+         "obj": "8x Klingenmähnen-Stacheleber, 4x Zhevrahufe (~35% Drop) & 7x Ebenenschreiterschnabel sammeln", "cnt": 16, "dr": 0.45, "xp": 3200,
+         "note": "Alle Wegekreuz-Quests gleichzeitig annehmen! Zhevrahufe ggf. günstig im AH ergänzen"},
+        {"lvl": 15, "k": "quest", "q": 865, "z": "The Barrens", "x": 63.1, "y": 37.2, "ox": 57.5, "oy": 39.5, "tx": 63.1, "ty": 37.2,
+         "npc": "Mebok Mizzyrix & Werftmeister Dizzywig", "tnpc": "Mebok Mizzyrix", "t": "Ratschet: Raptorenhörner & Samophlang",
+         "obj": "5x Intakte Raptorenhörner + Samophlang-Konsole (52.4, 11.6) & Südmeer-Piraten erledigen", "cnt": 14, "dr": 0.55, "xp": 3600,
+         "fp": {"hub": "Ratschet (Brachland)", "npc": "Flugmeister Bragok", "x": 63.1, "y": 37.2},
+         "note": "Flugpunkt Ratschet aktivieren & HdW-Quests bei Tonga/Sputtervalve direkt mitnehmen!"},
+        {"lvl": 18, "k": "dungeon", "inst": "wc", "z": "The Barrens", "x": 46.0, "y": 36.4, "ox": 46.0, "oy": 36.4,
+         "npc": "Wegekreuz / Ratschet / Donnerfels", "t": "Höhlen des Wehklagens (alle 6 Quests + Abweichender Fisch!)",
+         "obj": "Alle 6 HdW-Quests (Anführer des Giftzahns, Schlangenflaum, Abweichende Bälge, Klugheit der Seher, 99-jähriger Portwein) abschließen", "cnt": 6, "dr": 1.0, "xp": 8800, "fixed": True,
+         "note": "In den Höhlen unbedingt auf das Rezept 'Pikantes Deviat-Supreme' achten!"},
+        {"lvl": 20, "k": "quest", "q": 899, "z": "The Barrens", "x": 44.4, "y": 59.1, "ox": 47.0, "oy": 53.5, "tx": 44.4, "ty": 59.1,
+         "npc": "Mankrik & Jorn Himmelsseher", "tnpc": "Jorn Himmelsseher", "t": "Camp Taurajo: Süd-Brachland Stacheleber & Donnerfalken",
+         "obj": "16x Borstennacken-Stacheleber, Donnerfalken & Silithiden im Süd-Brachland besiegen", "cnt": 16, "dr": 0.65, "xp": 4500,
+         "fp": {"hub": "Camp Taurajo", "npc": "Flugmeister Omusa Donnerhorn", "x": 44.4, "y": 59.1},
+         "note": "Flugpunkt Camp Taurajo aktivieren & Schlafsack-Startquest (46.4, 74.0) direkt mitnehmen!"},
+        {"lvl": 22, "k": "quest", "q": 6548, "z": "Ashenvale", "x": 73.2, "y": 61.6, "ox": 79.5, "oy": 58.0, "tx": 73.2, "ty": 61.6,
+         "npc": "Pixel & Torek", "tnpc": "Splitterholzposten", "t": "Splitterholzposten: Hirsche, Nachtelfen & Warsong",
+         "obj": "15x Lachende Schwestern, Nachtelfen-Späher & Hirsche im Ost-Eschental besiegen", "cnt": 15, "dr": 0.70, "xp": 5400,
+         "fp": {"hub": "Splitterholzposten (Eschental)", "npc": "Flugmeister Vhulgra", "x": 73.2, "y": 61.6},
+         "note": "Auch Flugpunkt Zoram'gar-Außenposten im Westen für Tiefschwarze Grotte holen"},
+        {"lvl": 24, "k": "quest", "q": 549, "z": "Hillsbrad Foothills", "x": 62.4, "y": 19.2, "ox": 34.0, "oy": 41.0, "tx": 62.4, "ty": 19.2,
+         "npc": "Hoch-Exekutor Darthalia", "tnpc": "Hoch-Exekutor Darthalia", "t": "Tarrens Mühle: Schlacht im Hügelland",
+         "obj": "20x Bauern, Schmiede & Wachen auf den Feldern von Hügelland besiegen + Elixier der Leiden", "cnt": 20, "dr": 0.85, "xp": 6900,
+         "hearth": {"hub": "Tarrens Mühle", "npc": "Gastwirt Shay", "x": 62.8, "y": 19.0},
+         "fp": {"hub": "Tarrens Mühle", "npc": "Flugmeister Zarise", "x": 60.1, "y": 18.6},
+         "note": "Schlafsack (+3% EP) in Tarrens Mühle auslegen — eine der besten XP/Std-Ketten der Horde!"},
+        {"lvl": 27, "k": "quest", "q": 4842, "z": "Thousand Needles", "x": 45.1, "y": 49.1, "ox": 39.0, "oy": 38.0, "tx": 45.1, "ty": 49.1,
+         "npc": "Rau Mähnensturm & Motega", "tnpc": "Freiwindposten", "t": "Freiwindposten: Zentauren, Wyvern & Grimmtotem",
+         "obj": "16x Galak-Zentauren, Wyvern & Grimmtotem-Tauren rund um den Freiwindposten besiegen", "cnt": 16, "dr": 0.70, "xp": 7400,
+         "fp": {"hub": "Freiwindposten", "npc": "Flugmeister Nyse", "x": 45.1, "y": 49.1},
+         "note": "Danach direkt nach Osten in die Schimmernde Ebene reiten"},
+        {"lvl": 30, "k": "quest", "q": 1105, "z": "Thousand Needles", "x": 78.0, "y": 77.0, "ox": 81.5, "oy": 74.0, "tx": 78.0, "ty": 77.0,
+         "npc": "Fizzle Messingbolzen & Rennbahn-NPCs", "tnpc": "Rennbahn-NPCs", "t": "Schimmernde Ebene: Alle 6 Rennbahn-Quests in EINER Schleife!",
+         "obj": "20x Geier, Skorpide, Basilisken & Schildkröten rund um die Salzwüste in einer Runde farmen", "cnt": 20, "dr": 0.55, "xp": 9800, "fixed": True,
+         "note": "Schlafsack vor der 6-fachen Abgabe nutzen (+3% Bonus-EP)!"},
+        {"lvl": 32, "k": "quest", "q": 583, "z": "Stranglethorn Vale", "x": 35.6, "y": 10.5, "ox": 31.0, "oy": 18.0, "tx": 35.6, "ty": 10.5,
+         "npc": "Hemet Nesingwary & Grom'gol-NPCs", "tnpc": "Hemet Nesingwary", "t": "Grom'gol + Nesingwary: Tiger, Panther & Raptoren",
+         "obj": "Je 10x Junge Tiger, Junge Panther & Junge Raptoren + Grom'gol-Quests in einer Runde abschließen", "cnt": 30, "dr": 1.0, "xp": 11200,
+         "fp": {"hub": "Basislager von Grom'gol", "npc": "Flugmeister Thysta", "x": 32.5, "y": 29.4},
+         "note": "Zeppelin von Orgrimmar fliegt direkt nach Grom'gol! Grüne-Hügel-Seiten im AH vervollständigen"},
+        {"lvl": 35, "k": "quest", "q": 6622, "z": "Arathi Highlands", "x": 73.4, "y": 36.8, "ox": 73.4, "oy": 36.8, "tx": 73.4, "ty": 36.8,
+         "npc": "Doktor Gregory Victor & Nat Pagle", "tnpc": "Doktor Gregory Victor", "t": "Hammerfall: Erste Hilfe Triage (225->300) + Nat Pagle Angeln",
+         "obj": "15 verwundete Soldaten in Hammerfall verbinden (Triage) + Nat Pagle (Düstermarschen 58.8, 60.1)", "cnt": 15, "dr": 1.0, "xp": 6200, "fixed": True,
+         "fp": {"hub": "Hammerfall (Arathihochland)", "npc": "Flugmeister Urda", "x": 73.1, "y": 32.7},
+         "note": "Kritische Patienten immer zuerst heilen -> Erste Hilfe bis 300 freigeschaltet!"},
+        {"lvl": 37, "k": "dungeon", "inst": "sm", "z": "Tirisfal Glades", "x": 85.2, "y": 32.5, "ox": 85.2, "oy": 32.5,
+         "npc": "Varimathras (Unterstadt 56, 92)", "t": "Scharlachrotes Kloster (alle 4 Flügel + In das Scharlachrote Kloster)",
+         "obj": "In das Scharlachrote Kloster, Herzen des Eifers & Vorath abschließen + Scharlachroten Schlüssel looten", "cnt": 4, "dr": 1.0, "xp": 14800, "fixed": True,
+         "note": "Quest bei Varimathras in Unterstadt vorab holen! Schlüssel liegt hinter Arkanist Doan"},
+        {"lvl": 40, "k": "quest", "q": 576, "z": "Stranglethorn Vale", "x": 27.5, "y": 77.0, "ox": 31.5, "oy": 81.0, "tx": 27.5, "ty": 77.0,
+         "npc": "Flottenmeister Seahorn & Dizzy", "tnpc": "Flottenmeister Seahorn", "t": "Beutebucht + 60% Reittier kaufen! Blutsegel & Oger",
+         "obj": "60% Reittier/Reiten kaufen, dann 18x Blutsegelbukaniere & Mosh'Ogg-Oger besiegen", "cnt": 18, "dr": 0.65, "xp": 12000, "fixed": True,
+         "fp": {"hub": "Beutebucht", "npc": "Flugmeister Gringer", "x": 26.9, "y": 77.1},
+         "note": "Flugpunkt Beutebucht aktivieren & mit 60% Mount deutlich schneller weiterleveln!"},
+        {"lvl": 43, "k": "quest", "q": 1707, "z": "Tanaris", "x": 51.5, "y": 28.0, "ox": 68.5, "oy": 42.0, "tx": 51.5, "ty": 28.0,
+         "npc": "Chefingenieur Bilgewhizzle & Dirge", "tnpc": "Chefingenieur Bilgewhizzle", "t": "Gadgetzan: Piraten, Wasserbeutel & Muschelette (Kochen 225->300)",
+         "obj": "20x Südmeerpiraten an der Küste + Wüstenläufer-Wasserbeutel sammeln", "cnt": 20, "dr": 0.65, "xp": 13500,
+         "hearth": {"hub": "Gadgetzan", "npc": "Gastwirt Fizzgrimble", "x": 52.5, "y": 27.9},
+         "fp": {"hub": "Gadgetzan (Tanaris)", "npc": "Flugmeister Bulkrek", "x": 51.6, "y": 25.4},
+         "note": "Ruhestein & Flugpunkt Gadgetzan setzen — Zentrum für 43-50"},
+        {"lvl": 45, "k": "dungeon", "inst": "zf", "z": "Tanaris", "x": 38.7, "y": 20.0, "ox": 38.7, "oy": 20.0,
+         "npc": "Gadgetzan / Tausend Nadeln / Orgrimmar", "t": "Zul'Farrak-Komplettlauf (alle 6 ZF-Quests inkl. Karotte am Stiel!)",
+         "obj": "Alle 6 ZF-Quests (Gahz'rilla, Skarabäus-Schalen, Wünschel-mato-Rute, Tiara der Tiefen, Trollaushärter, Spinnengott) abschließen", "cnt": 6, "dr": 1.0, "xp": 19500, "fixed": True,
+         "note": "Schlafsack vor dem Eingang auslegen -> Karotte am Stiel (+3% Reittempo) sichern!"},
+        {"lvl": 47, "k": "quest", "q": 7843, "z": "The Hinterlands", "x": 77.5, "y": 79.5, "ox": 62.0, "oy": 72.0, "tx": 77.5, "ty": 79.5,
+         "npc": "Ältester Torntusk & Katoom", "tnpc": "Ältester Torntusk", "t": "Dorf der Bruchhauer: Jintha'Alor + Hauptmanns-Rune",
+         "obj": "20x Vilebranch-Trolle in Jintha'Alor besiegen (gibt das BiS-Trinket 'Rune des Wachhauptmanns'!)", "cnt": 20, "dr": 0.70, "xp": 17200,
+         "fp": {"hub": "Dorf der Bruchhauer (Hinterland)", "npc": "Flugmeister Gorkas", "x": 81.7, "y": 81.8},
+         "note": "In 3-5er Gruppe Jintha'Alor hochkämpfen — gleichzeitig den ZF-Hammer oben am Altar aufladen!"},
+        {"lvl": 50, "k": "quest", "q": 4493, "z": "Un'Goro Crater", "x": 43.5, "y": 7.0, "ox": 52.0, "oy": 48.0, "tx": 43.5, "ty": 7.0,
+         "npc": "Williden Marshal & Larion & Muigin", "tnpc": "Williden Marshal", "t": "Marshals Zuflucht: Kristalle, Dinos & Affen (beste 50-54 XP/Std!)",
+         "obj": "Je 7x rote/blaue/grüne/gelbe Machtkristalle + 24x Dinos, Teerbestien & Affen im Krater sammeln", "cnt": 24, "dr": 0.70, "xp": 22000, "fixed": True,
+         "fp": {"hub": "Marshals Zuflucht", "npc": "Flugmeister Gryfe", "x": 45.2, "y": 5.8},
+         "note": "Alle Quests im Krater zusammen annehmen & im Uhrzeigersinn in einer Runde erledigen!"},
+        {"lvl": 53, "k": "quest", "q": 5155, "z": "Felwood", "x": 34.4, "y": 53.9, "ox": 60.5, "oy": 14.0, "tx": 34.4, "ty": 53.9,
+         "npc": "Trull Failbane & Grazle", "tnpc": "Blutgiftposten", "t": "Blutgiftposten: Holzschlundfeste-Ruf + Korrumpierte Mobs",
+         "obj": "20x Totenwaldfelle-Furbolgs (Ruf für Tunnel!) & korrumpierte Bären/Wölfe besiegen", "cnt": 20, "dr": 0.75, "xp": 18500,
+         "fp": {"hub": "Blutgiftposten (Teufelswald)", "npc": "Flugmeister Brakkar", "x": 34.4, "y": 53.9},
+         "note": "Holzschlundfeste auf 'Unfreundlich' bringen -> freier Durchgang nach Winterquell!"},
+        {"lvl": 55, "k": "quest", "q": 5228, "z": "Western Plaguelands", "x": 83.2, "y": 68.9, "ox": 46.0, "oy": 52.0, "tx": 83.2, "ty": 68.9,
+         "npc": "Schattenpriester Vandis & Hoch-Exekutor Derrington", "tnpc": "Das Bollwerk", "t": "Das Bollwerk: 4 Geißelkessel-Kette (riesige XP-Kette!)",
+         "obj": "Alle 4 Geißelkessel (Felstone, Dalson, Writhing Haunt, Gahrron) nacheinander reinigen", "cnt": 20, "dr": 0.80, "xp": 24000,
+         "note": "Anstecknadel der Argentumdämmerung anlegen & Scholomance-Pre beim Bollwerk parallel mitnehmen!"},
+        {"lvl": 57, "k": "dungeon", "inst": "brd", "z": "Burning Steppes", "x": 29.4, "y": 38.2, "ox": 29.4, "oy": 38.2,
+         "npc": "Lothos Felsspalter / Kargath", "t": "Schwarzfelstiefen: MC-Attunement + Onyxia-Pre + BiS-Quests",
+         "obj": "Einstimmung auf den Kern, Schattenschmiedeschlüssel & Kargath-BRD-Quests abschließen", "cnt": 5, "dr": 1.0, "xp": 26000, "fixed": True,
+         "note": "Vor dem Run in Kargath (Ödland) alle BRD- & LBRS-Quests einsammeln!"},
+        {"lvl": 59, "k": "quest", "q": 5211, "z": "Eastern Plaguelands", "x": 81.6, "y": 59.8, "ox": 72.0, "oy": 52.0, "tx": 81.6, "ty": 59.8,
+         "npc": "Betina Bigglezink & Tirion Fordring", "tnpc": "Kapelle des hoffnungsvollen Lichts", "t": "Kapelle des hoffnungsvollen Lichts + Winterquell -> Level 60!",
+         "obj": "15x Geißel-Quests rund um die Kapelle & Tirions 'In Träumen'-Kette bis Level 60 abschließen", "cnt": 15, "dr": 0.80, "xp": 24000, "fixed": True,
+         "fp": {"hub": "Kapelle des hoffnungsvollen Lichts", "npc": "Flugmeister Georgia", "x": 80.2, "y": 57.0},
+         "note": "Endspurt auf Stufe 60 — direkt bereit für Pre-Raid BiS & Raid-Attunements!"},
     ],
 }
 
@@ -784,6 +1077,351 @@ WOWPRO_PROF_NAMES = {
 }
 
 
+def _format_expected_kills_note(step: Dict[str, Any]) -> str:
+    cnt = int(step.get("cnt") or step.get("kills") or 0)
+    dr = step.get("dc") if step.get("dc") is not None else step.get("dr")
+    parts: List[str] = []
+    if cnt > 0:
+        if dr is not None and 0.0 < float(dr) < 0.99:
+            est_kills = max(cnt, int(math.ceil(cnt / max(0.05, float(dr)))))
+            parts.append(f"~{est_kills} Kills ({int(round(float(dr) * 100))}% Drop)")
+        else:
+            parts.append(f"{cnt} Ziele")
+    if step.get("note"):
+        parts.append(str(step["note"]))
+    return " · ".join(parts)
+
+
+def expand_and_schedule_quest_steps(
+    raw_steps: Sequence[Dict[str, Any]],
+    max_active_quests: int = MAX_ACTIVE_QUESTS,
+    safe_flush: int = SAFE_HUB_FLUSH_QUESTS,
+) -> List[Dict[str, Any]]:
+    """Expand high-level guide milestones into full step-by-step instructions:
+      1. Hub arrival setup (h = Set Hearthstone, f = Grab Flight Path)
+      2. Hub-batched Quest Accepts (A) — strictly respecting the 40-quest active cap
+      3. TSP-ordered Field Objectives (C) with kill/drop expectations & tactical notes
+      4. Hub Turn-Ins (T) back at the quest NPC (freeing quest-log slots)
+
+    Preserves non-quest milestones (dungeons, AH shortcuts, sleeping bag, professions,
+    recipes, checkpoints) with explicit WoW-Pro action codes and full notes.
+    """
+    if not raw_steps:
+        return []
+
+    expanded: List[Dict[str, Any]] = []
+    pending_batch: List[Dict[str, Any]] = []
+
+    def _flush_batch() -> None:
+        nonlocal pending_batch
+        if not pending_batch:
+            return
+
+        # 1) Hub arrival instructions (Hearthstone / Flight Path) deduplicated per hub
+        seen_hub_ops: set = set()
+        for st in pending_batch:
+            if isinstance(st.get("hearth"), dict):
+                h = st["hearth"]
+                hkey = ("h", h.get("hub"), st["z"])
+                if hkey not in seen_hub_ops:
+                    seen_hub_ops.add(hkey)
+                    expanded.append({
+                        "lvl": st["lvl"], "k": "travel", "act": "h",
+                        "z": st["z"], "x": float(h.get("x", st["x"])), "y": float(h.get("y", st["y"])),
+                        "npc": h.get("npc", "Gastwirt"),
+                        "t": f"Ruhestein setzen in {h.get('hub', st['z'])} bei {h.get('npc', 'Gastwirt')}",
+                        "note": "Spart lange Laufwege bei späteren Abgaben & Dungeons",
+                    })
+            if isinstance(st.get("fp"), dict):
+                fp = st["fp"]
+                fkey = ("f", fp.get("hub"), st["z"])
+                if fkey not in seen_hub_ops:
+                    seen_hub_ops.add(fkey)
+                    expanded.append({
+                        "lvl": st["lvl"], "k": "travel", "act": "f",
+                        "z": st["z"], "x": float(fp.get("x", st["x"])), "y": float(fp.get("y", st["y"])),
+                        "npc": fp.get("npc", "Flugmeister"),
+                        "t": f"Flugpunkt holen: {fp.get('hub', st['z'])} ({fp.get('npc', 'Flugmeister')})",
+                        "note": "Unbedingt vor dem Weiterquesten aktivieren!",
+                    })
+
+        # Split batch into quest-log sub-waves that never exceed safe_flush / max_active_quests
+        wave_cap = max(1, min(max_active_quests, safe_flush))
+        for wstart in range(0, len(pending_batch), wave_cap):
+            wave = pending_batch[wstart : wstart + wave_cap]
+
+            # 2) Accept wave (A)
+            for st in wave:
+                qid = st.get("q")
+                npc = str(st.get("npc") or "").strip()
+                base_title = str(st.get("t") or "Quest").strip()
+                accept_title = f"Annehmen: {base_title}" + (f" (bei {npc})" if npc and npc.lower() not in base_title.lower() else "")
+                rec: Dict[str, Any] = {
+                    "lvl": st["lvl"], "k": st.get("k", "quest"), "act": "A",
+                    "z": st["z"], "x": float(st["x"]), "y": float(st["y"]),
+                    "t": accept_title,
+                }
+                if qid is not None:
+                    rec["q"] = int(qid)
+                if npc:
+                    rec["npc"] = npc
+                if st.get("f"):
+                    rec["f"] = st["f"]
+                if st.get("spell"):
+                    rec["spell"] = st["spell"]
+                if st.get("unlock"):
+                    rec["unlock"] = st["unlock"]
+                if st.get("fixed"):
+                    rec["fixed"] = True
+                accept_note = str(st.get("note") or "").strip()
+                if not accept_note and npc:
+                    accept_note = f"Quest bei {npc} abholen"
+                if accept_note:
+                    rec["note"] = accept_note
+                expanded.append(rec)
+
+            # 3) Field Objective loop (C) — TSP-ordered on objective coords (ox, oy)
+            obj_steps: List[Dict[str, Any]] = []
+            for st in wave:
+                cnt = int(st.get("cnt") or st.get("kills") or 0)
+                obj_txt = str(st.get("obj") or "").strip()
+                if cnt > 0 or obj_txt:
+                    ox = float(st.get("ox", st["x"]))
+                    oy = float(st.get("oy", st["y"]))
+                    base_title = str(st.get("t") or "Quest").strip()
+                    c_rec: Dict[str, Any] = {
+                        "lvl": st["lvl"], "k": st.get("k", "quest"), "act": "C",
+                        "z": st["z"], "x": ox, "y": oy,
+                        "t": f"Erledigen: {obj_txt or base_title}",
+                        "cnt": cnt,
+                    }
+                    if st.get("q") is not None:
+                        c_rec["q"] = int(st["q"])
+                    if st.get("dr") is not None:
+                        c_rec["dr"] = float(st["dr"])
+                    if st.get("dc") is not None:
+                        c_rec["dc"] = float(st["dc"])
+                    if st.get("f"):
+                        c_rec["f"] = st["f"]
+                    if st.get("spell"):
+                        c_rec["spell"] = st["spell"]
+                    if st.get("unlock"):
+                        c_rec["unlock"] = st["unlock"]
+                    c_note = _format_expected_kills_note(st)
+                    if c_note:
+                        c_rec["note"] = c_note
+                    obj_steps.append(c_rec)
+
+            if len(obj_steps) >= 3:
+                obj_steps = optimize_zone_cluster_tsp(obj_steps)
+            expanded.extend(obj_steps)
+
+            # 4) Turn-in wave (T)
+            for st in wave:
+                qid = st.get("q")
+                tnpc = str(st.get("tnpc") or st.get("npc") or "").strip()
+                base_title = str(st.get("t") or "Quest").strip()
+                turnin_title = f"Abgeben: {base_title}" + (f" (bei {tnpc})" if tnpc and tnpc.lower() not in base_title.lower() else "")
+                t_rec: Dict[str, Any] = {
+                    "lvl": st["lvl"], "k": st.get("k", "quest"), "act": "T",
+                    "z": st["z"],
+                    "x": float(st.get("tx", st["x"])),
+                    "y": float(st.get("ty", st["y"])),
+                    "t": turnin_title,
+                }
+                if qid is not None:
+                    t_rec["q"] = int(qid)
+                if tnpc:
+                    t_rec["npc"] = tnpc
+                if st.get("xp"):
+                    t_rec["xp"] = int(st["xp"])
+                if st.get("item"):
+                    t_rec["item"] = int(st["item"])
+                if st.get("f"):
+                    t_rec["f"] = st["f"]
+                if st.get("spell"):
+                    t_rec["spell"] = st["spell"]
+                if st.get("unlock"):
+                    t_rec["unlock"] = st["unlock"]
+                t_parts: List[str] = []
+                if st.get("xp"):
+                    t_parts.append(f"+{int(st['xp'])} EP")
+                if tnpc:
+                    t_parts.append(f"Abgabe bei {tnpc}")
+                if st.get("unlock"):
+                    t_parts.append(f"Schaltet frei: {st['unlock']}")
+                if st.get("spell"):
+                    t_parts.append(f"Belohnung: {st['spell']}")
+                if t_parts:
+                    t_rec["note"] = " · ".join(t_parts)
+                expanded.append(t_rec)
+
+        pending_batch = []
+
+    for st in raw_steps:
+        kind = str(st.get("k") or "quest")
+        # Already explicitly phased step -> flush batch and keep as-is
+        if st.get("act"):
+            _flush_batch()
+            expanded.append(dict(st))
+            continue
+
+        # Standard quest / class quest / attunement quest with QID -> hub-batched A -> C -> T
+        if st.get("q") and kind in ("quest", "class", "attune"):
+            if pending_batch:
+                prev = pending_batch[-1]
+                same_zone = prev["z"] == st["z"]
+                close_lvl = abs(int(st["lvl"]) - int(pending_batch[0]["lvl"])) <= 3
+                same_kind = prev.get("k") == kind
+                is_fixed_boundary = bool(st.get("fixed")) and (not same_zone or len(pending_batch) >= 3)
+                if (not same_zone) or (not close_lvl) or (not same_kind) or is_fixed_boundary:
+                    _flush_batch()
+            pending_batch.append(st)
+            continue
+
+        # Non-quest step (dungeon, sleepingbag, ah, prof, sec, recipe, checkpoint, key drop without QID)
+        _flush_batch()
+        if kind == "dungeon":
+            prep_note = str(st.get("note") or "Alle Dungeon-Quests vor dem Betreten in der Hauptstadt/Zone abholen")
+            expanded.append({
+                "lvl": st["lvl"], "k": "dungeon", "act": "N",
+                "inst": st.get("inst"), "z": st["z"], "x": float(st["x"]), "y": float(st["y"]),
+                "npc": st.get("npc", ""),
+                "t": f"Dungeon vorbereiten: {st['t']}",
+                "note": prep_note, "fixed": True,
+            })
+            run_rec = dict(st)
+            run_rec["act"] = "C"
+            run_rec["t"] = f"Dungeon laufen: {st.get('obj') or st['t']}"
+            run_rec["note"] = f"+{int(st.get('xp', 0))} EP · " + prep_note if st.get("xp") else prep_note
+            expanded.append(run_rec)
+        else:
+            cp = dict(st)
+            if kind == "sleepingbag":
+                cp["act"] = "U"
+            elif kind in ("ah", "recipe"):
+                cp["act"] = "B"
+            elif kind in ("prof", "sec"):
+                cp["act"] = "L"
+            elif kind == "checkpoint":
+                cp["act"] = "N"
+            else:
+                cp["act"] = "N"
+            expanded.append(cp)
+
+    _flush_batch()
+    enforced, _ = enforce_quest_log_budget(expanded, max_active_quests=max_active_quests)
+    return _annotate_etas(enforced)
+
+
+def enforce_quest_log_budget(
+    steps: Sequence[Dict[str, Any]],
+    max_active_quests: int = MAX_ACTIVE_QUESTS,
+) -> Tuple[List[Dict[str, Any]], int]:
+    """Ensure no step sequence ever holds more than `max_active_quests` (40) active quests.
+
+    Simulates active quest-log occupancy across `A` (accept) and `T` (turn-in) steps.
+    If accepting a quest would exceed `max_active_quests`, pulls forward the earliest
+    pending `C` + `T` steps for an already-active quest so a slot is freed first.
+    Annotates every emitted step with `ql` (active quest count after the step).
+    """
+    queue: List[Dict[str, Any]] = [dict(s) for s in steps]
+    out: List[Dict[str, Any]] = []
+    active_order: List[int] = []
+    active_set: set = set()
+    peak_active = 0
+
+    def _emit(step: Dict[str, Any]) -> None:
+        nonlocal peak_active
+        act = str(step.get("act") or "")
+        qid = step.get("q")
+        if act == "A" and qid is not None:
+            q_int = int(qid)
+            if q_int not in active_set:
+                active_set.add(q_int)
+                active_order.append(q_int)
+        elif act == "T" and qid is not None:
+            q_int = int(qid)
+            if q_int in active_set:
+                active_set.remove(q_int)
+                active_order.remove(q_int)
+        cur_ql = len(active_set)
+        if cur_ql > peak_active:
+            peak_active = cur_ql
+        step["ql"] = cur_ql
+        out.append(step)
+
+    i = 0
+    while i < len(queue):
+        st = queue[i]
+        act = str(st.get("act") or "")
+        qid = st.get("q")
+        if act == "A" and qid is not None and int(qid) not in active_set and len(active_set) >= max_active_quests:
+            # Find an already-active quest that has a pending Turn-In (T) later in the queue
+            freed = False
+            for open_qid in list(active_order):
+                turnin_idx = next(
+                    (j for j in range(i + 1, len(queue)) if queue[j].get("q") == open_qid and queue[j].get("act") == "T"),
+                    None,
+                )
+                if turnin_idx is not None:
+                    # Pull forward any pending C steps for open_qid before turnin_idx, then the T step itself
+                    pulled_indices = [
+                        j for j in range(i + 1, turnin_idx)
+                        if queue[j].get("q") == open_qid and queue[j].get("act") == "C"
+                    ]
+                    pulled_indices.append(turnin_idx)
+                    pulled_steps = [queue[j] for j in pulled_indices]
+                    for j in reversed(pulled_indices):
+                        queue.pop(j)
+                    for ps in pulled_steps:
+                        _emit(ps)
+                    freed = True
+                    break
+
+            if not freed:
+                # No future T exists in queue (e.g. imported guide with unclosed accepts):
+                # Emit an explicit Quest-Log Flush reminder and release the oldest unclosed slot
+                oldest = active_order.pop(0)
+                active_set.discard(oldest)
+                out.append({
+                    "lvl": st.get("lvl", 1), "k": "travel", "act": "N",
+                    "z": st.get("z", ""), "x": float(st.get("x", 50.0)), "y": float(st.get("y", 50.0)),
+                    "t": f"[Questlog-Limit {max_active_quests}/{max_active_quests}] Fertige Quests abgeben oder alte Quest (QID {oldest}) abbrechen",
+                    "note": f"Warcraft Forever erlaubt maximal {max_active_quests} aktive Quests gleichzeitig — erst Platz schaffen!",
+                    "ql": len(active_set),
+                })
+
+        _emit(st)
+        i += 1
+
+    return out, peak_active
+
+
+def validate_quest_log_budget(
+    steps: Sequence[Dict[str, Any]],
+    max_active_quests: int = MAX_ACTIVE_QUESTS,
+) -> Tuple[bool, int, List[str]]:
+    """Verify a step sequence never exceeds `max_active_quests` active quests simultaneously."""
+    active: set = set()
+    peak = 0
+    violations: List[str] = []
+    for idx, st in enumerate(steps):
+        act = str(st.get("act") or "")
+        qid = st.get("q")
+        if act == "A" and qid is not None:
+            active.add(int(qid))
+            if len(active) > peak:
+                peak = len(active)
+            if len(active) > max_active_quests:
+                violations.append(
+                    f"Step #{idx + 1} ({st.get('t')}) exceeded active quest cap: {len(active)}/{max_active_quests}"
+                )
+        elif act == "T" and qid is not None:
+            active.discard(int(qid))
+    return (len(violations) == 0), peak, violations
+
+
 def step_to_wowpro_line(
     step: Dict[str, Any],
     class_tag: Optional[str] = None,
@@ -799,13 +1437,16 @@ def step_to_wowpro_line(
     y = float(step.get("y", 50.0))
     lvl = int(step.get("lvl", 1))
     eta = step.get("eta")
-    dc = step.get("dc")
+    dc = step.get("dc") if step.get("dc") is not None else step.get("dr")
     sk = step.get("sk")
     pre = step.get("pre")
     item_id = step.get("item")
+    ql = step.get("ql")
 
     if step.get("wp_act"):
         act = str(step["wp_act"])
+    elif step.get("act"):
+        act = str(step["act"])
     elif kind == "checkpoint":
         act = "N"
     elif kind == "sleepingbag":
@@ -823,7 +1464,7 @@ def step_to_wowpro_line(
     elif kind == "fp":
         act = "f"
     elif kind == "hearth":
-        act = "H"
+        act = "h"
     elif qid:
         act = "A"
     else:
@@ -856,8 +1497,12 @@ def step_to_wowpro_line(
     if step_faction and step_faction in ("Alliance", "Horde"):
         tags.append(f"|F|{step_faction}|")
     tags.append(f"|LVL|{lvl}|")
+    if ql is not None:
+        tags.append(f"|QL|{int(ql)}/{MAX_ACTIVE_QUESTS}|")
 
     note_parts: List[str] = [f"Stufe {lvl}"]
+    if step.get("npc") and str(step["npc"]).lower() not in title.lower():
+        note_parts.append(f"NPC: {str(step['npc']).replace('|', '-')}")
     if step.get("spell"):
         note_parts.append(f"Zauber/Fähigkeit: {str(step['spell']).replace('|', '-')}")
     if step.get("unlock"):
@@ -887,11 +1532,13 @@ def compile_steps_to_wowpro_script(
     out_lines: List[str] = []
     for st in steps:
         out_lines.append(step_to_wowpro_line(st, class_tag=class_tag, prof_tag=prof_tag, faction_tag=faction_tag))
-        # For quest steps with drop-chance objectives, emit explicit WoW-Pro C & T lines as companion steps
-        if st.get("q") and (st.get("dc") is not None or st.get("kills")):
+        # Legacy fallback ONLY for unexpanded steps without explicit `act`
+        if not st.get("act") and st.get("q") and (
+            st.get("dc") is not None or st.get("dr") is not None or st.get("kills") or st.get("cnt")
+        ):
             c_st = dict(st)
             c_st["wp_act"] = "C"
-            c_st["note"] = f"Ziel abschließen (~{int(st.get('kills', 8))} Kills)"
+            c_st["note"] = _format_expected_kills_note(st) or f"Ziel abschließen (~{int(st.get('kills') or st.get('cnt') or 8)} Kills)"
             out_lines.append(step_to_wowpro_line(c_st, class_tag=class_tag, prof_tag=prof_tag, faction_tag=faction_tag))
             t_st = dict(st)
             t_st["wp_act"] = "T"
@@ -921,6 +1568,7 @@ def _merge_dump_into_guide_steps(
                 if qid and str(qid) in empirical_drops:
                     new_dc = max(0.05, min(1.0, float(empirical_drops[str(qid)])))
                     st["dc"] = round(new_dc, 3)
+                    st["dr"] = round(new_dc, 3)
                     applied += 1
 
     # 2) Newly discovered vendor recipes from player MERCHANT_SHOW dumps
@@ -946,6 +1594,7 @@ def _merge_dump_into_guide_steps(
             "lvl": max(1, min(60, int(rec.get("lvl") or max(5, int(rec.get("skill", 50)) // 5)))),
             "sk": int(rec.get("skill") or 50),
             "k": "recipe",
+            "act": "B",
             "z": zone,
             "x": round(float(rec.get("x") or 50.0), 1),
             "y": round(float(rec.get("y") or 50.0), 1),
@@ -966,10 +1615,32 @@ def _merge_dump_into_guide_steps(
 
 
 def build_leveling_guides_dataset(dump_data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """Compile travel- & drop-chance-optimized 1-60 Leveling, Profession 1-300 & Recipe guides in WoW-Pro format."""
+    """Compile travel- & drop-chance-optimized 1-60 Leveling, Profession 1-300 & Recipe guides
+    with full Accept -> Objective -> Turn-In instructions and strict 40-quest active cap."""
+    # Pre-merge empirical drop rates on raw steps BEFORE step-by-step expansion so notes & ETAs reflect them
+    raw_starts = {
+        skey: {
+            "name": sdef["name"],
+            "faction": sdef["faction"],
+            "races": list(sdef["races"]),
+            "steps": [dict(s) for s in sdef["steps"]],
+        }
+        for skey, sdef in START_ZONES.items()
+    }
+    raw_main = {fac: [dict(s) for s in steps] for fac, steps in MAIN_ROUTES.items()}
+    sec_out: Dict[str, Any] = {sname: _annotate_etas([dict(s, act=("B" if s.get("k") == "recipe" else "L")) for s in steps]) for sname, steps in SECONDARY_PROFESSIONS.items()}
+    prof_out: Dict[str, Any] = {pname: _annotate_etas([dict(s, act=("B" if s.get("k") == "recipe" else "L")) for s in steps]) for pname, steps in PRIMARY_PROFESSIONS.items()}
+
+    dump_applied = _merge_dump_into_guide_steps(raw_starts, raw_main, prof_out, sec_out, dump_data)
+    if dump_applied > 0:
+        for sname in sec_out:
+            sec_out[sname] = _annotate_etas(sec_out[sname])
+        for pname in prof_out:
+            prof_out[pname] = _annotate_etas(prof_out[pname])
+
     starts_out: Dict[str, Any] = {}
-    for skey, sdef in START_ZONES.items():
-        opt_steps = optimize_zone_cluster_tsp(list(sdef["steps"]))
+    for skey, sdef in raw_starts.items():
+        opt_steps = expand_and_schedule_quest_steps(sdef["steps"], max_active_quests=MAX_ACTIVE_QUESTS)
         starts_out[skey] = {
             "name": sdef["name"],
             "faction": sdef["faction"],
@@ -980,33 +1651,26 @@ def build_leveling_guides_dataset(dump_data: Optional[Dict[str, Any]] = None) ->
 
     main_out: Dict[str, Any] = {}
     main_wowpro: Dict[str, str] = {}
-    for faction, steps in MAIN_ROUTES.items():
-        opt_main = optimize_zone_cluster_tsp(list(steps))
+    for faction, steps in raw_main.items():
+        opt_main = expand_and_schedule_quest_steps(steps, max_active_quests=MAX_ACTIVE_QUESTS)
         main_out[faction] = opt_main
         main_wowpro[faction] = compile_steps_to_wowpro_script(opt_main, faction_tag=faction)
 
-    sec_out: Dict[str, Any] = {}
-    for sname, steps in SECONDARY_PROFESSIONS.items():
-        sec_out[sname] = _annotate_etas(list(steps))
+    class_out: Dict[str, Any] = {}
+    for ckey, csteps in CLASS_QUESTS.items():
+        class_out[ckey] = expand_and_schedule_quest_steps(csteps, max_active_quests=MAX_ACTIVE_QUESTS)
 
-    prof_out: Dict[str, Any] = {}
-    for pname, steps in PRIMARY_PROFESSIONS.items():
-        prof_out[pname] = _annotate_etas(list(steps))
+    sb_out: Dict[str, Any] = {}
+    for faction, steps in SLEEPING_BAG_STEPS.items():
+        sb_out[faction] = expand_and_schedule_quest_steps(steps, max_active_quests=MAX_ACTIVE_QUESTS)
 
-    dump_applied = _merge_dump_into_guide_steps(starts_out, main_out, prof_out, sec_out, dump_data)
+    ah_out: Dict[str, Any] = {}
+    for faction, steps in AH_SHORTCUT_STEPS.items():
+        ah_out[faction] = expand_and_schedule_quest_steps(steps, max_active_quests=MAX_ACTIVE_QUESTS)
 
-    # Re-annotate ETAs & WoW-Pro strings if DataDump enriched drop rates or recipes
-    if dump_applied > 0:
-        for skey, sdef in starts_out.items():
-            sdef["steps"] = optimize_zone_cluster_tsp(sdef["steps"])
-            sdef["wowpro"] = compile_steps_to_wowpro_script(sdef["steps"], faction_tag=sdef["faction"])
-        for faction, steps in main_out.items():
-            main_out[faction] = optimize_zone_cluster_tsp(steps)
-            main_wowpro[faction] = compile_steps_to_wowpro_script(main_out[faction], faction_tag=faction)
-        for sname in sec_out:
-            sec_out[sname] = _annotate_etas(sec_out[sname])
-        for pname in prof_out:
-            prof_out[pname] = _annotate_etas(prof_out[pname])
+    attune_out: Dict[str, Any] = {}
+    for faction, steps in ATTUNEMENT_STEPS.items():
+        attune_out[faction] = expand_and_schedule_quest_steps(steps, max_active_quests=MAX_ACTIVE_QUESTS)
 
     wowpro_modules: Dict[str, Dict[str, Any]] = {}
     for skey, sdef in starts_out.items():
@@ -1034,7 +1698,7 @@ def build_leveling_guides_dataset(dump_data: Optional[Dict[str, Any]] = None) ->
             "faction": faction,
             "guide": wp_str,
         }
-    for ckey, csteps in CLASS_QUESTS.items():
+    for ckey, csteps in class_out.items():
         gid = f"PlurClass_{ckey}"
         wowpro_modules[gid] = {
             "id": gid,
@@ -1070,18 +1734,7 @@ def build_leveling_guides_dataset(dump_data: Optional[Dict[str, Any]] = None) ->
             "faction": "Neutral",
             "guide": compile_steps_to_wowpro_script(psteps, prof_tag=pname),
         }
-
-    sb_out: Dict[str, Any] = {}
-    for faction, steps in SLEEPING_BAG_STEPS.items():
-        sb_out[faction] = _annotate_etas(list(steps))
-
-    ah_out: Dict[str, Any] = {}
-    for faction, steps in AH_SHORTCUT_STEPS.items():
-        ah_out[faction] = _annotate_etas(list(steps))
-
-    attune_out: Dict[str, Any] = {}
-    for faction, steps in ATTUNEMENT_STEPS.items():
-        attune_out[faction] = _annotate_etas(list(steps))
+    for faction, asteps in attune_out.items():
         gid = f"PlurAttune_{faction}"
         wowpro_modules[gid] = {
             "id": gid,
@@ -1091,32 +1744,37 @@ def build_leveling_guides_dataset(dump_data: Optional[Dict[str, Any]] = None) ->
             "endLvl": "60",
             "next": "",
             "faction": faction,
-            "guide": compile_steps_to_wowpro_script(attune_out[faction], faction_tag=faction),
+            "guide": compile_steps_to_wowpro_script(asteps, faction_tag=faction),
         }
 
-    # Build combined WoW-Pro modules including Checkpoints, Sleeping Bag, AH & Attunement steps
+    # Build combined WoW-Pro modules including Checkpoints, Sleeping Bag, AH & Attunement steps,
+    # enforcing the 40-quest active log cap across the merged timeline!
     for faction in ("Alliance", "Horde"):
-        combined_main = list(main_out[faction]) + list(sb_out[faction]) + list(ah_out[faction]) + list(attune_out[faction])
+        combined_main: List[Tuple[int, int, int, Dict[str, Any]]] = []
+        seq = 0
+        kind_rank = {"checkpoint": 0, "ah": 1, "sleepingbag": 2, "travel": 3, "quest": 4, "attune": 5, "dungeon": 6}
         for cp in CHECKPOINTS:
             if cp["lvl"] >= 12:
-                combined_main.append({
-                    "lvl": cp["lvl"],
-                    "k": "checkpoint",
-                    "cp": cp["id"],
-                    "z": "Stormwind City" if faction == "Alliance" else "Orgrimmar",
-                    "x": 50.0,
-                    "y": 50.0,
-                    "t": f"=== {cp['name']} ===",
-                    "note": cp["desc"],
-                })
-        combined_main.sort(key=lambda s: (int(s.get("lvl", 1)), 0 if s.get("k") == "checkpoint" else (1 if s.get("k") == "ah" else (2 if s.get("k") == "sleepingbag" else (4 if s.get("k") == "attune" else 3)))))
+                seq += 1
+                combined_main.append((cp["lvl"], 0, seq, {
+                    "lvl": cp["lvl"], "k": "checkpoint", "act": "N", "cp": cp["id"],
+                    "z": "Stormwind City" if faction == "Alliance" else "Orgrimmar", "x": 50.0, "y": 50.0,
+                    "t": f"=== {cp['name']} ===", "note": cp["desc"],
+                }))
+        for src_list in (main_out[faction], sb_out[faction], ah_out[faction], attune_out[faction]):
+            for st in src_list:
+                seq += 1
+                combined_main.append((int(st.get("lvl", 1)), kind_rank.get(str(st.get("k", "quest")), 4), seq, dict(st)))
+        combined_main.sort(key=lambda tup: (tup[0], tup[1], tup[2]))
+        merged_steps, _ = enforce_quest_log_budget([t[3] for t in combined_main], max_active_quests=MAX_ACTIVE_QUESTS)
         gid = f"PlurMain_{faction}"
         if gid in wowpro_modules:
-            wowpro_modules[gid]["guide"] = compile_steps_to_wowpro_script(combined_main, faction_tag=faction)
+            wowpro_modules[gid]["guide"] = compile_steps_to_wowpro_script(merged_steps, faction_tag=faction)
 
     return {
-        "schema_version": "2.2-wowpro",
+        "schema_version": "2.3-wowpro-full",
         "format": "WoWPro",
+        "max_active_quests": MAX_ACTIVE_QUESTS,
         "game_version": "wow_forever_1.60.1",
         "generated_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "dump_enriched": dump_applied,
@@ -1126,7 +1784,7 @@ def build_leveling_guides_dataset(dump_data: Optional[Dict[str, Any]] = None) ->
         "sleepingBag": sb_out,
         "ahShortcuts": ah_out,
         "attunements": attune_out,
-        "classQuests": CLASS_QUESTS,
+        "classQuests": class_out,
         "secondary": sec_out,
         "professions": prof_out,
         "wowproModules": wowpro_modules,
@@ -1181,8 +1839,9 @@ def write_leveling_guides_lua(path: Path, data: Dict[str, Any]) -> int:
         "if DB then DB.LevelingGuides = L end",
         "_G.PluribusLevelingGuidesDB = L",
         (
-            f'L._meta = {{ version = "{_lua_escape(str(data.get("schema_version", "2.0-wowpro")))}", '
-            f'format = "WoWPro", generatedAt = "{_lua_escape(str(data.get("generated_at", "")))}", '
+            f'L._meta = {{ version = "{_lua_escape(str(data.get("schema_version", "2.3-wowpro-full")))}", '
+            f'format = "WoWPro", maxActiveQuests = {int(data.get("max_active_quests", MAX_ACTIVE_QUESTS))}, '
+            f'generatedAt = "{_lua_escape(str(data.get("generated_at", "")))}", '
             f'dumpEnriched = {int(data.get("dump_enriched", 0))} }}'
         ),
         "local function _c(fn) fn(L) end",
@@ -1267,8 +1926,16 @@ def run_leveling_guides_self_test() -> List[str]:
     if len(data["professions"]) != 9:
         failures.append(f"Expected 9 primary professions, got {len(data['professions'])}")
     wp_mods = data.get("wowproModules") or {}
-    if "PlurStart_elwynn" not in wp_mods or "|QID|" not in wp_mods["PlurStart_elwynn"]["guide"] or "|M|" not in wp_mods["PlurStart_elwynn"]["guide"]:
+    elw_guide = wp_mods.get("PlurStart_elwynn", {}).get("guide", "")
+    if "PlurStart_elwynn" not in wp_mods or "|QID|" not in elw_guide or "|M|" not in elw_guide:
         failures.append("WoW-Pro guide module output missing standard |QID| / |M| tags")
+    # Verify fuller step-by-step A / C / T + Hearthstone (h) + Flight Path (f) instructions
+    elw_acts = {st.get("act") for st in data["starts"]["elwynn"]["steps"]}
+    if not {"A", "C", "T", "h", "f"}.issubset(elw_acts):
+        failures.append(f"Elwynn expanded steps missing full A/C/T/h/f instruction phases (got {sorted(str(x) for x in elw_acts)})")
+    if "\nC " not in elw_guide or "\nT " not in elw_guide:
+        failures.append("WoW-Pro script missing explicit C (Complete) and T (Turn-in) step lines")
+
     main_ali = wp_mods.get("PlurMain_Alliance", {}).get("guide", "")
     if "|U|211527|" not in main_ali or "|AH|1|" not in main_ali or "|CP|" not in main_ali or "|ATTUNE|1|" not in main_ali:
         failures.append("WoW-Pro main guide missing Sleeping Bag (|U|211527|), AH shortcut (|AH|1|), Checkpoint (|CP|), or Attunement (|ATTUNE|1|) tags")
@@ -1278,6 +1945,32 @@ def run_leveling_guides_self_test() -> List[str]:
             failures.append(f"Expected >=14 dungeon/quest/raid attunement steps for {fac}, got {len(att_steps)}")
         if f"PlurAttune_{fac}" not in wp_mods:
             failures.append(f"Missing standalone WoW-Pro attunement module PlurAttune_{fac}")
+        ok_b, peak_b, viols = validate_quest_log_budget(data["main"][fac], MAX_ACTIVE_QUESTS)
+        if not ok_b:
+            failures.append(f"Main route {fac} exceeded {MAX_ACTIVE_QUESTS} active quests (peak={peak_b}): {viols[:2]}")
+
+    # Stress-test 40-quest cap enforcer with 55 simultaneous in-zone quests!
+    stress_raw = [
+        {"lvl": 20, "k": "quest", "q": 90000 + idx, "z": "Elwynn Forest", "x": 42.0, "y": 65.0,
+         "ox": 40.0 + (idx % 10), "oy": 60.0 + (idx // 10), "npc": f"NPC {idx}", "t": f"Stress-Quest {idx}",
+         "obj": f"5x Ziel {idx} besiegen", "cnt": 5, "dr": 1.0, "xp": 500}
+        for idx in range(55)
+    ]
+    stress_steps = expand_and_schedule_quest_steps(stress_raw, max_active_quests=MAX_ACTIVE_QUESTS)
+    ok_s, peak_s, viols_s = validate_quest_log_budget(stress_steps, MAX_ACTIVE_QUESTS)
+    if not ok_s or peak_s > MAX_ACTIVE_QUESTS:
+        failures.append(f"40-quest cap stress test failed: peak={peak_s}, violations={viols_s[:2]}")
+    # Also stress-test enforce_quest_log_budget directly on 50 consecutive raw Accepts followed by Turn-ins
+    raw_50_accepts = (
+        [{"lvl": 20, "k": "quest", "act": "A", "q": 80000 + i, "z": "Westfall", "x": 50.0, "y": 50.0, "t": f"Accept {i}"} for i in range(50)]
+        + [{"lvl": 20, "k": "quest", "act": "C", "q": 80000 + i, "z": "Westfall", "x": 52.0, "y": 52.0, "t": f"Complete {i}"} for i in range(50)]
+        + [{"lvl": 20, "k": "quest", "act": "T", "q": 80000 + i, "z": "Westfall", "x": 50.0, "y": 50.0, "t": f"Turnin {i}"} for i in range(50)]
+    )
+    enforced_50, peak_50 = enforce_quest_log_budget(raw_50_accepts, max_active_quests=MAX_ACTIVE_QUESTS)
+    ok_50, vpeak_50, viols_50 = validate_quest_log_budget(enforced_50, MAX_ACTIVE_QUESTS)
+    if not ok_50 or peak_50 > MAX_ACTIVE_QUESTS or vpeak_50 > MAX_ACTIVE_QUESTS:
+        failures.append(f"enforce_quest_log_budget failed on 50 consecutive accepts: peak={peak_50}/{vpeak_50}, {viols_50[:2]}")
+
     for cls, csteps in (data.get("classQuests") or {}).items():
         if not any(s.get("spell") for s in csteps):
             failures.append(f"Class {cls} missing spell/ability grant metadata in classQuests")
