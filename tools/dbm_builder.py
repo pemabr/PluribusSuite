@@ -830,8 +830,13 @@ def write_dbm_lua_file(out_path: Path, dataset: Dict[str, Any]) -> int:
 
     lines.append("")
     content = "\n".join(lines)
-    out_path.write_text(content, encoding="utf-8")
-    return len(content.encode("utf-8"))
+    try:
+        import sync_manager as _sm
+        _, nbytes = _sm.write_text_if_changed(out_path, content, ignore_timestamp=True)
+        return nbytes
+    except Exception:
+        out_path.write_text(content, encoding="utf-8")
+        return len(content.encode("utf-8"))
 
 
 def run_dbm_self_test() -> List[str]:

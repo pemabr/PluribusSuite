@@ -1883,8 +1883,13 @@ def write_leveling_guides_lua(path: Path, data: Dict[str, Any]) -> int:
         "",
     ])
     content = "\n".join(lines)
-    path.write_text(content, encoding="utf-8")
-    return len(content.encode("utf-8"))
+    try:
+        import sync_manager as _sm
+        _, nbytes = _sm.write_text_if_changed(path, content, ignore_timestamp=True)
+        return nbytes
+    except Exception:
+        path.write_text(content, encoding="utf-8")
+        return len(content.encode("utf-8"))
 
 
 def export_wowpro_standalone_guides(out_dir: Path, data: Dict[str, Any]) -> int:
