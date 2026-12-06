@@ -4,6 +4,7 @@
 -- ============================================================================
 local DB = {
     version = "2.2.1-beta.5",
+    format = "compact-v2",
     targetClient = "1.60.1",
     generatedAt = "2026-12-05T12:56:03Z",
     sourceMode = "forever-wago-1.60.1.71091+datadump+navmesh+gearsim+guides+dbm",
@@ -19,13 +20,136 @@ local DB = {
 }
 _G.PluribusDB = DB
 
+local KIND_FIELD = {
+    item = "Items",
+    quest = "Quests",
+    npc = "NPCs",
+    object = "Objects",
+    spell = "Spells",
+}
+
+local DECODE_CACHE_LIMIT = 256
+local SPACE_BYTE = 32
+local _decodeCache = {}
+local _decodeRaw = {}
+local _decodeOrder = {}
+local _countsCache = nil
+local _countsRefs = nil
+local _searchIndex = {}
+
+local function extractName(kind, raw)
+    local t = type(raw)
+    if t == "table" then
+        return raw.name
+    elseif t == "string" then
+        if kind == "item" then
+            local _, _, name = string.match(raw, "^(%d*)|(%d*)|(.*)$")
+            return name or raw
+        end
+        return raw
+    end
+    return nil
+end
+
+local function decodeRaw(kind, raw)
+    local t = type(raw)
+    if t == "table" then
+        return raw
+    elseif t == "string" then
+        if kind == "item" then
+            local qStr, ilvlStr, name = string.match(raw, "^(%d*)|(%d*)|(.*)$")
+            if name ~= nil then
+                local entry = { name = name }
+                if qStr ~= "" then entry.q = tonumber(qStr) end
+                if ilvlStr ~= "" then entry.ilvl = tonumber(ilvlStr) end
+                return entry
+            end
+        end
+        return { name = raw }
+    end
+    return nil
+end
+
+local function buildSearchIndex(kind, bucket)
+    local lowerMap = {}
+    local bigrams = {}
+    local count = 0
+    for id, raw in pairs(bucket) do
+        if id ~= "_meta" then
+            local name = extractName(kind, raw)
+            if name and name ~= "" then
+                local low = string.lower(name)
+                lowerMap[id] = low
+                count = count + 1
+                local len = #low
+                if len >= 2 then
+                    for i = 1, len - 1 do
+                        if string.byte(low, i) ~= SPACE_BYTE and string.byte(low, i + 1) ~= SPACE_BYTE then
+                            local bg = string.sub(low, i, i + 1)
+                            local list = bigrams[bg]
+                            if not list then
+                                bigrams[bg] = { id }
+                            elseif list[#list] ~= id then
+                                list[#list + 1] = id
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return { bucketRef = bucket, lower = lowerMap, bigrams = bigrams, count = count }
+end
+
+function DB:InvalidateCaches()
+    _decodeCache = {}
+    _decodeRaw = {}
+    _decodeOrder = {}
+    _countsCache = nil
+    _countsRefs = nil
+    _searchIndex = {}
+end
+
+function DB:IsSearchIndexed(kind)
+    local idx = _searchIndex[kind]
+    local field = KIND_FIELD[kind]
+    return idx ~= nil and field ~= nil and idx.bucketRef == self[field]
+end
+
+function DB:DecodeEntry(kind, raw)
+    return decodeRaw(kind, raw)
+end
+
 function DB:GetCounts()
+    if _countsCache and _countsRefs
+        and _countsRefs[1] == self.Items
+        and _countsRefs[2] == self.Quests
+        and _countsRefs[3] == self.NPCs
+        and _countsRefs[4] == self.Objects
+        and _countsRefs[5] == self.Spells
+        and _countsRefs[6] == self.NavMesh
+        and _countsRefs[7] == (self.GearSim and self.GearSim.profiles)
+        and _countsRefs[8] == (self.LevelingGuides and self.LevelingGuides.starts)
+        and _countsRefs[9] == (self.DBM and self.DBM.spellRules)
+    then
+        return {
+            items = _countsCache.items,
+            quests = _countsCache.quests,
+            npcs = _countsCache.npcs,
+            objects = _countsCache.objects,
+            spells = _countsCache.spells,
+            navMeshZones = _countsCache.navMeshZones,
+            gearSimProfiles = _countsCache.gearSimProfiles,
+            levelingStarts = _countsCache.levelingStarts,
+            dbmRules = _countsCache.dbmRules,
+        }
+    end
     local function count(t)
         local n = 0
         if type(t) == 'table' then for k in pairs(t) do if k ~= '_meta' then n = n + 1 end end end
         return n
     end
-    return {
+    local c = {
         items = count(self.Items),
         quests = count(self.Quests),
         npcs = count(self.NPCs),
@@ -35,6 +159,29 @@ function DB:GetCounts()
         gearSimProfiles = count(self.GearSim and self.GearSim.profiles),
         levelingStarts = count(self.LevelingGuides and self.LevelingGuides.starts),
         dbmRules = count(self.DBM and self.DBM.spellRules),
+    }
+    _countsCache = c
+    _countsRefs = {
+        self.Items,
+        self.Quests,
+        self.NPCs,
+        self.Objects,
+        self.Spells,
+        self.NavMesh,
+        self.GearSim and self.GearSim.profiles,
+        self.LevelingGuides and self.LevelingGuides.starts,
+        self.DBM and self.DBM.spellRules,
+    }
+    return {
+        items = c.items,
+        quests = c.quests,
+        npcs = c.npcs,
+        objects = c.objects,
+        spells = c.spells,
+        navMeshZones = c.navMeshZones,
+        gearSimProfiles = c.gearSimProfiles,
+        levelingStarts = c.levelingStarts,
+        dbmRules = c.dbmRules,
     }
 end
 
@@ -55,30 +202,120 @@ function DB:GetDBM()
     return self.DBM or _G.PluribusDBMAbilitiesDB
 end
 
+function DB:GetName(kind, id)
+    local numId = tonumber(id)
+    if not numId then return nil end
+    local field = KIND_FIELD[kind]
+    local bucket = field and self[field]
+    if type(bucket) ~= "table" then return nil end
+    return extractName(kind, bucket[numId])
+end
+
 function DB:Lookup(kind, id)
     local numId = tonumber(id)
     if not numId then return nil end
-    if kind == 'item' then return self.Items[numId]
-    elseif kind == 'quest' then return self.Quests[numId]
-    elseif kind == 'npc' then return self.NPCs[numId]
-    elseif kind == 'object' then return self.Objects[numId]
-    elseif kind == 'spell' then return self.Spells[numId]
+    local field = KIND_FIELD[kind]
+    local bucket = field and self[field]
+    if type(bucket) ~= "table" then return nil end
+    local raw = bucket[numId]
+    if raw == nil then return nil end
+    if type(raw) == "table" then return raw end
+
+    local cache = _decodeCache[kind]
+    local rawCache = _decodeRaw[kind]
+    if cache and rawCache and rawCache[numId] == raw and cache[numId] then
+        return cache[numId]
     end
-    return nil
+
+    local decoded = decodeRaw(kind, raw)
+    if not decoded then return nil end
+
+    if not cache then
+        cache = {}
+        rawCache = {}
+        _decodeCache[kind] = cache
+        _decodeRaw[kind] = rawCache
+        _decodeOrder[kind] = { list = {}, head = 1, count = 0 }
+    end
+    local order = _decodeOrder[kind]
+    if cache[numId] == nil then
+        if order.count >= DECODE_CACHE_LIMIT then
+            local oldId = order.list[order.head]
+            if oldId ~= nil then
+                cache[oldId] = nil
+                rawCache[oldId] = nil
+            end
+            order.list[order.head] = numId
+            order.head = (order.head % DECODE_CACHE_LIMIT) + 1
+        else
+            order.count = order.count + 1
+            order.list[order.count] = numId
+        end
+    end
+    cache[numId] = decoded
+    rawCache[numId] = raw
+    return decoded
 end
 
-function DB:FindByName(kind, query)
-    local bucket = (kind == 'item' and self.Items)
-        or (kind == 'quest' and self.Quests)
-        or (kind == 'npc' and self.NPCs)
-        or (kind == 'object' and self.Objects)
-        or (kind == 'spell' and self.Spells)
-    if not bucket or not query or query == '' then return {} end
+function DB:FindByName(kind, query, limit)
+    local field = KIND_FIELD[kind]
+    local bucket = field and self[field]
+    if type(bucket) ~= "table" or not query or query == "" then return {} end
     local needle = string.lower(tostring(query))
+    local needleLen = #needle
+    if needleLen == 0 then return {} end
+
+    local maxHits = (limit == nil) and 100 or (tonumber(limit) or 100)
+    local idx = _searchIndex[kind]
+    if not idx or idx.bucketRef ~= bucket then
+        idx = buildSearchIndex(kind, bucket)
+        _searchIndex[kind] = idx
+    end
+
     local hits = {}
-    for id, entry in pairs(bucket) do
-        if entry and entry.name and string.find(string.lower(entry.name), needle, 1, true) then
-            hits[#hits + 1] = { id = id, data = entry }
+    local lowerMap = idx.lower
+
+    if needleLen >= 2 then
+        local bestBucket = nil
+        local bestLen = nil
+        local hadBigram = false
+        for i = 1, needleLen - 1 do
+            if string.byte(needle, i) ~= SPACE_BYTE and string.byte(needle, i + 1) ~= SPACE_BYTE then
+                hadBigram = true
+                local bg = string.sub(needle, i, i + 1)
+                local cand = idx.bigrams[bg]
+                if not cand then
+                    return hits
+                end
+                local cLen = #cand
+                if not bestLen or cLen < bestLen then
+                    bestBucket = cand
+                    bestLen = cLen
+                    if cLen <= 8 then break end
+                end
+            end
+        end
+        if hadBigram and bestBucket then
+            for i = 1, bestLen do
+                local id = bestBucket[i]
+                local low = lowerMap[id]
+                if low and string.find(low, needle, 1, true) then
+                    hits[#hits + 1] = { id = id, data = self:Lookup(kind, id) }
+                    if maxHits > 0 and #hits >= maxHits then
+                        return hits
+                    end
+                end
+            end
+            return hits
+        end
+    end
+
+    for id, low in pairs(lowerMap) do
+        if string.find(low, needle, 1, true) then
+            hits[#hits + 1] = { id = id, data = self:Lookup(kind, id) }
+            if maxHits > 0 and #hits >= maxHits then
+                return hits
+            end
         end
     end
     return hits

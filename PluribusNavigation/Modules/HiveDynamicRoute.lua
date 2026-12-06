@@ -395,9 +395,10 @@ local function LookupQuestCoords(questID, questTitle, fallbackZone, isComplete)
 	end
 
 	-- 2. Optional PluribusDB quest coordinates
-	local pdbQuests = _G.PluribusDB and (_G.PluribusDB.Quests or _G.PluribusDB.quests)
-	if pdbQuests and questID then
-		local qd = pdbQuests[questID]
+	local pdb = _G.PluribusDB
+	if type(pdb) == "table" and questID then
+		local qd = (type(pdb.Lookup) == "function" and pdb:Lookup("quest", questID))
+			or ((pdb.Quests or pdb.quests) and (pdb.Quests or pdb.quests)[questID])
 		if type(qd) == "table" and qd.zone and qd.x and qd.y then
 			return CanonicalZone(qd.zone), tonumber(qd.x) or 50, tonumber(qd.y) or 50
 		end
@@ -465,7 +466,11 @@ function PluribusHiveDynamicRoute:CollectActiveQuestStops()
 				end
 				local readyTurnIn = (isComplete == true or isComplete == 1) or (totalObjs > 0 and doneObjs >= totalObjs)
 				local z, x, y, mapID = LookupQuestCoords(qid, title, headerZone ~= "" and headerZone or curZone, readyTurnIn)
-				local pdbQ = _G.PluribusDB and (_G.PluribusDB.Quests or _G.PluribusDB.quests) and (_G.PluribusDB.Quests or _G.PluribusDB.quests)[qid]
+				local pdbRef = _G.PluribusDB
+				local pdbQ = type(pdbRef) == "table" and (
+					(type(pdbRef.Lookup) == "function" and pdbRef:Lookup("quest", qid))
+					or ((pdbRef.Quests or pdbRef.quests) and (pdbRef.Quests or pdbRef.quests)[qid])
+				) or nil
 				local qLvl = tonumber(level) or (type(pdbQ) == "table" and tonumber(pdbQ.lvl)) or 20
 				local estXP = (type(pdbQ) == "table" and tonumber(pdbQ.xp)) or (qLvl * 115 + 220)
 				local dropRate = (type(pdbQ) == "table" and tonumber(pdbQ.dropRate)) or (isDropObj and 0.42 or 1.0)

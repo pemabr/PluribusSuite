@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import fengari from "fengari";
 import { runWowSimulation } from "./run_wow_sim.mjs";
@@ -1138,6 +1139,186 @@ test("Unavailable addon buttons are greyed out with install/activate tooltips (m
   assert.equal(res.out, "loaded|nil|disabled|PluribusHealer|missing|PluribusEconomy|missing|true|true|true|true");
 });
 
+test("PluribusDB compact-v2 decodes strings & rich tables losslessly with zero-alloc GetName, bounded cache & lazy bigram search", () => {
+  const res = runWithAddonFiles(
+    ["PluribusDB/Init.lua"],
+    `
+      local DB = _G.PluribusDB
+      assert(DB.format == "compact-v2", "expected compact-v2 format")
 
+      DB.Items = {
+        [25] = "1|2|Worn Shortsword",
+        [99] = "4|65|Thunderfury|Blessed Blade",
+        [100] = "2||NoIlvlItem",
+        [101] = { name = "Rich Relic", q = 4, ilvl = 70, src = "Molten Core" },
+      }
+      DB.Spells = {
+        [10] = "Blizzard",
+        [17] = "Power Word: Shield",
+        [42] = { name = "Fireball", school = "Fire", desc = "Hurls a fiery ball." },
+      }
+      DB.Objects = {
+        [80] = "Old Coast Road",
+        [1731] = { name = "Copper Vein", prof = "Mining", skill = 1, zones = { "Elwynn Forest" } },
+      }
+      DB.NPCs = {
+        [1] = "Town Crier",
+        [11502] = { name = "Ragnaros", boss = true, lvl = 63, zone = "Molten Core" },
+      }
 
+      -- Search index must be strictly lazy (not built before first FindByName)
+      local preIdx = DB:IsSearchIndexed("item")
 
+      -- Zero-alloc GetName
+      local n25 = DB:GetName("item", 25)
+      local n99 = DB:GetName("item", 99)
+      local n101 = DB:GetName("item", 101)
+      local sp10 = DB:GetName("spell", 10)
+      local obj80 = DB:GetName("object", 80)
+
+      -- Lookup decoding & caching
+      local i25a = DB:Lookup("item", 25)
+      local i25b = DB:Lookup("item", 25)
+      local sameRef = (i25a == i25b)
+      local i99 = DB:Lookup("item", 99)
+      local i100 = DB:Lookup("item", 100)
+      local i101 = DB:Lookup("item", 101)
+      local s10 = DB:Lookup("spell", 10)
+      local npc1 = DB:Lookup("npc", 1)
+
+      -- Auto-invalidate decode cache if underlying compact string changes
+      DB.Items[25] = "2|5|Upgraded Shortsword"
+      local i25Updated = DB:Lookup("item", 25)
+      DB.Items[25] = "1|2|Worn Shortsword"
+      DB:InvalidateCaches()
+
+      -- Cached GetCounts
+      local c1 = DB:GetCounts()
+      local c2 = DB:GetCounts()
+      local countsMatch = (c1.items == 4 and c1.spells == 3 and c1.objects == 2 and c1.npcs == 2 and c2.items == 4)
+
+      -- Lazy bigram search: mid-word substring ("sword" -> "Worn Shortsword"), O(1) miss, limit, and 1-char fallback
+      local hitsMid = DB:FindByName("item", "sword")
+      local postIdx = DB:IsSearchIndexed("item")
+      local hitsMiss = DB:FindByName("item", "zzzznotfound")
+      local hitsLimit = DB:FindByName("item", "e", 1)
+      local hitsSpell = DB:FindByName("spell", "word: sh")
+
+      DB:InvalidateCaches()
+      local clearedIdx = DB:IsSearchIndexed("item")
+
+      __TEST_OUT = table.concat({
+        tostring(preIdx),
+        tostring(n25),
+        tostring(n99),
+        tostring(n101),
+        tostring(sp10),
+        tostring(obj80),
+        tostring(sameRef),
+        tostring(i25a.q) .. "/" .. tostring(i25a.ilvl),
+        tostring(i99.q) .. "/" .. tostring(i99.ilvl) .. "/" .. tostring(i99.name),
+        tostring(i100.q) .. "/" .. tostring(i100.ilvl),
+        tostring(i101.src),
+        tostring(s10.name),
+        tostring(npc1.name),
+        tostring(i25Updated.name) .. "/" .. tostring(i25Updated.q),
+        tostring(countsMatch),
+        tostring(#hitsMid) .. ":" .. tostring(hitsMid[1] and hitsMid[1].id),
+        tostring(postIdx),
+        tostring(#hitsMiss),
+        tostring(#hitsLimit),
+        tostring(#hitsSpell) .. ":" .. tostring(hitsSpell[1] and hitsSpell[1].id),
+        tostring(clearedIdx),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(
+    res.out,
+    "false|Worn Shortsword|Thunderfury|Blessed Blade|Rich Relic|Blizzard|Old Coast Road|true|1/2|4/65/Thunderfury|Blessed Blade|2/nil|Molten Core|Blizzard|Town Crier|Upgraded Shortsword/2|true|1:25|true|0|1|1:17|false"
+  );
+});
+
+test("Compacted real PluribusDB files integrate cleanly with HiveNetworkDB:LookupOptionalExternal & FindByName", () => {
+  const res = runWithAddonFiles(
+    [
+      "PluribusDB/Init.lua",
+      "PluribusDB/Data/Items.lua",
+      "PluribusDB/Data/Spells.lua",
+      "PluribusDB/Data/Objects.lua",
+      "PluribusDB/Data/NPCs.lua",
+      "PluribusCore/Hive/HiveNetworkDB.lua",
+    ],
+    `
+      local DB = _G.PluribusDB
+      local Net = _G.PluribusHiveNetworkDB
+
+      -- Verify compact storage on disk (plain strings, not tables, for standard entries)
+      local rawItemType = type(DB.Items[25])
+      local rawSpellType = type(DB.Spells[10])
+      local rawObjType = type(DB.Objects[80])
+
+      -- Verify HiveNetworkDB decodes compact entries identically to legacy format
+      local item = Net:LookupOptionalExternal("item", 25)
+      local spell = Net:LookupOptionalExternal("spell", 10)
+      local obj = Net:LookupOptionalExternal("object", 80)
+
+      -- Verify lazy bigram search on real 18,293-item dataset finds "Worn Shortsword"
+      local preSearch = DB:IsSearchIndexed("item")
+      local hits = DB:FindByName("item", "worn shortsword", 10)
+      local found25 = false
+      for _, h in ipairs(hits) do
+        if h.id == 25 and h.data and h.data.name == "Worn Shortsword" and h.data.q == 1 and h.data.ilvl == 2 then
+          found25 = true
+        end
+      end
+
+      local counts = DB:GetCounts()
+      __TEST_OUT = table.concat({
+        rawItemType, rawSpellType, rawObjType,
+        tostring(item and item.name), tostring(item and item.quality), tostring(item and item.ilvl),
+        tostring(spell and spell.name),
+        tostring(obj and obj.name),
+        tostring(preSearch),
+        tostring(found25),
+        tostring(counts.items),
+        tostring(counts.spells),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(
+    res.out,
+    "string|string|string|Worn Shortsword|1|2|Blizzard|Old Coast Road|false|true|18293|31009"
+  );
+});
+
+test("Python generator encode_compact_db_entry compacts standard entries and preserves rich tables & DefaultState: enabled", () => {
+  const pyOut = execFileSync(
+    "python3",
+    [
+      "-c",
+      `
+import sys
+sys.path.insert(0, "tools")
+import fetch_wowhead_db as fdb
+
+assert fdb.encode_compact_db_entry("Items", {"name": "Worn Shortsword", "q": 1, "ilvl": 2}) == "1|2|Worn Shortsword"
+assert fdb.encode_compact_db_entry("Items", {"name": "Pipe|Item", "q": 4, "ilvl": 65}) == "4|65|Pipe|Item"
+assert fdb.encode_compact_db_entry("Items", {"name": "NoIlvl", "q": 2}) == "2||NoIlvl"
+rich_item = {"name": "Thunderfury", "q": 5, "ilvl": 80, "src": "Molten Core"}
+assert fdb.encode_compact_db_entry("Items", rich_item) == rich_item
+assert fdb.encode_compact_db_entry("Spells", {"name": "Blizzard"}) == "Blizzard"
+rich_spell = {"name": "Fireball", "school": "Fire"}
+assert fdb.encode_compact_db_entry("Spells", rich_spell) == rich_spell
+assert fdb.encode_compact_db_entry("Objects", {"name": "Old Coast Road"}) == "Old Coast Road"
+assert fdb.encode_compact_db_entry("NPCs", {"name": "Town Crier"}) == "Town Crier"
+print("PY_COMPACT_OK")
+`,
+    ],
+    { cwd: REPO_ROOT, encoding: "utf8" }
+  );
+  assert.equal(pyOut.trim(), "PY_COMPACT_OK");
+  const pySrc = fs.readFileSync(path.join(REPO_ROOT, "tools/fetch_wowhead_db.py"), "utf8");
+  assert.match(pySrc, /"## DefaultState: enabled"/);
+});

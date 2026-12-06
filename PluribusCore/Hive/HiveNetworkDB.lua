@@ -163,23 +163,44 @@ function PluribusHiveNetworkDB:LookupOptionalExternal(kind, id)
 	-- First-class PluribusDB addon (generated via tools/fetch_wowhead_db.py)
 	local pdb = _G.PluribusDB
 	if type(pdb) == "table" then
-		if kind == "item" and pdb.Items and pdb.Items[id] then
-			local e = pdb.Items[id]
-			return { id = id, name = e.name or ("Item #" .. id), quality = e.q or e.quality or 1, ilvl = e.ilvl or 0, source = e.src or e.source or "PluribusDB", via = "PluribusDB" }
-		elseif kind == "quest" and pdb.Quests and pdb.Quests[id] then
-			local e = pdb.Quests[id]
-			local summary = (e.giver and e.giver ~= "" and ("Giver: " .. e.giver) or "")
-			return { id = id, name = e.name or ("Quest #" .. id), level = e.lvl or e.level or 0, zone = e.zone or "", summary = summary ~= "" and summary or "PluribusDB", via = "PluribusDB" }
-		elseif kind == "npc" and pdb.NPCs and pdb.NPCs[id] then
-			local e = pdb.NPCs[id]
-			local note = (e.boss and "Boss" or (e.type or "NPC")) .. (e.lvl and (" Lv" .. tostring(e.lvl)) or "")
-			return { id = id, name = e.name or ("NPC #" .. id), zone = e.zone or "", note = note, via = "PluribusDB" }
-		elseif kind == "object" and pdb.Objects and pdb.Objects[id] then
-			local e = pdb.Objects[id]
-			return { id = id, name = e.name or ("Object #" .. id), prof = e.prof or "", skill = e.skill or 0, zones = e.zones or {}, via = "PluribusDB" }
-		elseif kind == "spell" and pdb.Spells and pdb.Spells[id] then
-			local e = pdb.Spells[id]
-			return { id = id, name = e.name or ("Spell #" .. id), school = e.school or "Spell", desc = e.desc or "", via = "PluribusDB" }
+		local e = nil
+		if type(pdb.Lookup) == "function" then
+			e = pdb:Lookup(kind, id)
+		else
+			local raw = (kind == "item" and pdb.Items and pdb.Items[id])
+				or (kind == "quest" and pdb.Quests and pdb.Quests[id])
+				or (kind == "npc" and pdb.NPCs and pdb.NPCs[id])
+				or (kind == "object" and pdb.Objects and pdb.Objects[id])
+				or (kind == "spell" and pdb.Spells and pdb.Spells[id])
+			if type(raw) == "table" then
+				e = raw
+			elseif type(raw) == "string" then
+				if kind == "item" then
+					local qStr, ilvlStr, name = string.match(raw, "^(%d*)|(%d*)|(.*)$")
+					if name ~= nil then
+						e = { name = name, q = tonumber(qStr), ilvl = tonumber(ilvlStr) }
+					else
+						e = { name = raw }
+					end
+				else
+					e = { name = raw }
+				end
+			end
+		end
+		if type(e) == "table" then
+			if kind == "item" then
+				return { id = id, name = e.name or ("Item #" .. id), quality = e.q or e.quality or 1, ilvl = e.ilvl or 0, source = e.src or e.source or "PluribusDB", via = "PluribusDB" }
+			elseif kind == "quest" then
+				local summary = (e.giver and e.giver ~= "" and ("Giver: " .. e.giver) or "")
+				return { id = id, name = e.name or ("Quest #" .. id), level = e.lvl or e.level or 0, zone = e.zone or "", summary = summary ~= "" and summary or "PluribusDB", via = "PluribusDB" }
+			elseif kind == "npc" then
+				local note = (e.boss and "Boss" or (e.type or "NPC")) .. (e.lvl and (" Lv" .. tostring(e.lvl)) or "")
+				return { id = id, name = e.name or ("NPC #" .. id), zone = e.zone or "", note = note, via = "PluribusDB" }
+			elseif kind == "object" then
+				return { id = id, name = e.name or ("Object #" .. id), prof = e.prof or "", skill = e.skill or 0, zones = e.zones or {}, via = "PluribusDB" }
+			elseif kind == "spell" then
+				return { id = id, name = e.name or ("Spell #" .. id), school = e.school or "Spell", desc = e.desc or "", via = "PluribusDB" }
+			end
 		end
 	end
 

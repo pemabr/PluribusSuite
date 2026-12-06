@@ -2015,13 +2015,31 @@ local function CollectItemSuggestions(query, maxResults)
 		end
 	end
 
-	-- 3) PluribusDB.Items
-	local whItems = _G.PluribusDB and _G.PluribusDB.Items
-	if type(whItems) == "table" and #out < limit * 2 then
-		for iid, rec in pairs(whItems) do
-			if type(rec) == "table" and rec.name then
-				addItem(rec.name, iid, nil, rec.q or rec.quality, "DB")
-				if #out >= limit * 4 then break end
+	-- 3) PluribusDB.Items (uses lazy O(k) bigram search index when available)
+	local pdb = _G.PluribusDB
+	if type(pdb) == "table" and #out < limit * 2 then
+		if type(pdb.FindByName) == "function" then
+			local hits = pdb:FindByName("item", q, limit * 4)
+			for _, hit in ipairs(hits) do
+				local rec = hit.data
+				if type(rec) == "table" and rec.name then
+					addItem(rec.name, hit.id, nil, rec.q or rec.quality, "DB")
+					if #out >= limit * 4 then break end
+				end
+			end
+		elseif type(pdb.Items) == "table" then
+			for iid, rec in pairs(pdb.Items) do
+				local name, qual
+				if type(rec) == "table" then
+					name, qual = rec.name, rec.q or rec.quality
+				elseif type(rec) == "string" then
+					local qStr, _, nStr = string.match(rec, "^(%d*)|(%d*)|(.*)$")
+					name, qual = nStr or rec, tonumber(qStr)
+				end
+				if name then
+					addItem(name, iid, nil, qual, "DB")
+					if #out >= limit * 4 then break end
+				end
 			end
 		end
 	end

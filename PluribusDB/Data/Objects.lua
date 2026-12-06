@@ -6,1448 +6,1448 @@ local T = {}
 DB.Objects = T
 local function _c(fn) fn(T) end
 _c(function(t)
-t[80]={name="Old Coast Road"}
-t[81]={name="Sentinel Hill"}
-t[82]={name="Elwynn Forest"}
-t[83]={name="Jangolode Mine"}
-t[84]={name="Old Coast Road"}
-t[85]={name="Duskwood"}
-t[86]={name="Elwynn Forest"}
-t[87]={name="Moonbrook"}
-t[88]={name="Duskwood"}
-t[89]={name="Northshire Abbey"}
-t[90]={name="Stormwind City"}
-t[91]={name="Northshire Abbey"}
-t[92]={name="Stormwind City"}
-t[93]={name="Westbrook Garrison"}
-t[94]={name="Westfall"}
-t[95]={name="Eastvale Logging Camp"}
-t[96]={name="Redridge"}
-t[97]={name="Goldshire"}
-t[98]={name="Stormwind City"}
-t[99]={name="Redridge"}
-t[100]={name="Eastvale Logging Camp"}
-t[101]={name="Stranglethorn"}
-t[102]={name="Raven Hill"}
-t[103]={name="Deadwind Pass"}
-t[104]={name="Redridge"}
-t[105]={name="Stranglethorn"}
-t[106]={name="Westfall"}
-t[107]={name="Darkshire"}
-t[108]={name="Raven Hill"}
-t[109]={name="Westfall"}
-t[110]={name="Stranglethorn"}
-t[111]={name="Raven Hill"}
-t[112]={name="Darkshire"}
-t[113]={name="Duskwood"}
-t[114]={name="Lakeshire"}
-t[115]={name="Elwynn"}
-t[116]={name="Stonewatch Keep"}
-t[117]={name="Lakeshire"}
-t[118]={name="Stonewatch Keep"}
-t[121]={name="Duskwood"}
-t[122]={name="Sentinel Hill"}
-t[123]={name="Elwynn Forest"}
-t[124]={name="Moonbrook"}
-t[298]={name="Thelsamar"}
-t[299]={name="Searing Gorge"}
-t[301]={name="Wetlands"}
-t[302]={name="Dun Morogh"}
-t[303]={name="Dun Morogh"}
-t[304]={name="Wetlands"}
-t[305]={name="Thelsamar"}
-t[306]={name="Thelsamar"}
-t[307]={name="Searing Gorge"}
-t[308]={name="Dun Morogh"}
-t[309]={name="Anvilmar"}
-t[310]={name="Ironforge"}
-t[311]={name="Loch Modan"}
-t[312]={name="Kharanos"}
-t[313]={name="Anvilmar"}
-t[314]={name="Ironforge"}
-t[315]={name="Ironforge"}
-t[316]={name="Kharanos"}
-t[317]={name="Anvilmar"}
-t[318]={name="Loch Modan"}
+t[80]="Old Coast Road"
+t[81]="Sentinel Hill"
+t[82]="Elwynn Forest"
+t[83]="Jangolode Mine"
+t[84]="Old Coast Road"
+t[85]="Duskwood"
+t[86]="Elwynn Forest"
+t[87]="Moonbrook"
+t[88]="Duskwood"
+t[89]="Northshire Abbey"
+t[90]="Stormwind City"
+t[91]="Northshire Abbey"
+t[92]="Stormwind City"
+t[93]="Westbrook Garrison"
+t[94]="Westfall"
+t[95]="Eastvale Logging Camp"
+t[96]="Redridge"
+t[97]="Goldshire"
+t[98]="Stormwind City"
+t[99]="Redridge"
+t[100]="Eastvale Logging Camp"
+t[101]="Stranglethorn"
+t[102]="Raven Hill"
+t[103]="Deadwind Pass"
+t[104]="Redridge"
+t[105]="Stranglethorn"
+t[106]="Westfall"
+t[107]="Darkshire"
+t[108]="Raven Hill"
+t[109]="Westfall"
+t[110]="Stranglethorn"
+t[111]="Raven Hill"
+t[112]="Darkshire"
+t[113]="Duskwood"
+t[114]="Lakeshire"
+t[115]="Elwynn"
+t[116]="Stonewatch Keep"
+t[117]="Lakeshire"
+t[118]="Stonewatch Keep"
+t[121]="Duskwood"
+t[122]="Sentinel Hill"
+t[123]="Elwynn Forest"
+t[124]="Moonbrook"
+t[298]="Thelsamar"
+t[299]="Searing Gorge"
+t[301]="Wetlands"
+t[302]="Dun Morogh"
+t[303]="Dun Morogh"
+t[304]="Wetlands"
+t[305]="Thelsamar"
+t[306]="Thelsamar"
+t[307]="Searing Gorge"
+t[308]="Dun Morogh"
+t[309]="Anvilmar"
+t[310]="Ironforge"
+t[311]="Loch Modan"
+t[312]="Kharanos"
+t[313]="Anvilmar"
+t[314]="Ironforge"
+t[315]="Ironforge"
+t[316]="Kharanos"
+t[317]="Anvilmar"
+t[318]="Loch Modan"
 t[324]={name="Small Thorium Vein",prof="Mining",skill=245,zones={"Un'Goro Crater","Felwood","Azshara","Western Plaguelands"}}
-t[379]={name="Loch Modan"}
-t[380]={name="Menethil"}
-t[381]={name="Grim Batol"}
-t[382]={name="Dun Modr"}
-t[387]={name="Loch Modan"}
-t[388]={name="Arathi Highlands"}
-t[389]={name="Dun Modr"}
-t[1162]={name="Menethil Harbor"}
-t[1564]={name="Ironforge"}
-t[1565]={name="Loch Modan"}
-t[1566]={name="Kharanos"}
-t[1567]={name="Loch Modan"}
-t[1568]={name="Loch Modan"}
-t[1569]={name="Ironforge"}
-t[1570]={name="Kharanos"}
-t[1572]={name="Kharanos"}
-t[1573]={name="Kharanos"}
-t[1595]={name="Westbrook Garrison"}
-t[1596]={name="Westfall"}
-t[1597]={name="Stormwind City"}
-t[1598]={name="Goldshire"}
+t[379]="Loch Modan"
+t[380]="Menethil"
+t[381]="Grim Batol"
+t[382]="Dun Modr"
+t[387]="Loch Modan"
+t[388]="Arathi Highlands"
+t[389]="Dun Modr"
+t[1162]="Menethil Harbor"
+t[1564]="Ironforge"
+t[1565]="Loch Modan"
+t[1566]="Kharanos"
+t[1567]="Loch Modan"
+t[1568]="Loch Modan"
+t[1569]="Ironforge"
+t[1570]="Kharanos"
+t[1572]="Kharanos"
+t[1573]="Kharanos"
+t[1595]="Westbrook Garrison"
+t[1596]="Westfall"
+t[1597]="Stormwind City"
+t[1598]="Goldshire"
 t[1618]={name="Peacebloom",prof="Herbalism",skill=1,zones={"Elwynn Forest","Durotar","Dun Morogh","Teldrassil"}}
 t[1620]={name="Mageroyal",prof="Herbalism",skill=50,zones={"Westfall","The Barrens","Loch Modan","Silverpine Forest"}}
-t[1630]={name="Brill"}
-t[1631]={name="Agamand Mills"}
-t[1632]={name="Brill"}
-t[1633]={name="Brill"}
-t[1634]={name="Agamand Mills"}
-t[1638]={name="Deathknell"}
-t[1639]={name="Deathknell"}
-t[1643]={name="Brill"}
-t[1644]={name="Agamand Mills"}
-t[1645]={name="Deathknell"}
-t[1646]={name="Silverpine"}
-t[1647]={name="Deathknell"}
-t[1648]={name="Agamand Mills"}
-t[1649]={name="Monastery"}
-t[1650]={name="Plaguelands"}
-t[1651]={name="Deathknell"}
-t[1652]={name="Brill"}
-t[1653]={name="Silverpine"}
-t[1654]={name="Silverpine"}
-t[1655]={name="Monastery"}
-t[1656]={name="Plaguelands"}
-t[1657]={name="Monastery"}
-t[1658]={name="Brill"}
-t[1659]={name="Plaguelands"}
-t[1660]={name="Silverpine"}
-t[1661]={name="The Undercity"}
-t[1662]={name="The Undercity"}
-t[1663]={name="The Undercity"}
-t[1664]={name="The Undercity"}
-t[1665]={name="The Undercity"}
-t[1666]={name="The Undercity"}
-t[1668]={name="Dun Algaz"}
-t[1674]={name="Gnomeregan"}
-t[1675]={name="The Sepulcher"}
-t[1676]={name="Pyrewood Village"}
-t[1677]={name="Tirisfal"}
-t[1678]={name="Ambermill"}
-t[1679]={name="Pyrewood Village"}
-t[1680]={name="Shadowfang Keep"}
-t[1681]={name="Tirisfal"}
-t[1686]={name="The Sepulcher"}
-t[1687]={name="The Sepulcher"}
-t[1688]={name="Tirisfal"}
-t[1689]={name="Ambermill"}
-t[1690]={name="Pyrewood"}
-t[1691]={name="Shadowfang Keep"}
-t[1692]={name="Deep Elem Mine"}
-t[1693]={name="Ambermill"}
-t[1694]={name="The Sepulcher"}
-t[1695]={name="Pyrewood Village"}
-t[1696]={name="Shadowfang Keep"}
-t[1697]={name="Tirisfal"}
-t[1698]={name="Gilneas"}
-t[1699]={name="Hillsbrad Plains"}
-t[1700]={name="Pyrewood Village"}
-t[1701]={name="Shadowfang Keep"}
-t[1702]={name="The Sepulcher"}
-t[1703]={name="Gilneas"}
-t[1704]={name="Hillsbrad Plains"}
-t[1705]={name="Pyrewood Village"}
-t[1706]={name="Shadowfang Keep"}
-t[1707]={name="Gilneas"}
-t[1708]={name="Ambermill"}
-t[1709]={name="The Sepulcher"}
-t[1710]={name="Hillsbrad Foothills"}
-t[1711]={name="Gilneas"}
-t[1712]={name="Ambermill"}
-t[1713]={name="Hillsbrad Plains"}
-t[1714]={name="Pyrewood Village"}
-t[1715]={name="Shadowfang Keep"}
+t[1630]="Brill"
+t[1631]="Agamand Mills"
+t[1632]="Brill"
+t[1633]="Brill"
+t[1634]="Agamand Mills"
+t[1638]="Deathknell"
+t[1639]="Deathknell"
+t[1643]="Brill"
+t[1644]="Agamand Mills"
+t[1645]="Deathknell"
+t[1646]="Silverpine"
+t[1647]="Deathknell"
+t[1648]="Agamand Mills"
+t[1649]="Monastery"
+t[1650]="Plaguelands"
+t[1651]="Deathknell"
+t[1652]="Brill"
+t[1653]="Silverpine"
+t[1654]="Silverpine"
+t[1655]="Monastery"
+t[1656]="Plaguelands"
+t[1657]="Monastery"
+t[1658]="Brill"
+t[1659]="Plaguelands"
+t[1660]="Silverpine"
+t[1661]="The Undercity"
+t[1662]="The Undercity"
+t[1663]="The Undercity"
+t[1664]="The Undercity"
+t[1665]="The Undercity"
+t[1666]="The Undercity"
+t[1668]="Dun Algaz"
+t[1674]="Gnomeregan"
+t[1675]="The Sepulcher"
+t[1676]="Pyrewood Village"
+t[1677]="Tirisfal"
+t[1678]="Ambermill"
+t[1679]="Pyrewood Village"
+t[1680]="Shadowfang Keep"
+t[1681]="Tirisfal"
+t[1686]="The Sepulcher"
+t[1687]="The Sepulcher"
+t[1688]="Tirisfal"
+t[1689]="Ambermill"
+t[1690]="Pyrewood"
+t[1691]="Shadowfang Keep"
+t[1692]="Deep Elem Mine"
+t[1693]="Ambermill"
+t[1694]="The Sepulcher"
+t[1695]="Pyrewood Village"
+t[1696]="Shadowfang Keep"
+t[1697]="Tirisfal"
+t[1698]="Gilneas"
+t[1699]="Hillsbrad Plains"
+t[1700]="Pyrewood Village"
+t[1701]="Shadowfang Keep"
+t[1702]="The Sepulcher"
+t[1703]="Gilneas"
+t[1704]="Hillsbrad Plains"
+t[1705]="Pyrewood Village"
+t[1706]="Shadowfang Keep"
+t[1707]="Gilneas"
+t[1708]="Ambermill"
+t[1709]="The Sepulcher"
+t[1710]="Hillsbrad Foothills"
+t[1711]="Gilneas"
+t[1712]="Ambermill"
+t[1713]="Hillsbrad Plains"
+t[1714]="Pyrewood Village"
+t[1715]="Shadowfang Keep"
 t[1731]={name="Copper Vein",prof="Mining",skill=1,zones={"Elwynn Forest","Durotar","Dun Morogh","Darkshore"}}
 t[1732]={name="Tin Vein",prof="Mining",skill=65,zones={"Redridge Mountains","The Barrens","Hillsbrad Foothills"}}
 t[1735]={name="Iron Deposit",prof="Mining",skill=125,zones={"Arathi Highlands","Thousand Needles","Alterac Mountains"}}
-t[1738]={name="Syndicate Documents"}
-t[1739]={name="Syndicate Documents"}
-t[1740]={name="Syndicate Documents"}
-t[1771]={name="Southshore"}
-t[1772]={name="Tarren Mill"}
-t[1773]={name="Hillsbrad"}
-t[1774]={name="Silverpine Forest"}
-t[1775]={name="Tarren Mill"}
-t[1776]={name="Durnholde Keep"}
-t[1777]={name="Silverpine Forest"}
-t[1778]={name="Hillsbrad"}
-t[1779]={name="Southshore"}
-t[1780]={name="Tarren Mill"}
-t[1781]={name="Alterac Mountains"}
-t[1782]={name="Hillsbrad"}
-t[1783]={name="Southshore"}
-t[1784]={name="Dun Garok"}
-t[1785]={name="Durnholde Keep"}
-t[1786]={name="Dun Garok"}
-t[1787]={name="Arathi Highlands"}
-t[1788]={name="Southshore"}
-t[1789]={name="Tarren Mill"}
-t[1790]={name="Durnholde Keep"}
-t[1791]={name="Arathi Highlands"}
-t[1792]={name="Durnholde Keep"}
-t[1793]={name="Dun Garok"}
-t[1794]={name="Tarren Mill"}
-t[1795]={name="Southshore"}
-t[2016]={name="Tarren Mill"}
-t[2017]={name="Alterac Mountains"}
-t[2018]={name="Alterac City"}
-t[2019]={name="Strahnbrad"}
-t[2020]={name="Durnholde Keep"}
-t[2021]={name="Hillsbrad"}
-t[2022]={name="Southshore"}
-t[2023]={name="Strahnbrad"}
-t[2024]={name="Andorhal"}
-t[2025]={name="Alterac City"}
-t[2026]={name="Hillsbrad Foothills"}
-t[2027]={name="Andorhal"}
-t[2028]={name="Strahnbrad"}
-t[2029]={name="Alterac City"}
-t[2030]={name="Alterac City"}
-t[2031]={name="Andorhal"}
-t[2032]={name="Warning!!!! Plaguelands"}
-t[2033]={name="Agamand Mills"}
-t[2034]={name="Brill"}
-t[2035]={name="Deathknell"}
-t[2036]={name="Agamand Mills"}
-t[2037]={name="Deathknell"}
-t[2038]={name="Brill"}
+t[1738]="Syndicate Documents"
+t[1739]="Syndicate Documents"
+t[1740]="Syndicate Documents"
+t[1771]="Southshore"
+t[1772]="Tarren Mill"
+t[1773]="Hillsbrad"
+t[1774]="Silverpine Forest"
+t[1775]="Tarren Mill"
+t[1776]="Durnholde Keep"
+t[1777]="Silverpine Forest"
+t[1778]="Hillsbrad"
+t[1779]="Southshore"
+t[1780]="Tarren Mill"
+t[1781]="Alterac Mountains"
+t[1782]="Hillsbrad"
+t[1783]="Southshore"
+t[1784]="Dun Garok"
+t[1785]="Durnholde Keep"
+t[1786]="Dun Garok"
+t[1787]="Arathi Highlands"
+t[1788]="Southshore"
+t[1789]="Tarren Mill"
+t[1790]="Durnholde Keep"
+t[1791]="Arathi Highlands"
+t[1792]="Durnholde Keep"
+t[1793]="Dun Garok"
+t[1794]="Tarren Mill"
+t[1795]="Southshore"
+t[2016]="Tarren Mill"
+t[2017]="Alterac Mountains"
+t[2018]="Alterac City"
+t[2019]="Strahnbrad"
+t[2020]="Durnholde Keep"
+t[2021]="Hillsbrad"
+t[2022]="Southshore"
+t[2023]="Strahnbrad"
+t[2024]="Andorhal"
+t[2025]="Alterac City"
+t[2026]="Hillsbrad Foothills"
+t[2027]="Andorhal"
+t[2028]="Strahnbrad"
+t[2029]="Alterac City"
+t[2030]="Alterac City"
+t[2031]="Andorhal"
+t[2032]="Warning!!!! Plaguelands"
+t[2033]="Agamand Mills"
+t[2034]="Brill"
+t[2035]="Deathknell"
+t[2036]="Agamand Mills"
+t[2037]="Deathknell"
+t[2038]="Brill"
 t[2040]={name="Mithril Deposit",prof="Mining",skill=175,zones={"Badlands","The Hinterlands","Tanaris","Feralas"}}
 t[2041]={name="Liferoot",prof="Herbalism",skill=150,zones={"Stranglethorn Vale","Wetlands","Hillsbrad Foothills"}}
 t[2047]={name="Truesilver Deposit",prof="Mining",skill=230,zones={"The Hinterlands","Tanaris","Feralas","Azshara"}}
-t[2048]={name="Hillsbrad Foothills"}
-t[2049]={name="Gilneas"}
-t[2050]={name="Pyrewood Village"}
-t[2051]={name="Shadowfang Keep"}
-t[2052]={name="Ambermill"}
-t[2670]={name="Wetlands"}
-t[2672]={name="Stromgarde"}
-t[2673]={name="Thandol Span"}
-t[2674]={name="Wetlands"}
-t[2675]={name="Stromgarde"}
-t[2676]={name="Thandol Span"}
-t[2677]={name="Wetlands"}
-t[2678]={name="Hillsbrad Plains"}
-t[2679]={name="Stromgarde"}
-t[2680]={name="Hammerfall"}
-t[2681]={name="Hammerfall"}
-t[2682]={name="Stromgarde"}
-t[2683]={name="Hammerfall"}
-t[2684]={name="Stromgarde"}
-t[2685]={name="Refuge Pointe"}
+t[2048]="Hillsbrad Foothills"
+t[2049]="Gilneas"
+t[2050]="Pyrewood Village"
+t[2051]="Shadowfang Keep"
+t[2052]="Ambermill"
+t[2670]="Wetlands"
+t[2672]="Stromgarde"
+t[2673]="Thandol Span"
+t[2674]="Wetlands"
+t[2675]="Stromgarde"
+t[2676]="Thandol Span"
+t[2677]="Wetlands"
+t[2678]="Hillsbrad Plains"
+t[2679]="Stromgarde"
+t[2680]="Hammerfall"
+t[2681]="Hammerfall"
+t[2682]="Stromgarde"
+t[2683]="Hammerfall"
+t[2684]="Stromgarde"
+t[2685]="Refuge Pointe"
 t[2844]={name="Solid Chest",prof="Treasure",skill=0,zones={"Eastern Plaguelands","Winterspring","Western Plaguelands","Burning Steppes"}}
-t[2968]={name="Bloodhoof Village"}
-t[2969]={name="Thunder Bluff"}
-t[2970]={name="Bloodhoof Village"}
-t[2971]={name="The Barrens"}
-t[2972]={name="Camp Narache"}
-t[2973]={name="Camp Narache"}
-t[2974]={name="Thunder Bluff"}
-t[2975]={name="Bloodhoof Village"}
-t[2976]={name="The Barrens"}
-t[2977]={name="Camp Narache"}
-t[2978]={name="Bloodhoof Village"}
-t[3194]={name="Bloodhoof Village"}
-t[3195]={name="Thunder Bluff"}
-t[3196]={name="Thunder Bluff"}
-t[3197]={name="Bloodhoof Village"}
-t[3198]={name="Bloodhoof Village"}
-t[3199]={name="The Barrens"}
-t[3202]={name="Grom'gol"}
-t[3203]={name="Arena"}
-t[3204]={name="Booty Bay"}
-t[3205]={name="Arena"}
-t[3206]={name="Booty Bay"}
-t[3207]={name="Duskwood"}
-t[3208]={name="Booty Bay"}
-t[3209]={name="Grom'Gol"}
-t[3210]={name="Arena"}
-t[3211]={name="Duskwood"}
-t[3212]={name="Booty Bay"}
-t[3213]={name="Arena"}
-t[3214]={name="Arena"}
-t[3215]={name="Grom'Gol"}
-t[3216]={name="Arena"}
-t[3217]={name="Duskwood"}
-t[3224]={name="Razor Hill"}
-t[3225]={name="Razor Hill"}
-t[3226]={name="Orgrimmar"}
-t[3227]={name="The Den"}
-t[3228]={name="The Barrens"}
-t[3229]={name="The Den"}
-t[3230]={name="Razor Hill"}
-t[3231]={name="Razor Hill"}
-t[3232]={name="Razor Hill"}
-t[3233]={name="The Den"}
-t[3234]={name="Orgrimmar"}
-t[3235]={name="Orgrimmar"}
-t[3276]={name="Sen'jin Village"}
-t[3314]={name="The Barrens"}
-t[4097]={name="Ratchet"}
-t[4098]={name="Durotar"}
-t[4099]={name="Mulgore"}
-t[4100]={name="Stonetalon Mountains"}
-t[4101]={name="Crossroads"}
-t[4102]={name="The Crossroads"}
-t[4103]={name="Stonetalon Mountains"}
-t[4104]={name="Ashenvale"}
-t[4105]={name="Dustwallow Marsh"}
-t[4106]={name="Thousand Needles"}
-t[4115]={name="The Crossroads"}
-t[4116]={name="Dustwallow Marsh"}
-t[4117]={name="Mulgore"}
-t[4118]={name="Thousand Needles"}
-t[4119]={name="Durotar"}
-t[4120]={name="Mulgore"}
-t[4121]={name="Dustwallow Marsh"}
-t[4122]={name="Thousand Needles"}
-t[4123]={name="The Crossroads"}
-t[4132]={name="Ashenvale"}
-t[4133]={name="The Crossroads"}
-t[4134]={name="Durotar"}
-t[4135]={name="The Crossroads"}
-t[4136]={name="Durotar"}
-t[4137]={name="Mulgore"}
-t[4138]={name="Mulgore"}
-t[12351]={name="Dolanaar"}
-t[12352]={name="Starbreeze Village"}
-t[12353]={name="Shadowglen"}
-t[12354]={name="Aldrassil"}
-t[12355]={name="Starbreeze Village"}
-t[12356]={name="Dolanaar"}
-t[12357]={name="Darnassus"}
-t[12358]={name="Starbreeze Village"}
-t[12359]={name="Shadowglen"}
-t[12360]={name="The Oracle Glade"}
-t[12361]={name="Dolanaar"}
-t[12362]={name="Aldrassil"}
-t[12363]={name="Darnassus"}
-t[12364]={name="Dolanaar"}
-t[12365]={name="The Oracle Glade"}
-t[12366]={name="Darnassus"}
-t[12893]={name="Grove of the Ancients"}
-t[12894]={name="Ameth'Aran"}
-t[12895]={name="Ashenvale"}
-t[12896]={name="Auberdine"}
-t[12897]={name="Ameth'Aran"}
-t[12898]={name="Grove of the Ancients"}
-t[12899]={name="Ashenvale"}
-t[12900]={name="Bashal'Aran"}
-t[12901]={name="Auberdine"}
-t[12902]={name="Bashal'Aran"}
-t[12903]={name="Mathystra"}
-t[12904]={name="Ashenvale"}
-t[12907]={name="Mathystra"}
-t[12908]={name="Auberdine"}
-t[12909]={name="Bashal'Aran"}
-t[13348]={name="Darkshore"}
-t[13349]={name="Astranaar"}
-t[13350]={name="Astranaar"}
-t[13351]={name="Darkshore"}
-t[13352]={name="The Shrine of Aessina"}
-t[13353]={name="The Shrine of Aessina"}
-t[13354]={name="The Shrine of Aessina"}
-t[13355]={name="Darkshore"}
-t[13356]={name="The Barrens"}
-t[13357]={name="Felwood"}
-t[13358]={name="Azshara"}
-t[13405]={name="Felwood"}
-t[13406]={name="Astranaar"}
-t[13407]={name="The Barrens"}
-t[13408]={name="Azshara"}
-t[13409]={name="Azshara"}
-t[13410]={name="The Barrens"}
-t[13411]={name="Felwood"}
-t[13412]={name="Astranaar"}
-t[16396]={name="Moonbrook"}
-t[18033]={name="Mulgore"}
-t[18034]={name="The Crossroads"}
-t[19028]={name="Scarlet Watch Post"}
-t[19033]={name="The Barrens"}
-t[19545]={name="The Oracle Glade"}
-t[19546]={name="Dolanaar"}
-t[19553]={name="Greatwood Vale"}
-t[19554]={name="Stonetalon Peak"}
-t[19555]={name="Windshear Crag"}
-t[19556]={name="The Charred Vale"}
-t[19557]={name="Welcome"}
-t[19558]={name="Windshear Crag"}
-t[19559]={name="Sun Rock Retreat"}
-t[19560]={name="Stonetalon Peak"}
-t[19561]={name="Greatwood Vale"}
-t[19562]={name="The Barrens"}
-t[19563]={name="Windshear Crag"}
-t[19564]={name="Greatwood Vale"}
-t[19565]={name="Sun Rock Retreat"}
-t[19566]={name="Desolace"}
-t[19567]={name="Stonetalon Peak"}
-t[19568]={name="The Barrens"}
-t[19569]={name="End of Venture Co. Lands"}
-t[19570]={name="DANGER!"}
-t[19571]={name="KEEP OUT!"}
-t[19572]={name="Desolace"}
-t[19573]={name="Stonetalon Peak"}
-t[19574]={name="Windshear Crag"}
-t[19575]={name="Greatwood Vale"}
-t[19576]={name="The Barrens"}
-t[19577]={name="The Charred Vale"}
-t[19578]={name="Windshear Crag"}
-t[19579]={name="Desolace"}
-t[19580]={name="Greatwood Vale"}
-t[19581]={name="Stonetalon Peak"}
-t[19583]={name="Sun Rock Retreat"}
-t[19585]={name="Venture Co. Stonetalon Mtns. Project"}
-t[19839]={name="The Barrens"}
-t[19840]={name="Freewind Post"}
-t[19841]={name="The Shimmering Flats"}
-t[19842]={name="Feralas"}
-t[19843]={name="Freewind Post"}
-t[19844]={name="The Great Lift"}
-t[19845]={name="The Barrens"}
-t[19846]={name="The Shimmering Flats"}
-t[19847]={name="Thalanaar"}
-t[19848]={name="Freewind Post"}
-t[19849]={name="The Shimmering Flats"}
-t[19850]={name="Tanaris"}
-t[19851]={name="The Great Lift"}
-t[19852]={name="The Barrens"}
-t[19853]={name="Freewind Post"}
-t[19854]={name="The Barrens"}
-t[19855]={name="Tanaris"}
-t[19856]={name="The Barrens"}
-t[19857]={name="The Shimmering Flats"}
-t[19858]={name="Thalanaar"}
-t[19859]={name="Feralas"}
-t[19863]={name="Maestra's Post"}
-t[21053]={name="Sentry Point"}
-t[21054]={name="North Point Tower"}
-t[21055]={name="The Barrens"}
-t[21056]={name="Theramore Isle"}
-t[21057]={name="Foothold Citadel"}
-t[21058]={name="The Docks"}
-t[21059]={name="Dustwallow Marsh"}
-t[21060]={name="The Docks"}
-t[21061]={name="Foothold Citadel"}
-t[21062]={name="Dustwallow Marsh"}
-t[21063]={name="Foothold Citadel"}
-t[21064]={name="Dustwallow Marsh"}
-t[21065]={name="The Docks"}
-t[21066]={name="The Docks"}
-t[21067]={name="Foothold Citadel"}
-t[21068]={name="Dustwallow Marsh"}
-t[21069]={name="Theramore Isle"}
-t[21070]={name="Sentry Point"}
-t[21071]={name="North Point Tower"}
-t[21072]={name="The Barrens"}
-t[21073]={name="Sentry Point"}
-t[21074]={name="Theramore Isle"}
-t[21075]={name="North Point Tower"}
-t[21076]={name="The Barrens"}
-t[21077]={name="Shady Rest Inn"}
-t[21078]={name="North Point Tower"}
-t[21079]={name="Theramore Isle"}
-t[21080]={name="Shady Rest Inn"}
-t[21081]={name="The Barrens"}
-t[21082]={name="Brackenwall Village"}
-t[21083]={name="The Barrens"}
-t[21084]={name="Stonemaul"}
-t[21085]={name="The Barrens"}
-t[21086]={name="Brackenwall Village"}
-t[21087]={name="Stonemaul"}
-t[21088]={name="BEWARE!"}
-t[21089]={name="You are entering the Dragonmurk"}
-t[21509]={name="The Shady Rest Inn"}
-t[41195]={name="Southshore Town Hall"}
-t[50484]={name="Cloudweaver's Baskets"}
-t[50485]={name="Dawnstrider Enchanters"}
-t[50486]={name="Bena's Alchemy"}
-t[50487]={name="Holistic Herbalism"}
-t[50488]={name="Thunder Bluff Armorers"}
-t[50489]={name="Thunderhorn's Archery"}
-t[50490]={name="Fruits and Vegetables"}
-t[50491]={name="Breads and Grains"}
-t[50492]={name="Thunder Bluff Bank"}
-t[50493]={name="Karn's Smithy"}
-t[50494]={name="Hunter Rise"}
-t[50495]={name="Spirit Rise"}
-t[50496]={name="Elevator to Mulgore"}
-t[50497]={name="Spirit Rise"}
-t[50498]={name="Hunter Rise"}
-t[50499]={name="Elevator to Mulgore"}
-t[50500]={name="Spirit Rise"}
-t[50501]={name="Hunter Rise"}
-t[50502]={name="Elevator to Mulgore"}
-t[50503]={name="Thunder Bluff Weapons"}
-t[50504]={name="Stonehoof Geology"}
-t[50505]={name="Thunder Bluff Civic Information"}
-t[50506]={name="Elevator to Mulgore"}
-t[50507]={name="Elder Rise"}
-t[50508]={name="Elder Rise"}
-t[50509]={name="Elevator to Mulgore"}
-t[50510]={name="Spirit Rise"}
-t[50511]={name="Spirit Rise"}
-t[50512]={name="Elder Rise"}
-t[50513]={name="Elevator to Mulgore"}
-t[50514]={name="Spirit Rise"}
-t[50515]={name="Hunter Rise"}
-t[50516]={name="Elevator to Mulgore"}
-t[50517]={name="Elder Rise"}
-t[50518]={name="Spirit Rise"}
-t[50519]={name="Elder Rise"}
-t[50520]={name="Elder Rise Drums"}
-t[50521]={name="Kodo Steak and Ribs"}
-t[50522]={name="Mountaintop Bait & Tackle"}
-t[50523]={name="Winterhoof Totems"}
-t[50524]={name="Aska's Kitchen"}
-t[50525]={name="Thunderhoof's Firearms"}
-t[50526]={name="Spirit Rise"}
-t[50527]={name="Hunter Rise"}
-t[50528]={name="Elevator to Mulgore"}
-t[50529]={name="Elder Rise"}
-t[50530]={name="Hunter Rise"}
-t[50531]={name="Hunter Rise"}
-t[50532]={name="Elder Rise"}
-t[50533]={name="Hunter Rise"}
-t[50534]={name="Elder Rise"}
-t[50535]={name="Rainsticks"}
-t[50536]={name="Hunter's Hall"}
-t[50537]={name="Hall of Elders"}
-t[50538]={name="Hall of Spirits"}
-t[55774]={name="Ragetotem Arms"}
-t[113528]={name="Spiritual Healing"}
+t[2968]="Bloodhoof Village"
+t[2969]="Thunder Bluff"
+t[2970]="Bloodhoof Village"
+t[2971]="The Barrens"
+t[2972]="Camp Narache"
+t[2973]="Camp Narache"
+t[2974]="Thunder Bluff"
+t[2975]="Bloodhoof Village"
+t[2976]="The Barrens"
+t[2977]="Camp Narache"
+t[2978]="Bloodhoof Village"
+t[3194]="Bloodhoof Village"
+t[3195]="Thunder Bluff"
+t[3196]="Thunder Bluff"
+t[3197]="Bloodhoof Village"
+t[3198]="Bloodhoof Village"
+t[3199]="The Barrens"
+t[3202]="Grom'gol"
+t[3203]="Arena"
+t[3204]="Booty Bay"
+t[3205]="Arena"
+t[3206]="Booty Bay"
+t[3207]="Duskwood"
+t[3208]="Booty Bay"
+t[3209]="Grom'Gol"
+t[3210]="Arena"
+t[3211]="Duskwood"
+t[3212]="Booty Bay"
+t[3213]="Arena"
+t[3214]="Arena"
+t[3215]="Grom'Gol"
+t[3216]="Arena"
+t[3217]="Duskwood"
+t[3224]="Razor Hill"
+t[3225]="Razor Hill"
+t[3226]="Orgrimmar"
+t[3227]="The Den"
+t[3228]="The Barrens"
+t[3229]="The Den"
+t[3230]="Razor Hill"
+t[3231]="Razor Hill"
+t[3232]="Razor Hill"
+t[3233]="The Den"
+t[3234]="Orgrimmar"
+t[3235]="Orgrimmar"
+t[3276]="Sen'jin Village"
+t[3314]="The Barrens"
+t[4097]="Ratchet"
+t[4098]="Durotar"
+t[4099]="Mulgore"
+t[4100]="Stonetalon Mountains"
+t[4101]="Crossroads"
+t[4102]="The Crossroads"
+t[4103]="Stonetalon Mountains"
+t[4104]="Ashenvale"
+t[4105]="Dustwallow Marsh"
+t[4106]="Thousand Needles"
+t[4115]="The Crossroads"
+t[4116]="Dustwallow Marsh"
+t[4117]="Mulgore"
+t[4118]="Thousand Needles"
+t[4119]="Durotar"
+t[4120]="Mulgore"
+t[4121]="Dustwallow Marsh"
+t[4122]="Thousand Needles"
+t[4123]="The Crossroads"
+t[4132]="Ashenvale"
+t[4133]="The Crossroads"
+t[4134]="Durotar"
+t[4135]="The Crossroads"
+t[4136]="Durotar"
+t[4137]="Mulgore"
+t[4138]="Mulgore"
+t[12351]="Dolanaar"
+t[12352]="Starbreeze Village"
+t[12353]="Shadowglen"
+t[12354]="Aldrassil"
+t[12355]="Starbreeze Village"
+t[12356]="Dolanaar"
+t[12357]="Darnassus"
+t[12358]="Starbreeze Village"
+t[12359]="Shadowglen"
+t[12360]="The Oracle Glade"
+t[12361]="Dolanaar"
+t[12362]="Aldrassil"
+t[12363]="Darnassus"
+t[12364]="Dolanaar"
+t[12365]="The Oracle Glade"
+t[12366]="Darnassus"
+t[12893]="Grove of the Ancients"
+t[12894]="Ameth'Aran"
+t[12895]="Ashenvale"
+t[12896]="Auberdine"
+t[12897]="Ameth'Aran"
+t[12898]="Grove of the Ancients"
+t[12899]="Ashenvale"
+t[12900]="Bashal'Aran"
+t[12901]="Auberdine"
+t[12902]="Bashal'Aran"
+t[12903]="Mathystra"
+t[12904]="Ashenvale"
+t[12907]="Mathystra"
+t[12908]="Auberdine"
+t[12909]="Bashal'Aran"
+t[13348]="Darkshore"
+t[13349]="Astranaar"
+t[13350]="Astranaar"
+t[13351]="Darkshore"
+t[13352]="The Shrine of Aessina"
+t[13353]="The Shrine of Aessina"
+t[13354]="The Shrine of Aessina"
+t[13355]="Darkshore"
+t[13356]="The Barrens"
+t[13357]="Felwood"
+t[13358]="Azshara"
+t[13405]="Felwood"
+t[13406]="Astranaar"
+t[13407]="The Barrens"
+t[13408]="Azshara"
+t[13409]="Azshara"
+t[13410]="The Barrens"
+t[13411]="Felwood"
+t[13412]="Astranaar"
+t[16396]="Moonbrook"
+t[18033]="Mulgore"
+t[18034]="The Crossroads"
+t[19028]="Scarlet Watch Post"
+t[19033]="The Barrens"
+t[19545]="The Oracle Glade"
+t[19546]="Dolanaar"
+t[19553]="Greatwood Vale"
+t[19554]="Stonetalon Peak"
+t[19555]="Windshear Crag"
+t[19556]="The Charred Vale"
+t[19557]="Welcome"
+t[19558]="Windshear Crag"
+t[19559]="Sun Rock Retreat"
+t[19560]="Stonetalon Peak"
+t[19561]="Greatwood Vale"
+t[19562]="The Barrens"
+t[19563]="Windshear Crag"
+t[19564]="Greatwood Vale"
+t[19565]="Sun Rock Retreat"
+t[19566]="Desolace"
+t[19567]="Stonetalon Peak"
+t[19568]="The Barrens"
+t[19569]="End of Venture Co. Lands"
+t[19570]="DANGER!"
+t[19571]="KEEP OUT!"
+t[19572]="Desolace"
+t[19573]="Stonetalon Peak"
+t[19574]="Windshear Crag"
+t[19575]="Greatwood Vale"
+t[19576]="The Barrens"
+t[19577]="The Charred Vale"
+t[19578]="Windshear Crag"
+t[19579]="Desolace"
+t[19580]="Greatwood Vale"
+t[19581]="Stonetalon Peak"
+t[19583]="Sun Rock Retreat"
+t[19585]="Venture Co. Stonetalon Mtns. Project"
+t[19839]="The Barrens"
+t[19840]="Freewind Post"
+t[19841]="The Shimmering Flats"
+t[19842]="Feralas"
+t[19843]="Freewind Post"
+t[19844]="The Great Lift"
+t[19845]="The Barrens"
+t[19846]="The Shimmering Flats"
+t[19847]="Thalanaar"
+t[19848]="Freewind Post"
+t[19849]="The Shimmering Flats"
+t[19850]="Tanaris"
+t[19851]="The Great Lift"
+t[19852]="The Barrens"
+t[19853]="Freewind Post"
+t[19854]="The Barrens"
+t[19855]="Tanaris"
+t[19856]="The Barrens"
+t[19857]="The Shimmering Flats"
+t[19858]="Thalanaar"
+t[19859]="Feralas"
+t[19863]="Maestra's Post"
+t[21053]="Sentry Point"
+t[21054]="North Point Tower"
+t[21055]="The Barrens"
+t[21056]="Theramore Isle"
+t[21057]="Foothold Citadel"
+t[21058]="The Docks"
+t[21059]="Dustwallow Marsh"
+t[21060]="The Docks"
+t[21061]="Foothold Citadel"
+t[21062]="Dustwallow Marsh"
+t[21063]="Foothold Citadel"
+t[21064]="Dustwallow Marsh"
+t[21065]="The Docks"
+t[21066]="The Docks"
+t[21067]="Foothold Citadel"
+t[21068]="Dustwallow Marsh"
+t[21069]="Theramore Isle"
+t[21070]="Sentry Point"
+t[21071]="North Point Tower"
+t[21072]="The Barrens"
+t[21073]="Sentry Point"
+t[21074]="Theramore Isle"
+t[21075]="North Point Tower"
+t[21076]="The Barrens"
+t[21077]="Shady Rest Inn"
+t[21078]="North Point Tower"
+t[21079]="Theramore Isle"
+t[21080]="Shady Rest Inn"
+t[21081]="The Barrens"
+t[21082]="Brackenwall Village"
+t[21083]="The Barrens"
+t[21084]="Stonemaul"
+t[21085]="The Barrens"
+t[21086]="Brackenwall Village"
+t[21087]="Stonemaul"
+t[21088]="BEWARE!"
+t[21089]="You are entering the Dragonmurk"
+t[21509]="The Shady Rest Inn"
+t[41195]="Southshore Town Hall"
+t[50484]="Cloudweaver's Baskets"
+t[50485]="Dawnstrider Enchanters"
+t[50486]="Bena's Alchemy"
+t[50487]="Holistic Herbalism"
+t[50488]="Thunder Bluff Armorers"
+t[50489]="Thunderhorn's Archery"
+t[50490]="Fruits and Vegetables"
+t[50491]="Breads and Grains"
+t[50492]="Thunder Bluff Bank"
+t[50493]="Karn's Smithy"
+t[50494]="Hunter Rise"
+t[50495]="Spirit Rise"
+t[50496]="Elevator to Mulgore"
+t[50497]="Spirit Rise"
+t[50498]="Hunter Rise"
+t[50499]="Elevator to Mulgore"
+t[50500]="Spirit Rise"
+t[50501]="Hunter Rise"
+t[50502]="Elevator to Mulgore"
+t[50503]="Thunder Bluff Weapons"
+t[50504]="Stonehoof Geology"
+t[50505]="Thunder Bluff Civic Information"
+t[50506]="Elevator to Mulgore"
+t[50507]="Elder Rise"
+t[50508]="Elder Rise"
+t[50509]="Elevator to Mulgore"
+t[50510]="Spirit Rise"
+t[50511]="Spirit Rise"
+t[50512]="Elder Rise"
+t[50513]="Elevator to Mulgore"
+t[50514]="Spirit Rise"
+t[50515]="Hunter Rise"
+t[50516]="Elevator to Mulgore"
+t[50517]="Elder Rise"
+t[50518]="Spirit Rise"
+t[50519]="Elder Rise"
+t[50520]="Elder Rise Drums"
+t[50521]="Kodo Steak and Ribs"
+t[50522]="Mountaintop Bait & Tackle"
+t[50523]="Winterhoof Totems"
+t[50524]="Aska's Kitchen"
+t[50525]="Thunderhoof's Firearms"
+t[50526]="Spirit Rise"
+t[50527]="Hunter Rise"
+t[50528]="Elevator to Mulgore"
+t[50529]="Elder Rise"
+t[50530]="Hunter Rise"
+t[50531]="Hunter Rise"
+t[50532]="Elder Rise"
+t[50533]="Hunter Rise"
+t[50534]="Elder Rise"
+t[50535]="Rainsticks"
+t[50536]="Hunter's Hall"
+t[50537]="Hall of Elders"
+t[50538]="Hall of Spirits"
+t[55774]="Ragetotem Arms"
+t[113528]="Spiritual Healing"
 t[142140]={name="Purple Lotus",prof="Herbalism",skill=210,zones={"Azshara","Feralas","The Hinterlands","Tanaris"}}
 t[142141]={name="Arthas' Tears",prof="Herbalism",skill=220,zones={"Western Plaguelands","Eastern Plaguelands","Felwood"}}
 t[142144]={name="Ghost Mushroom",prof="Herbalism",skill=245,zones={"The Hinterlands","Maraudon","Dire Maul"}}
 t[142145]={name="Gromsblood",prof="Herbalism",skill=250,zones={"Felwood","Blasted Lands","Desolace","Ashenvale"}}
-t[146079]={name="Plaguelands"}
-t[146080]={name="Undercity"}
-t[146081]={name="Brill"}
-t[148424]={name="Kuruk's Goods"}
-t[148425]={name="Trade Goods and Supplies"}
-t[148426]={name="Hewa's Armory"}
-t[149024]={name="Gol'Bolar Quarry"}
-t[151974]={name="Gadgetzan"}
-t[151975]={name="Steamwheedle Port"}
-t[151976]={name="Shimmering Flats"}
-t[151977]={name="Shimmering Flats"}
-t[151978]={name="Gadgetzan"}
-t[151979]={name="Steamwheedle Port"}
-t[151980]={name="Shimmering Flats"}
-t[151981]={name="Steamwheedle Port"}
-t[151982]={name="Gadgetzan"}
-t[151983]={name="Gadgetzan"}
-t[151984]={name="Steamwheedle Port"}
-t[152098]={name="Magus Rimtori's Journal"}
-t[152574]={name="The Twin Colossals"}
-t[152575]={name="Desolace"}
-t[152576]={name="Feathermoon Stronghold"}
-t[152577]={name="High Wilderness"}
-t[152578]={name="Lower Wilds"}
-t[152579]={name="Thousand Needles"}
-t[152580]={name="Ravenwind"}
-t[152581]={name="Feathermoon Stronghold"}
-t[152582]={name="Desolace"}
-t[152584]={name="High Wilderness"}
-t[152585]={name="The Twin Colossals"}
-t[152586]={name="Desolace"}
-t[152587]={name="Thousand Needles"}
-t[165549]={name="Maiden's Fancy - Round trips to Booty Bay"}
-t[165557]={name="Zeppelin Landing Tower"}
-t[165558]={name="Zeppelin Landing"}
+t[146079]="Plaguelands"
+t[146080]="Undercity"
+t[146081]="Brill"
+t[148424]="Kuruk's Goods"
+t[148425]="Trade Goods and Supplies"
+t[148426]="Hewa's Armory"
+t[149024]="Gol'Bolar Quarry"
+t[151974]="Gadgetzan"
+t[151975]="Steamwheedle Port"
+t[151976]="Shimmering Flats"
+t[151977]="Shimmering Flats"
+t[151978]="Gadgetzan"
+t[151979]="Steamwheedle Port"
+t[151980]="Shimmering Flats"
+t[151981]="Steamwheedle Port"
+t[151982]="Gadgetzan"
+t[151983]="Gadgetzan"
+t[151984]="Steamwheedle Port"
+t[152098]="Magus Rimtori's Journal"
+t[152574]="The Twin Colossals"
+t[152575]="Desolace"
+t[152576]="Feathermoon Stronghold"
+t[152577]="High Wilderness"
+t[152578]="Lower Wilds"
+t[152579]="Thousand Needles"
+t[152580]="Ravenwind"
+t[152581]="Feathermoon Stronghold"
+t[152582]="Desolace"
+t[152584]="High Wilderness"
+t[152585]="The Twin Colossals"
+t[152586]="Desolace"
+t[152587]="Thousand Needles"
+t[165549]="Maiden's Fancy - Round trips to Booty Bay"
+t[165557]="Zeppelin Landing Tower"
+t[165558]="Zeppelin Landing"
 t[165658]={name="Dark Iron Deposit",prof="Mining",skill=230,zones={"Burning Steppes","Searing Gorge","Blackrock Depths"}}
 t[175404]={name="Rich Thorium Vein",prof="Mining",skill=275,zones={"Eastern Plaguelands","Winterspring","Un'Goro Crater","Silithus","Burning Steppes"}}
-t[176348]={name="Styleen's Cart"}
-t[176364]={name="Boat to Menethil"}
-t[176365]={name="Boat to Teldrassil"}
-t[176369]={name="Boat to Theramore"}
-t[176370]={name="Boat to Auberdine"}
+t[176348]="Styleen's Cart"
+t[176364]="Boat to Menethil"
+t[176365]="Boat to Teldrassil"
+t[176369]="Boat to Theramore"
+t[176370]="Boat to Auberdine"
 t[176583]={name="Golden Sansam",prof="Herbalism",skill=260,zones={"Azshara","Un'Goro Crater","Feralas","The Hinterlands"}}
 t[176584]={name="Dreamfoil",prof="Herbalism",skill=270,zones={"Un'Goro Crater","Azshara","Eastern Plaguelands","Burning Steppes"}}
 t[176586]={name="Mountain Silversage",prof="Herbalism",skill=280,zones={"Winterspring","Eastern Plaguelands","Un'Goro Crater","Azshara"}}
 t[176587]={name="Plaguebloom",prof="Herbalism",skill=285,zones={"Eastern Plaguelands","Western Plaguelands","Felwood"}}
 t[176588]={name="Icecap",prof="Herbalism",skill=290,zones={"Winterspring"}}
 t[176589]={name="Black Lotus",prof="Herbalism",skill=300,zones={"Eastern Plaguelands","Winterspring","Silithus","Burning Steppes"}}
-t[176794]={name="Windshear Crag"}
-t[176795]={name="Stonetalon Peak"}
-t[176796]={name="Desolace"}
-t[176797]={name="The Charred Vale"}
-t[176798]={name="Sun Rock Retreat"}
-t[176799]={name="Sun Rock Retreat"}
-t[176800]={name="Windshear Crag"}
-t[176801]={name="Stonetalon Peak"}
-t[176945]={name="Camp Mojache"}
-t[176946]={name="Shadowprey Village"}
-t[176947]={name="Ghost Walker Post"}
-t[176948]={name="Nijel's Point"}
-t[176949]={name="Feathermoon Stronghold"}
-t[176950]={name="Ghost Walker Post"}
-t[176958]={name="Nijel's Point"}
-t[176959]={name="Stonetalon Mountains"}
-t[176960]={name="Ghost Walker Post"}
-t[176961]={name="Shadowprey Village"}
-t[176967]={name="Stratholme"}
-t[176968]={name="Terrordale"}
-t[176969]={name="Quel'Thalas"}
-t[176970]={name="Corin's Crossing"}
-t[176971]={name="Quel'Thalas"}
-t[176972]={name="Stratholme"}
-t[176973]={name="Tyr's Hand"}
-t[176978]={name="Quel'Thalas"}
-t[176979]={name="Stratholme"}
-t[176980]={name="Tyr's Hand"}
-t[176981]={name="Darrowshire"}
-t[176982]={name="Andorhal"}
-t[176983]={name="Andorhal"}
-t[176984]={name="Corin's Crossing"}
-t[176985]={name="Stratholme"}
-t[176986]={name="Darrowshire"}
-t[176987]={name="Hearthglen"}
-t[176988]={name="Andorhal"}
-t[176989]={name="Tirisfal Glades"}
-t[176990]={name="Darrowshire"}
-t[176991]={name="Tirisfal"}
-t[176992]={name="Darrowshire"}
-t[176993]={name="Andorhal"}
-t[176994]={name="Hearthglen"}
-t[177104]={name="Ashenvale"}
-t[177105]={name="Jaedenar"}
-t[177106]={name="Talonbranch Glade"}
-t[177107]={name="Ashenvale"}
-t[177108]={name="Talonbranch Glade"}
-t[177109]={name="Moonglade"}
-t[177110]={name="Jaedenar"}
-t[177111]={name="Moonglade"}
-t[177112]={name="Winterspring"}
-t[177113]={name="Ashenvale"}
-t[177114]={name="Jaedenar"}
-t[177115]={name="Talonbranch Glade"}
-t[177116]={name="Stormrage Barrow Dens"}
-t[177117]={name="Shrine of Remulos"}
-t[177118]={name="Nighthaven"}
-t[177119]={name="Winterspring"}
-t[177120]={name="Felwood"}
-t[177121]={name="Nighthaven"}
-t[177122]={name="Shrine of Remulos"}
-t[177123]={name="Stormrage Barrow Dens"}
-t[177124]={name="Winterspring"}
-t[177125]={name="Felwood"}
-t[177126]={name="Winterspring"}
-t[177127]={name="Nighthaven"}
-t[177128]={name="Felwood"}
-t[177129]={name="Shrine of Remulos"}
-t[177130]={name="Stormrage Barrow Dens"}
-t[177131]={name="Kel'Theril"}
-t[177132]={name="Starfall Village"}
-t[177133]={name="Everlook"}
-t[177134]={name="Moonglade"}
-t[177135]={name="Felwood"}
-t[177136]={name="Starfall Village"}
-t[177137]={name="Everlook"}
-t[177138]={name="Kel'Theril"}
-t[177139]={name="Starfall Village"}
-t[177140]={name="Frostsaber Rock"}
-t[177141]={name="Kel'Theril"}
-t[177142]={name="Moonglade"}
-t[177143]={name="Felwood"}
-t[177144]={name="Everlook"}
-t[177145]={name="Mount Hyjal"}
-t[177146]={name="Everlook"}
-t[177147]={name="Kel'Theril"}
-t[177148]={name="Frostsaber Rock"}
-t[177149]={name="Starfall Village"}
-t[177150]={name="Mount Hyjal"}
-t[177151]={name="Starfall Village"}
-t[177152]={name="Kel'Theril"}
-t[177153]={name="Everlook"}
-t[177154]={name="Moonglade"}
-t[177155]={name="Felwood"}
-t[177185]={name="Abandon hope, all ye who enter here."}
-t[177186]={name="Turn Back!"}
-t[179144]={name="Danger! Crystalvein Mine closed!"}
-t[179224]={name="Crystalvein Mine - Keep Out!"}
+t[176794]="Windshear Crag"
+t[176795]="Stonetalon Peak"
+t[176796]="Desolace"
+t[176797]="The Charred Vale"
+t[176798]="Sun Rock Retreat"
+t[176799]="Sun Rock Retreat"
+t[176800]="Windshear Crag"
+t[176801]="Stonetalon Peak"
+t[176945]="Camp Mojache"
+t[176946]="Shadowprey Village"
+t[176947]="Ghost Walker Post"
+t[176948]="Nijel's Point"
+t[176949]="Feathermoon Stronghold"
+t[176950]="Ghost Walker Post"
+t[176958]="Nijel's Point"
+t[176959]="Stonetalon Mountains"
+t[176960]="Ghost Walker Post"
+t[176961]="Shadowprey Village"
+t[176967]="Stratholme"
+t[176968]="Terrordale"
+t[176969]="Quel'Thalas"
+t[176970]="Corin's Crossing"
+t[176971]="Quel'Thalas"
+t[176972]="Stratholme"
+t[176973]="Tyr's Hand"
+t[176978]="Quel'Thalas"
+t[176979]="Stratholme"
+t[176980]="Tyr's Hand"
+t[176981]="Darrowshire"
+t[176982]="Andorhal"
+t[176983]="Andorhal"
+t[176984]="Corin's Crossing"
+t[176985]="Stratholme"
+t[176986]="Darrowshire"
+t[176987]="Hearthglen"
+t[176988]="Andorhal"
+t[176989]="Tirisfal Glades"
+t[176990]="Darrowshire"
+t[176991]="Tirisfal"
+t[176992]="Darrowshire"
+t[176993]="Andorhal"
+t[176994]="Hearthglen"
+t[177104]="Ashenvale"
+t[177105]="Jaedenar"
+t[177106]="Talonbranch Glade"
+t[177107]="Ashenvale"
+t[177108]="Talonbranch Glade"
+t[177109]="Moonglade"
+t[177110]="Jaedenar"
+t[177111]="Moonglade"
+t[177112]="Winterspring"
+t[177113]="Ashenvale"
+t[177114]="Jaedenar"
+t[177115]="Talonbranch Glade"
+t[177116]="Stormrage Barrow Dens"
+t[177117]="Shrine of Remulos"
+t[177118]="Nighthaven"
+t[177119]="Winterspring"
+t[177120]="Felwood"
+t[177121]="Nighthaven"
+t[177122]="Shrine of Remulos"
+t[177123]="Stormrage Barrow Dens"
+t[177124]="Winterspring"
+t[177125]="Felwood"
+t[177126]="Winterspring"
+t[177127]="Nighthaven"
+t[177128]="Felwood"
+t[177129]="Shrine of Remulos"
+t[177130]="Stormrage Barrow Dens"
+t[177131]="Kel'Theril"
+t[177132]="Starfall Village"
+t[177133]="Everlook"
+t[177134]="Moonglade"
+t[177135]="Felwood"
+t[177136]="Starfall Village"
+t[177137]="Everlook"
+t[177138]="Kel'Theril"
+t[177139]="Starfall Village"
+t[177140]="Frostsaber Rock"
+t[177141]="Kel'Theril"
+t[177142]="Moonglade"
+t[177143]="Felwood"
+t[177144]="Everlook"
+t[177145]="Mount Hyjal"
+t[177146]="Everlook"
+t[177147]="Kel'Theril"
+t[177148]="Frostsaber Rock"
+t[177149]="Starfall Village"
+t[177150]="Mount Hyjal"
+t[177151]="Starfall Village"
+t[177152]="Kel'Theril"
+t[177153]="Everlook"
+t[177154]="Moonglade"
+t[177155]="Felwood"
+t[177185]="Abandon hope, all ye who enter here."
+t[177186]="Turn Back!"
+t[179144]="Danger! Crystalvein Mine closed!"
+t[179224]="Crystalvein Mine - Keep Out!"
 t[180685]={name="Floating Wreckage",prof="Fishing",skill=205,zones={"Azshara","Tanaris","Stranglethorn Vale","Feralas"}}
-t[423052]={name="Hammerfall"}
-t[423055]={name="Stromgarde"}
-t[423063]={name="Thandol Span"}
-t[423068]={name="Stromgarde"}
-t[423069]={name="Wetlands"}
-t[423074]={name="Hammerfall"}
-t[423075]={name="Wetlands"}
-t[423076]={name="Refuge Pointe"}
-t[423077]={name="Stromgarde"}
-t[423078]={name="Hillsbrad Plains"}
-t[423079]={name="Thandol Span"}
-t[423080]={name="Stromgarde"}
-t[423084]={name="Hammerfall"}
-t[454483]={name="Azshara"}
-t[454492]={name="The Barrens"}
-t[454493]={name="Astranaar"}
-t[454495]={name="Felwood"}
-t[457008]={name="Magus Rimtori's Journal"}
-t[470075]={name="Grove of the Ancients"}
-t[470076]={name="Auberdine"}
-t[470077]={name="Ameth'Aran"}
-t[470079]={name="Moonglade"}
-t[470081]={name="Bashal'Aran"}
-t[470082]={name="Ashenvale"}
-t[470087]={name="Ashenvale"}
-t[470088]={name="Jaedenar"}
-t[470089]={name="Auberdine"}
-t[470091]={name="Ameth'Aran"}
-t[470094]={name="Grove of the Ancients"}
-t[470099]={name="Talonbranch Glade"}
-t[470101]={name="Ashenvale"}
-t[470157]={name="Hearthglen"}
-t[470158]={name="Darrowshire"}
-t[470161]={name="Darrowshire"}
-t[470167]={name="Andorhal"}
-t[470168]={name="Tirisfal Glades"}
-t[470171]={name="Andorhal"}
-t[470173]={name="Warning!!!! Plaguelands"}
-t[470174]={name="Alterac City"}
-t[470177]={name="Alterac City"}
-t[470182]={name="Andorhal"}
-t[470185]={name="Andorhal"}
-t[470188]={name="Hearthglen"}
-t[470191]={name="Strahnbrad"}
-t[470193]={name="Tirisfal"}
-t[470199]={name="Scarlet Watch Post"}
-t[470201]={name="Meeting Stone"}
-t[470206]={name="Monastery"}
-t[470212]={name="Meeting Stone"}
-t[475947]={name="Felwood"}
-t[475948]={name="Mount Hyjal"}
-t[475949]={name="Starfall Village"}
-t[475950]={name="Starfall Village"}
-t[475951]={name="Frostsaber Rock"}
-t[475952]={name="Everlook"}
-t[475953]={name="Felwood"}
-t[475954]={name="Starfall Village"}
-t[475955]={name="Moonglade"}
-t[475956]={name="Frostsaber Rock"}
-t[475957]={name="Starfall Village"}
-t[475959]={name="Kel'Theril"}
-t[475961]={name="Kel'Theril"}
-t[475962]={name="Everlook"}
-t[475963]={name="Mount Hyjal"}
-t[475965]={name="Everlook"}
-t[475967]={name="Moonglade"}
-t[475968]={name="Everlook"}
-t[475969]={name="Kel'Theril"}
-t[475970]={name="Kel'Theril"}
-t[494786]={name="Greatwood Vale"}
-t[494793]={name="Sun Rock Retreat"}
-t[494794]={name="Sun Rock Retreat"}
-t[494795]={name="Windshear Crag"}
-t[494796]={name="Stonetalon Mountains"}
-t[494797]={name="The Charred Vale"}
-t[494802]={name="KEEP OUT!"}
-t[494803]={name="End of Venture Co. Lands"}
-t[494809]={name="Greatwood Vale"}
-t[494811]={name="Desolace"}
-t[494813]={name="Stonetalon Peak"}
-t[494815]={name="Windshear Crag"}
-t[494817]={name="Windshear Crag"}
-t[494818]={name="The Barrens"}
-t[494820]={name="DANGER!"}
-t[494821]={name="Stonetalon Peak"}
-t[494823]={name="Sun Rock Retreat"}
-t[494825]={name="Greatwood Vale"}
-t[494827]={name="Stonetalon Peak"}
-t[494829]={name="Venture Co. Stonetalon Mtns. Project"}
-t[494830]={name="Welcome"}
-t[494831]={name="The Barrens"}
-t[494832]={name="The Crossroads"}
-t[499483]={name="Feathermoon Stronghold"}
-t[499487]={name="Desolace"}
-t[499521]={name="Raven Hill"}
-t[499523]={name="Darkshire"}
-t[499524]={name="Westfall"}
-t[499531]={name="Raven Hill"}
-t[499535]={name="Stranglethorn"}
-t[499538]={name="Stranglethorn"}
-t[499540]={name="Darkshire"}
-t[499541]={name="Westfall"}
-t[504593]={name="Abandon hope, all ye who enter here."}
-t[504595]={name="Turn Back!"}
-t[504596]={name="Lakeshire"}
-t[504597]={name="Eastvale Logging Camp"}
-t[504599]={name="Raven Hill"}
-t[504600]={name="Redridge"}
-t[504601]={name="Redridge"}
-t[504602]={name="Goldshire"}
-t[504604]={name="Stranglethorn"}
-t[504605]={name="Stonewatch Keep"}
-t[504607]={name="Stormwind City"}
-t[504618]={name="Deadwind Pass"}
-t[505657]={name="Northshire Abbey"}
-t[505658]={name="Stormwind City"}
-t[505660]={name="Redridge"}
-t[505661]={name="Westbrook Garrison"}
-t[505662]={name="Westfall"}
-t[505663]={name="Northshire Abbey"}
-t[505665]={name="Stormwind City"}
-t[505666]={name="Eastvale Logging Camp"}
-t[508787]={name="Lakeshire"}
-t[508788]={name="Stonewatch Keep"}
-t[508790]={name="Stranglethorn"}
-t[508793]={name="Stormwind City"}
-t[508795]={name="Abandon hope, all ye who enter here."}
-t[508798]={name="Redridge"}
-t[508802]={name="Turn Back!"}
-t[508803]={name="Raven Hill"}
-t[508806]={name="Deadwind Pass"}
-t[508808]={name="Redridge"}
-t[508809]={name="Eastvale Logging Camp"}
-t[508813]={name="Goldshire"}
-t[516537]={name="Goldshire"}
-t[516541]={name="Stonewatch Keep"}
-t[516542]={name="Stormwind City"}
-t[516543]={name="Raven Hill"}
-t[516544]={name="Stranglethorn"}
-t[516546]={name="Redridge"}
-t[516548]={name="Deadwind Pass"}
-t[516549]={name="Turn Back!"}
-t[516551]={name="Lakeshire"}
-t[516557]={name="Eastvale Logging Camp"}
-t[516559]={name="Redridge"}
-t[516564]={name="Abandon hope, all ye who enter here."}
-t[517533]={name="Arathi Highlands"}
-t[517534]={name="Wetlands"}
-t[517535]={name="Southshore"}
-t[517536]={name="Hillsbrad Foothills"}
-t[517538]={name="Andorhal"}
-t[517540]={name="Tarren Mill"}
-t[517543]={name="Hillsbrad Plains"}
-t[517545]={name="Alterac Mountains"}
-t[517546]={name="Thandol Span"}
-t[517547]={name="Hillsbrad"}
-t[517548]={name="Arathi Highlands"}
-t[517549]={name="Stromgarde"}
-t[517551]={name="Alterac City"}
-t[517554]={name="Strahnbrad"}
-t[517555]={name="Alterac City"}
-t[517557]={name="Strahnbrad"}
-t[517558]={name="Durnholde Keep"}
-t[517559]={name="Tarren Mill"}
-t[517560]={name="Southshore"}
-t[517561]={name="Durnholde Keep"}
-t[517562]={name="Southshore"}
-t[517563]={name="Tarren Mill"}
-t[517564]={name="Syndicate Documents"}
-t[517568]={name="Southshore"}
-t[517571]={name="Tarren Mill"}
-t[517572]={name="Hillsbrad"}
-t[517573]={name="Alterac Mountains"}
-t[517574]={name="Silverpine Forest"}
-t[517576]={name="Durnholde Keep"}
-t[517577]={name="Dun Garok"}
-t[517578]={name="Hillsbrad"}
-t[517579]={name="Tarren Mill"}
-t[517580]={name="Syndicate Documents"}
-t[517582]={name="Durnholde Keep"}
-t[517583]={name="Dun Garok"}
-t[517585]={name="Dun Garok"}
-t[517586]={name="Durnholde Keep"}
-t[517587]={name="Southshore"}
-t[523730]={name="Shadowprey Village"}
-t[523731]={name="Nijel's Point"}
-t[523734]={name="Feathermoon Stronghold"}
-t[523736]={name="Camp Mojache"}
-t[523739]={name="Ghost Walker Post"}
-t[523740]={name="Desolace"}
-t[523742]={name="Feathermoon Stronghold"}
-t[529597]={name="Stratholme"}
-t[529598]={name="Quel'Thalas"}
-t[529599]={name="Darrowshire"}
-t[529600]={name="Andorhal"}
-t[529601]={name="Tyr's Hand"}
-t[532152]={name="table 1 (DNT)"}
-t[532157]={name="door (DNT)"}
-t[544112]={name="Agamand Mills"}
-t[544113]={name="Deathknell"}
-t[544114]={name="Deathknell"}
-t[544115]={name="Brill"}
-t[544116]={name="Deathknell"}
-t[544117]={name="Agamand Mills"}
-t[544118]={name="The Undercity"}
-t[544119]={name="The Sepulcher"}
-t[544120]={name="Brill"}
-t[544121]={name="Brill"}
-t[544122]={name="Agamand Mills"}
-t[544124]={name="Brill"}
-t[544125]={name="Agamand Mills"}
-t[544126]={name="Agamand Mills"}
-t[544128]={name="Deathknell"}
-t[544129]={name="Brill"}
-t[544130]={name="Deathknell"}
-t[544131]={name="Tirisfal"}
-t[544132]={name="Brill"}
-t[544133]={name="Pyrewood Village"}
-t[544134]={name="The Undercity"}
-t[546932]={name="Redridge"}
-t[546934]={name="Westfall"}
-t[546935]={name="Stormwind City"}
-t[546937]={name="Stormwind City"}
-t[546942]={name="Northshire Abbey"}
-t[546946]={name="Northshire Abbey"}
-t[546947]={name="Westbrook Garrison"}
-t[546949]={name="Eastvale Logging Camp"}
-t[549833]={name="Pyrewood Village"}
-t[549834]={name="The Sepulcher"}
-t[549835]={name="Andorhal"}
-t[549839]={name="Syndicate Documents"}
-t[549840]={name="Durnholde Keep"}
-t[549841]={name="Tirisfal"}
-t[549844]={name="Dun Garok"}
-t[549845]={name="Shadowfang Keep"}
-t[549846]={name="Hillsbrad Foothills"}
-t[549848]={name="Syndicate Documents"}
-t[549849]={name="Hillsbrad Foothills"}
-t[549851]={name="Southshore Town Hall"}
-t[549853]={name="Ambermill"}
-t[549857]={name="Shadowfang Keep"}
-t[549859]={name="Pyrewood Village"}
-t[549860]={name="Gilneas"}
-t[549861]={name="Silverpine Forest"}
-t[549863]={name="Pyrewood"}
-t[549864]={name="Durnholde Keep"}
-t[549865]={name="The Sepulcher"}
-t[549866]={name="Alterac Mountains"}
-t[549867]={name="Shadowfang Keep"}
-t[549868]={name="The Sepulcher"}
-t[549870]={name="Pyrewood Village"}
-t[549871]={name="Tirisfal"}
-t[549872]={name="Shadowfang Keep"}
-t[549873]={name="Alterac Mountains"}
-t[549877]={name="Alterac City"}
-t[549878]={name="Hillsbrad"}
-t[549880]={name="Tarren Mill"}
-t[549881]={name="Alterac City"}
-t[549883]={name="Pyrewood Village"}
-t[549885]={name="Shadowfang Keep"}
-t[549886]={name="Strahnbrad"}
-t[549887]={name="Hillsbrad Foothills"}
-t[549889]={name="Hillsbrad"}
-t[549894]={name="Southshore"}
-t[549896]={name="Pyrewood Village"}
-t[549897]={name="Ambermill"}
-t[549898]={name="Tirisfal"}
-t[549899]={name="Southshore"}
-t[549900]={name="Gilneas"}
-t[549902]={name="Strahnbrad"}
-t[549904]={name="Strahnbrad"}
-t[549907]={name="Hillsbrad"}
-t[549908]={name="Durnholde Keep"}
-t[549909]={name="Silverpine Forest"}
-t[549910]={name="The Sepulcher"}
-t[549913]={name="Gilneas"}
-t[549916]={name="Tarren Mill"}
-t[549917]={name="Tarren Mill"}
-t[549921]={name="Hillsbrad Plains"}
-t[549922]={name="Shadowfang Keep"}
-t[549923]={name="Gilneas"}
-t[549926]={name="Alterac City"}
-t[549927]={name="Pyrewood Village"}
-t[549929]={name="Tirisfal"}
-t[549932]={name="The Sepulcher"}
-t[549933]={name="Tarren Mill"}
-t[549934]={name="Deep Elem Mine"}
-t[549936]={name="Hillsbrad"}
-t[549937]={name="Hillsbrad Plains"}
-t[549938]={name="Andorhal"}
-t[549940]={name="Ambermill"}
-t[549941]={name="Southshore"}
-t[549942]={name="Ambermill"}
-t[549943]={name="Southshore"}
-t[549944]={name="Ambermill"}
-t[549947]={name="Ambermill"}
-t[555709]={name="Alterac City"}
-t[555712]={name="Syndicate Documents"}
-t[555714]={name="Andorhal"}
-t[555716]={name="Syndicate Documents"}
-t[555720]={name="Andorhal"}
-t[555721]={name="Warning!!!! Plaguelands"}
-t[555724]={name="Alterac City"}
-t[555725]={name="Alterac City"}
-t[555726]={name="Hillsbrad Foothills"}
-t[555727]={name="Andorhal"}
-t[555728]={name="Strahnbrad"}
-t[555731]={name="Strahnbrad"}
-t[555753]={name="The Sepulcher"}
-t[555755]={name="Hillsbrad Plains"}
-t[555756]={name="Shadowfang Keep"}
-t[555757]={name="Pyrewood Village"}
-t[555758]={name="Gilneas"}
-t[555763]={name="Hillsbrad Plains"}
-t[555764]={name="Shadowfang Keep"}
-t[555767]={name="Pyrewood Village"}
-t[555768]={name="Gilneas"}
-t[555771]={name="The Sepulcher"}
-t[556627]={name="Southshore"}
-t[556629]={name="Pyrewood Village"}
-t[556630]={name="Hillsbrad"}
-t[556632]={name="Hillsbrad Foothills"}
-t[556633]={name="Syndicate Documents"}
-t[556636]={name="Strahnbrad"}
-t[556637]={name="Southshore Town Hall"}
-t[556638]={name="Syndicate Documents"}
-t[556639]={name="Gilneas"}
-t[556640]={name="Pyrewood Village"}
-t[556642]={name="Hillsbrad Plains"}
-t[556644]={name="Southshore"}
-t[556647]={name="Ambermill"}
-t[556648]={name="Tarren Mill"}
-t[556649]={name="Alterac City"}
-t[556651]={name="Hillsbrad Foothills"}
-t[556656]={name="Silverpine Forest"}
-t[556657]={name="Tarren Mill"}
-t[556658]={name="Southshore"}
-t[556659]={name="Andorhal"}
-t[556661]={name="Alterac Mountains"}
-t[556662]={name="Alterac City"}
-t[556663]={name="Hillsbrad"}
-t[556664]={name="Strahnbrad"}
-t[556665]={name="Alterac Mountains"}
-t[556666]={name="The Sepulcher"}
-t[556668]={name="Silverpine Forest"}
-t[556671]={name="Tarren Mill"}
-t[556672]={name="Shadowfang Keep"}
-t[556673]={name="Tarren Mill"}
-t[556674]={name="Alterac City"}
-t[556675]={name="Gilneas"}
-t[556676]={name="Andorhal"}
-t[556679]={name="Durnholde Keep"}
-t[556681]={name="Durnholde Keep"}
-t[556684]={name="Strahnbrad"}
-t[556687]={name="Southshore"}
-t[556688]={name="Hillsbrad"}
-t[556689]={name="Shadowfang Keep"}
-t[556691]={name="Dun Garok"}
-t[556692]={name="Durnholde Keep"}
-t[556694]={name="Hillsbrad"}
-t[560030]={name="Farm"}
-t[560031]={name="Farm"}
-t[568342]={name="Grom'gol"}
-t[568344]={name="Arena"}
-t[568347]={name="Booty Bay"}
-t[568357]={name="Danger! Crystalvein Mine closed!"}
-t[568361]={name="Crystalvein Mine - Keep Out!"}
-t[568370]={name="Grom'Gol"}
-t[568372]={name="Booty Bay"}
-t[568373]={name="Arena"}
-t[568377]={name="Grom'Gol"}
-t[568379]={name="Arena"}
-t[568380]={name="Duskwood"}
-t[568382]={name="Arena"}
-t[568390]={name="Booty Bay"}
-t[568393]={name="Duskwood"}
-t[568395]={name="Arena"}
-t[571023]={name="Talonbranch Glade"}
-t[571024]={name="Talonbranch Glade"}
-t[571025]={name="Ashenvale"}
-t[571026]={name="Moonglade"}
-t[571027]={name="Jaedenar"}
-t[571028]={name="Jaedenar"}
-t[571029]={name="Ashenvale"}
-t[571424]={name="The Undercity"}
-t[571425]={name="Monastery"}
-t[571426]={name="Silverpine"}
-t[571428]={name="Plaguelands"}
-t[571429]={name="Brill"}
-t[571430]={name="The Undercity"}
-t[571432]={name="The Undercity"}
-t[571433]={name="Plaguelands"}
-t[571434]={name="The Undercity"}
-t[571435]={name="Agamand Mills"}
-t[571436]={name="Deathknell"}
-t[571438]={name="Agamand Mills"}
-t[571440]={name="Deathknell"}
-t[571441]={name="The Undercity"}
-t[571442]={name="Brill"}
-t[571443]={name="The Undercity"}
-t[571446]={name="Agamand Mills"}
-t[571447]={name="Silverpine"}
-t[571448]={name="Plaguelands"}
-t[571449]={name="Brill"}
-t[571450]={name="Silverpine"}
-t[571452]={name="Plaguelands"}
-t[571453]={name="Brill"}
-t[571454]={name="Monastery"}
-t[571457]={name="Deathknell"}
-t[571458]={name="Silverpine"}
-t[571459]={name="Zeppelin Landing"}
-t[571460]={name="Brill"}
-t[571461]={name="Deathknell"}
-t[571462]={name="Undercity"}
-t[573168]={name="Hunter Rise"}
-t[573169]={name="Spirit Rise"}
-t[573171]={name="Thunder Bluff"}
-t[573172]={name="Holistic Herbalism"}
-t[573173]={name="Aska's Kitchen"}
-t[573177]={name="Hunter Rise"}
-t[573178]={name="Ghost Walker Post"}
-t[573179]={name="Trade Goods and Supplies"}
-t[573181]={name="Winterhoof Totems"}
-t[573182]={name="Bloodhoof Village"}
-t[573183]={name="Hunter Rise"}
-t[573184]={name="Elder Rise"}
-t[573185]={name="Hall of Elders"}
-t[573186]={name="Thunder Bluff Weapons"}
-t[573187]={name="Spirit Rise"}
-t[573189]={name="Hunter Rise"}
-t[573190]={name="Elevator to Mulgore"}
-t[573192]={name="Elevator to Mulgore"}
-t[573194]={name="Hall of Spirits"}
-t[573195]={name="Elder Rise"}
-t[573196]={name="Karn's Smithy"}
-t[573197]={name="Thunder Bluff"}
-t[573198]={name="Kuruk's Goods"}
-t[573201]={name="Spirit Rise"}
-t[573203]={name="Elevator to Mulgore"}
-t[573204]={name="Elevator to Mulgore"}
-t[573205]={name="Elevator to Mulgore"}
-t[573206]={name="Elder Rise"}
-t[573211]={name="Elder Rise Drums"}
-t[573213]={name="Elder Rise"}
-t[573214]={name="Spirit Rise"}
-t[573216]={name="Spirit Rise"}
-t[573221]={name="Thunder Bluff Armorers"}
-t[573222]={name="Ragetotem Arms"}
-t[573224]={name="Hunter's Hall"}
-t[573225]={name="Hunter Rise"}
-t[573226]={name="Bloodhoof Village"}
-t[573227]={name="Elevator to Mulgore"}
-t[573229]={name="Bloodhoof Village"}
-t[573230]={name="Kodo Steak and Ribs"}
-t[573231]={name="Rainsticks"}
-t[573234]={name="Elevator to Mulgore"}
-t[573235]={name="Elevator to Mulgore"}
-t[573238]={name="Elder Rise"}
-t[573240]={name="Thunderhoof's Firearms"}
-t[573242]={name="Elder Rise"}
-t[573243]={name="Thunder Bluff"}
-t[573244]={name="The Barrens"}
-t[573245]={name="Spirit Rise"}
-t[573247]={name="Elder Rise"}
-t[573249]={name="Mountaintop Bait & Tackle"}
-t[573250]={name="Fruits and Vegetables"}
-t[573252]={name="Spirit Rise"}
-t[573253]={name="Bloodhoof Village"}
-t[573254]={name="Stonehoof Geology"}
-t[573255]={name="Thunder Bluff Civic Information"}
-t[573256]={name="Camp Narache"}
-t[573257]={name="Spirit Rise"}
-t[573259]={name="Thunder Bluff Bank"}
-t[573260]={name="Hunter Rise"}
-t[573261]={name="Spiritual Healing"}
-t[573262]={name="Elder Rise"}
-t[573265]={name="Camp Narache"}
-t[573266]={name="Thunderhorn's Archery"}
-t[573267]={name="The Barrens"}
-t[573269]={name="Bloodhoof Village"}
-t[573271]={name="Hewa's Armory"}
-t[573272]={name="Dawnstrider Enchanters"}
-t[573273]={name="Bena's Alchemy"}
-t[573275]={name="Hunter Rise"}
-t[573276]={name="Breads and Grains"}
-t[573277]={name="Cloudweaver's Baskets"}
-t[573279]={name="Hunter Rise"}
-t[573331]={name="The Other Way"}
-t[573332]={name="Menethil"}
-t[573337]={name="Loch Modan"}
-t[573340]={name="Dun Algaz"}
-t[573341]={name="This Way"}
-t[573343]={name="Dun Modr"}
-t[573346]={name="That Way"}
-t[574303]={name="Thandol Span"}
-t[574307]={name="Hammerfall"}
-t[574312]={name="Refuge Pointe"}
-t[574314]={name="Hammerfall"}
-t[574316]={name="Stromgarde"}
-t[574318]={name="Stromgarde"}
-t[574322]={name="Wetlands"}
-t[574617]={name="Yaely's Workshop"}
-t[577140]={name="Kharanos"}
-t[577142]={name="Kharanos"}
-t[577146]={name="Newman's Landing"}
-t[580054]={name="Menethil"}
-t[580057]={name="Dun Algaz"}
-t[580058]={name="Menethil"}
-t[580062]={name="Dun Modr"}
-t[580065]={name="Loch Modan"}
-t[580068]={name="Grim Batol"}
-t[580069]={name="Dun Modr"}
-t[580071]={name="Dun Algaz"}
-t[580073]={name="Loch Modan"}
-t[580074]={name="Newman's Landing"}
-t[581796]={name="Stonetalon Peak"}
-t[581797]={name="Greatwood Vale"}
-t[581798]={name="Windshear Crag"}
-t[581799]={name="Desolace"}
-t[581842]={name="Yaely's Workshop"}
-t[584436]={name="The Docks"}
-t[584437]={name="Foothold Citadel"}
-t[584438]={name="Foothold Citadel"}
-t[584440]={name="The Docks"}
-t[584441]={name="Dustwallow Marsh"}
-t[584442]={name="Dustwallow Marsh"}
-t[584578]={name="Cargo Net"}
-t[584579]={name="Cargo Net"}
-t[584604]={name="Chair"}
-t[584605]={name="Chair"}
-t[586606]={name="Deathknell"}
-t[586607]={name="Agamand Mills"}
-t[586608]={name="The Undercity"}
-t[586609]={name="Deathknell"}
-t[586612]={name="Agamand Mills"}
-t[586613]={name="Brill"}
-t[586614]={name="Brill"}
-t[586615]={name="Brill"}
-t[586616]={name="Agamand Mills"}
-t[586617]={name="Agamand Mills"}
-t[586618]={name="Deathknell"}
-t[586619]={name="Brill"}
-t[586620]={name="Brill"}
-t[586622]={name="Deathknell"}
-t[586623]={name="Deathknell"}
-t[586624]={name="Deathknell"}
-t[586625]={name="The Undercity"}
-t[586626]={name="Agamand Mills"}
-t[586627]={name="The Undercity"}
-t[586628]={name="Agamand Mills"}
-t[586630]={name="Silverpine"}
-t[587146]={name="Silverpine"}
-t[587147]={name="The Undercity"}
-t[587148]={name="Monastery"}
-t[587149]={name="Plaguelands"}
-t[587151]={name="Brill"}
-t[587152]={name="Brill"}
-t[587153]={name="Zeppelin Landing"}
-t[587154]={name="Deathknell"}
-t[587155]={name="Monastery"}
-t[587156]={name="Silverpine"}
-t[587157]={name="Silverpine"}
-t[587159]={name="The Undercity"}
-t[587160]={name="The Undercity"}
-t[587163]={name="Brill"}
-t[587164]={name="Plaguelands"}
-t[587165]={name="Plaguelands"}
-t[595872]={name="Anvilmar"}
-t[595873]={name="Ironforge"}
-t[595874]={name="Kharanos"}
-t[595876]={name="Gnomeregan"}
-t[595878]={name="Loch Modan"}
-t[614254]={name="Kharanos"}
-t[614255]={name="Searing Gorge"}
-t[614257]={name="Menethil"}
-t[614258]={name="Kharanos"}
-t[614260]={name="Boat to Auberdine"}
-t[614263]={name="Newman's Landing"}
-t[614265]={name="The Other Way"}
-t[614269]={name="Kharanos"}
-t[614270]={name="Dun Morogh"}
-t[614273]={name="Dun Algaz"}
-t[614275]={name="Ironforge"}
-t[614278]={name="Anvilmar"}
-t[614281]={name="Kharanos"}
-t[614282]={name="Loch Modan"}
-t[614286]={name="Loch Modan"}
-t[614289]={name="Ironforge"}
-t[614291]={name="Gol'Bolar Quarry"}
-t[614293]={name="Dun Modr"}
-t[614295]={name="Loch Modan"}
-t[614297]={name="Ironforge"}
-t[614298]={name="Loch Modan"}
-t[614301]={name="Boat to Theramore"}
-t[614302]={name="Loch Modan"}
-t[614304]={name="Kharanos"}
-t[614305]={name="That Way"}
-t[614310]={name="Gnomeregan"}
-t[614311]={name="Loch Modan"}
-t[614312]={name="This Way"}
-t[614313]={name="Ironforge"}
-t[614317]={name="Thelsamar"}
-t[614321]={name="Anvilmar"}
-t[614322]={name="Anvilmar"}
-t[614323]={name="Kharanos"}
-t[614324]={name="Ironforge"}
-t[616016]={name="Dun Modr"}
-t[616020]={name="Grim Batol"}
-t[616026]={name="Menethil"}
-t[616027]={name="Dun Algaz"}
-t[616028]={name="Loch Modan"}
-t[616579]={name="That Way"}
-t[616581]={name="Boat to Theramore"}
-t[616582]={name="This Way"}
-t[616583]={name="Boat to Auberdine"}
-t[616585]={name="The Other Way"}
-t[616595]={name="Kharanos"}
-t[616597]={name="Ironforge"}
-t[616606]={name="Loch Modan"}
-t[616610]={name="Anvilmar"}
-t[624059]={name="Magus Rimtori's Journal"}
-t[625817]={name="Rock"}
-t[625818]={name="Rock"}
-t[625819]={name="Rock"}
-t[625820]={name="Rock"}
-t[625821]={name="Rock"}
-t[625822]={name="Rock"}
-t[628109]={name="The Barrens"}
-t[628112]={name="Tanaris"}
-t[628120]={name="Freewind Post"}
-t[628122]={name="High Wilderness"}
-t[628139]={name="Freewind Post"}
-t[628140]={name="The Shimmering Flats"}
-t[628141]={name="The Great Lift"}
-t[628165]={name="The Shimmering Flats"}
-t[628169]={name="Thousand Needles"}
-t[628171]={name="The Twin Colossals"}
-t[628172]={name="Feralas"}
-t[628178]={name="Meeting Stone"}
-t[628185]={name="Thalanaar"}
-t[628191]={name="The Barrens"}
-t[628200]={name="Desolace"}
-t[628204]={name="Feralas"}
-t[628208]={name="The Barrens"}
-t[628211]={name="The Shimmering Flats"}
-t[628212]={name="Thalanaar"}
-t[628219]={name="Freewind Post"}
-t[628229]={name="The Great Lift"}
-t[628238]={name="The Barrens"}
-t[628243]={name="The Shimmering Flats"}
-t[630685]={name="Menethil"}
-t[630688]={name="This Way"}
-t[630692]={name="The Other Way"}
-t[630693]={name="Dun Algaz"}
-t[630697]={name="That Way"}
-t[630698]={name="Dun Modr"}
-t[630699]={name="Loch Modan"}
-t[631196]={name="Improved Well"}
-t[631213]={name="Upgraded Tools"}
-t[631214]={name="Midden"}
-t[631215]={name="Upgraded Tools"}
-t[631216]={name="Midden"}
-t[631218]={name="Upgraded Tools"}
-t[631219]={name="Upgraded Tools"}
-t[631220]={name="Cloth"}
-t[631221]={name="Tent Rugged Repairs"}
-t[631222]={name="Dirt"}
-t[631223]={name="Tent Rugged Repairs"}
-t[631224]={name="Tent Rugged Repairs"}
-t[631225]={name="Tent Rugged Repairs"}
-t[631228]={name="Dirt"}
-t[631231]={name="Dirt"}
-t[631235]={name="Cloth"}
-t[631236]={name="Cloth"}
-t[631237]={name="Midden"}
-t[639985]={name="Hillsbrad Plains"}
-t[639990]={name="The Sepulcher"}
-t[639991]={name="Shadowfang Keep"}
-t[639993]={name="Pyrewood Village"}
-t[639994]={name="Gilneas"}
-t[641919]={name="Meeting Stone"}
-t[641921]={name="Boat to Auberdine"}
-t[641922]={name="Boat to Theramore"}
-t[641925]={name="The Other Way"}
-t[641927]={name="That Way"}
-t[641929]={name="This Way"}
-t[641936]={name="Kharanos"}
-t[641938]={name="Gnomeregan"}
-t[641939]={name="Ironforge"}
-t[641941]={name="Loch Modan"}
-t[641942]={name="Anvilmar"}
-t[642358]={name="Kharanos"}
-t[642361]={name="Loch Modan"}
-t[642364]={name="Kharanos"}
-t[642365]={name="Ironforge"}
-t[642366]={name="Loch Modan"}
-t[642368]={name="Searing Gorge"}
-t[642369]={name="Anvilmar"}
-t[642370]={name="Ironforge"}
-t[642372]={name="Ironforge"}
-t[642376]={name="Kharanos"}
-t[642377]={name="Ironforge"}
-t[642378]={name="Anvilmar"}
-t[642379]={name="Thelsamar"}
-t[642380]={name="Loch Modan"}
-t[642381]={name="Loch Modan"}
-t[642382]={name="Gol'Bolar Quarry"}
-t[642384]={name="Dun Morogh"}
-t[642389]={name="Thelsamar"}
-t[642394]={name="Thelsamar"}
-t[642396]={name="Wetlands"}
-t[642397]={name="Dun Morogh"}
-t[642403]={name="Dun Morogh"}
-t[642406]={name="Searing Gorge"}
-t[642409]={name="Wetlands"}
-t[644938]={name="Chair"}
-t[644940]={name="Chair"}
-t[645451]={name="Tent"}
-t[645536]={name="Newman's Landing"}
-t[649139]={name="The Saving Grace"}
-t[651345]={name="Lakeshire"}
-t[651347]={name="Duskwood"}
-t[651349]={name="Elwynn"}
-t[651350]={name="Lakeshire"}
-t[651353]={name="Stonewatch Keep"}
-t[651354]={name="Stonewatch Keep"}
-t[651357]={name="Stonetalon Mountains"}
-t[651358]={name="Mulgore"}
-t[651361]={name="Durotar"}
-t[651365]={name="Ratchet"}
-t[651366]={name="Ashenvale"}
-t[651368]={name="Thousand Needles"}
-t[651369]={name="Dustwallow Marsh"}
-t[652171]={name="Bank and Auction House"}
-t[652175]={name="Leather Work"}
-t[652176]={name="Herbalist"}
-t[652263]={name="APV AP test object"}
-t[652322]={name="Tailoring"}
-t[652325]={name="Inn"}
-t[652326]={name="Cooking Trainer"}
-t[652534]={name="Crafter's Guild"}
-t[652535]={name="Crafter's Guild"}
-t[652536]={name="Valanaar Port Authority"}
-t[652537]={name="Valanaar Central Hall"}
-t[652538]={name="Hall of Arms"}
-t[652539]={name="Valanaar Port Authority"}
-t[652540]={name="Swiftdrought Alchemy"}
-t[652542]={name="Fairweather Fishing"}
-t[652543]={name="Calmbreeze Inn"}
-t[653428]={name="Burning Steppes"}
-t[653429]={name="Badlands"}
-t[653430]={name="Swamp of Sorrows"}
-t[653431]={name="Redridge"}
-t[653432]={name="Redridge"}
-t[653433]={name="Riverglades"}
-t[653434]={name="Lakeshire"}
-t[653435]={name="Sunnyglade"}
-t[653436]={name="Riverglades"}
-t[653437]={name="Powderfuse Port"}
-t[653438]={name="Bolder'ok"}
-t[653439]={name="Powderfuse Port"}
-t[653440]={name="Farholde"}
-t[653441]={name="Bolder'ok"}
-t[653442]={name="Windstead"}
-t[658826]={name="Stonetalon Mountains"}
-t[658828]={name="Camp Gev'rek"}
-t[659635]={name="Farholde"}
-t[668053]={name="Bolder'ok"}
-t[668472]={name="Boat to Stormwind"}
-t[687967]={name="Dalaran"}
-t[701646]={name="Farholde"}
-t[701647]={name="Windstead"}
-t[701651]={name="Powderfuse Port"}
-t[701653]={name="Bolder'ok"}
-t[701658]={name="Redridge"}
-t[701663]={name="Sunnyglade"}
-t[701672]={name="Badlands"}
-t[701692]={name="Bolder'ok"}
-t[706263]={name="The Drunken Dwarf"}
+t[423052]="Hammerfall"
+t[423055]="Stromgarde"
+t[423063]="Thandol Span"
+t[423068]="Stromgarde"
+t[423069]="Wetlands"
+t[423074]="Hammerfall"
+t[423075]="Wetlands"
+t[423076]="Refuge Pointe"
+t[423077]="Stromgarde"
+t[423078]="Hillsbrad Plains"
+t[423079]="Thandol Span"
+t[423080]="Stromgarde"
+t[423084]="Hammerfall"
+t[454483]="Azshara"
+t[454492]="The Barrens"
+t[454493]="Astranaar"
+t[454495]="Felwood"
+t[457008]="Magus Rimtori's Journal"
+t[470075]="Grove of the Ancients"
+t[470076]="Auberdine"
+t[470077]="Ameth'Aran"
+t[470079]="Moonglade"
+t[470081]="Bashal'Aran"
+t[470082]="Ashenvale"
+t[470087]="Ashenvale"
+t[470088]="Jaedenar"
+t[470089]="Auberdine"
+t[470091]="Ameth'Aran"
+t[470094]="Grove of the Ancients"
+t[470099]="Talonbranch Glade"
+t[470101]="Ashenvale"
+t[470157]="Hearthglen"
+t[470158]="Darrowshire"
+t[470161]="Darrowshire"
+t[470167]="Andorhal"
+t[470168]="Tirisfal Glades"
+t[470171]="Andorhal"
+t[470173]="Warning!!!! Plaguelands"
+t[470174]="Alterac City"
+t[470177]="Alterac City"
+t[470182]="Andorhal"
+t[470185]="Andorhal"
+t[470188]="Hearthglen"
+t[470191]="Strahnbrad"
+t[470193]="Tirisfal"
+t[470199]="Scarlet Watch Post"
+t[470201]="Meeting Stone"
+t[470206]="Monastery"
+t[470212]="Meeting Stone"
+t[475947]="Felwood"
+t[475948]="Mount Hyjal"
+t[475949]="Starfall Village"
+t[475950]="Starfall Village"
+t[475951]="Frostsaber Rock"
+t[475952]="Everlook"
+t[475953]="Felwood"
+t[475954]="Starfall Village"
+t[475955]="Moonglade"
+t[475956]="Frostsaber Rock"
+t[475957]="Starfall Village"
+t[475959]="Kel'Theril"
+t[475961]="Kel'Theril"
+t[475962]="Everlook"
+t[475963]="Mount Hyjal"
+t[475965]="Everlook"
+t[475967]="Moonglade"
+t[475968]="Everlook"
+t[475969]="Kel'Theril"
+t[475970]="Kel'Theril"
+t[494786]="Greatwood Vale"
+t[494793]="Sun Rock Retreat"
+t[494794]="Sun Rock Retreat"
+t[494795]="Windshear Crag"
+t[494796]="Stonetalon Mountains"
+t[494797]="The Charred Vale"
+t[494802]="KEEP OUT!"
+t[494803]="End of Venture Co. Lands"
+t[494809]="Greatwood Vale"
+t[494811]="Desolace"
+t[494813]="Stonetalon Peak"
+t[494815]="Windshear Crag"
+t[494817]="Windshear Crag"
+t[494818]="The Barrens"
+t[494820]="DANGER!"
+t[494821]="Stonetalon Peak"
+t[494823]="Sun Rock Retreat"
+t[494825]="Greatwood Vale"
+t[494827]="Stonetalon Peak"
+t[494829]="Venture Co. Stonetalon Mtns. Project"
+t[494830]="Welcome"
+t[494831]="The Barrens"
+t[494832]="The Crossroads"
+t[499483]="Feathermoon Stronghold"
+t[499487]="Desolace"
+t[499521]="Raven Hill"
+t[499523]="Darkshire"
+t[499524]="Westfall"
+t[499531]="Raven Hill"
+t[499535]="Stranglethorn"
+t[499538]="Stranglethorn"
+t[499540]="Darkshire"
+t[499541]="Westfall"
+t[504593]="Abandon hope, all ye who enter here."
+t[504595]="Turn Back!"
+t[504596]="Lakeshire"
+t[504597]="Eastvale Logging Camp"
+t[504599]="Raven Hill"
+t[504600]="Redridge"
+t[504601]="Redridge"
+t[504602]="Goldshire"
+t[504604]="Stranglethorn"
+t[504605]="Stonewatch Keep"
+t[504607]="Stormwind City"
+t[504618]="Deadwind Pass"
+t[505657]="Northshire Abbey"
+t[505658]="Stormwind City"
+t[505660]="Redridge"
+t[505661]="Westbrook Garrison"
+t[505662]="Westfall"
+t[505663]="Northshire Abbey"
+t[505665]="Stormwind City"
+t[505666]="Eastvale Logging Camp"
+t[508787]="Lakeshire"
+t[508788]="Stonewatch Keep"
+t[508790]="Stranglethorn"
+t[508793]="Stormwind City"
+t[508795]="Abandon hope, all ye who enter here."
+t[508798]="Redridge"
+t[508802]="Turn Back!"
+t[508803]="Raven Hill"
+t[508806]="Deadwind Pass"
+t[508808]="Redridge"
+t[508809]="Eastvale Logging Camp"
+t[508813]="Goldshire"
+t[516537]="Goldshire"
+t[516541]="Stonewatch Keep"
+t[516542]="Stormwind City"
+t[516543]="Raven Hill"
+t[516544]="Stranglethorn"
+t[516546]="Redridge"
+t[516548]="Deadwind Pass"
+t[516549]="Turn Back!"
+t[516551]="Lakeshire"
+t[516557]="Eastvale Logging Camp"
+t[516559]="Redridge"
+t[516564]="Abandon hope, all ye who enter here."
+t[517533]="Arathi Highlands"
+t[517534]="Wetlands"
+t[517535]="Southshore"
+t[517536]="Hillsbrad Foothills"
+t[517538]="Andorhal"
+t[517540]="Tarren Mill"
+t[517543]="Hillsbrad Plains"
+t[517545]="Alterac Mountains"
+t[517546]="Thandol Span"
+t[517547]="Hillsbrad"
+t[517548]="Arathi Highlands"
+t[517549]="Stromgarde"
+t[517551]="Alterac City"
+t[517554]="Strahnbrad"
+t[517555]="Alterac City"
+t[517557]="Strahnbrad"
+t[517558]="Durnholde Keep"
+t[517559]="Tarren Mill"
+t[517560]="Southshore"
+t[517561]="Durnholde Keep"
+t[517562]="Southshore"
+t[517563]="Tarren Mill"
+t[517564]="Syndicate Documents"
+t[517568]="Southshore"
+t[517571]="Tarren Mill"
+t[517572]="Hillsbrad"
+t[517573]="Alterac Mountains"
+t[517574]="Silverpine Forest"
+t[517576]="Durnholde Keep"
+t[517577]="Dun Garok"
+t[517578]="Hillsbrad"
+t[517579]="Tarren Mill"
+t[517580]="Syndicate Documents"
+t[517582]="Durnholde Keep"
+t[517583]="Dun Garok"
+t[517585]="Dun Garok"
+t[517586]="Durnholde Keep"
+t[517587]="Southshore"
+t[523730]="Shadowprey Village"
+t[523731]="Nijel's Point"
+t[523734]="Feathermoon Stronghold"
+t[523736]="Camp Mojache"
+t[523739]="Ghost Walker Post"
+t[523740]="Desolace"
+t[523742]="Feathermoon Stronghold"
+t[529597]="Stratholme"
+t[529598]="Quel'Thalas"
+t[529599]="Darrowshire"
+t[529600]="Andorhal"
+t[529601]="Tyr's Hand"
+t[532152]="table 1 (DNT)"
+t[532157]="door (DNT)"
+t[544112]="Agamand Mills"
+t[544113]="Deathknell"
+t[544114]="Deathknell"
+t[544115]="Brill"
+t[544116]="Deathknell"
+t[544117]="Agamand Mills"
+t[544118]="The Undercity"
+t[544119]="The Sepulcher"
+t[544120]="Brill"
+t[544121]="Brill"
+t[544122]="Agamand Mills"
+t[544124]="Brill"
+t[544125]="Agamand Mills"
+t[544126]="Agamand Mills"
+t[544128]="Deathknell"
+t[544129]="Brill"
+t[544130]="Deathknell"
+t[544131]="Tirisfal"
+t[544132]="Brill"
+t[544133]="Pyrewood Village"
+t[544134]="The Undercity"
+t[546932]="Redridge"
+t[546934]="Westfall"
+t[546935]="Stormwind City"
+t[546937]="Stormwind City"
+t[546942]="Northshire Abbey"
+t[546946]="Northshire Abbey"
+t[546947]="Westbrook Garrison"
+t[546949]="Eastvale Logging Camp"
+t[549833]="Pyrewood Village"
+t[549834]="The Sepulcher"
+t[549835]="Andorhal"
+t[549839]="Syndicate Documents"
+t[549840]="Durnholde Keep"
+t[549841]="Tirisfal"
+t[549844]="Dun Garok"
+t[549845]="Shadowfang Keep"
+t[549846]="Hillsbrad Foothills"
+t[549848]="Syndicate Documents"
+t[549849]="Hillsbrad Foothills"
+t[549851]="Southshore Town Hall"
+t[549853]="Ambermill"
+t[549857]="Shadowfang Keep"
+t[549859]="Pyrewood Village"
+t[549860]="Gilneas"
+t[549861]="Silverpine Forest"
+t[549863]="Pyrewood"
+t[549864]="Durnholde Keep"
+t[549865]="The Sepulcher"
+t[549866]="Alterac Mountains"
+t[549867]="Shadowfang Keep"
+t[549868]="The Sepulcher"
+t[549870]="Pyrewood Village"
+t[549871]="Tirisfal"
+t[549872]="Shadowfang Keep"
+t[549873]="Alterac Mountains"
+t[549877]="Alterac City"
+t[549878]="Hillsbrad"
+t[549880]="Tarren Mill"
+t[549881]="Alterac City"
+t[549883]="Pyrewood Village"
+t[549885]="Shadowfang Keep"
+t[549886]="Strahnbrad"
+t[549887]="Hillsbrad Foothills"
+t[549889]="Hillsbrad"
+t[549894]="Southshore"
+t[549896]="Pyrewood Village"
+t[549897]="Ambermill"
+t[549898]="Tirisfal"
+t[549899]="Southshore"
+t[549900]="Gilneas"
+t[549902]="Strahnbrad"
+t[549904]="Strahnbrad"
+t[549907]="Hillsbrad"
+t[549908]="Durnholde Keep"
+t[549909]="Silverpine Forest"
+t[549910]="The Sepulcher"
+t[549913]="Gilneas"
+t[549916]="Tarren Mill"
+t[549917]="Tarren Mill"
+t[549921]="Hillsbrad Plains"
+t[549922]="Shadowfang Keep"
+t[549923]="Gilneas"
+t[549926]="Alterac City"
+t[549927]="Pyrewood Village"
+t[549929]="Tirisfal"
+t[549932]="The Sepulcher"
+t[549933]="Tarren Mill"
+t[549934]="Deep Elem Mine"
+t[549936]="Hillsbrad"
+t[549937]="Hillsbrad Plains"
+t[549938]="Andorhal"
+t[549940]="Ambermill"
+t[549941]="Southshore"
+t[549942]="Ambermill"
+t[549943]="Southshore"
+t[549944]="Ambermill"
+t[549947]="Ambermill"
+t[555709]="Alterac City"
+t[555712]="Syndicate Documents"
+t[555714]="Andorhal"
+t[555716]="Syndicate Documents"
+t[555720]="Andorhal"
+t[555721]="Warning!!!! Plaguelands"
+t[555724]="Alterac City"
+t[555725]="Alterac City"
+t[555726]="Hillsbrad Foothills"
+t[555727]="Andorhal"
+t[555728]="Strahnbrad"
+t[555731]="Strahnbrad"
+t[555753]="The Sepulcher"
+t[555755]="Hillsbrad Plains"
+t[555756]="Shadowfang Keep"
+t[555757]="Pyrewood Village"
+t[555758]="Gilneas"
+t[555763]="Hillsbrad Plains"
+t[555764]="Shadowfang Keep"
+t[555767]="Pyrewood Village"
+t[555768]="Gilneas"
+t[555771]="The Sepulcher"
+t[556627]="Southshore"
+t[556629]="Pyrewood Village"
+t[556630]="Hillsbrad"
+t[556632]="Hillsbrad Foothills"
+t[556633]="Syndicate Documents"
+t[556636]="Strahnbrad"
+t[556637]="Southshore Town Hall"
+t[556638]="Syndicate Documents"
+t[556639]="Gilneas"
+t[556640]="Pyrewood Village"
+t[556642]="Hillsbrad Plains"
+t[556644]="Southshore"
+t[556647]="Ambermill"
+t[556648]="Tarren Mill"
+t[556649]="Alterac City"
+t[556651]="Hillsbrad Foothills"
+t[556656]="Silverpine Forest"
+t[556657]="Tarren Mill"
+t[556658]="Southshore"
+t[556659]="Andorhal"
+t[556661]="Alterac Mountains"
+t[556662]="Alterac City"
+t[556663]="Hillsbrad"
+t[556664]="Strahnbrad"
+t[556665]="Alterac Mountains"
+t[556666]="The Sepulcher"
+t[556668]="Silverpine Forest"
+t[556671]="Tarren Mill"
+t[556672]="Shadowfang Keep"
+t[556673]="Tarren Mill"
+t[556674]="Alterac City"
+t[556675]="Gilneas"
+t[556676]="Andorhal"
+t[556679]="Durnholde Keep"
+t[556681]="Durnholde Keep"
+t[556684]="Strahnbrad"
+t[556687]="Southshore"
+t[556688]="Hillsbrad"
+t[556689]="Shadowfang Keep"
+t[556691]="Dun Garok"
+t[556692]="Durnholde Keep"
+t[556694]="Hillsbrad"
+t[560030]="Farm"
+t[560031]="Farm"
+t[568342]="Grom'gol"
+t[568344]="Arena"
+t[568347]="Booty Bay"
+t[568357]="Danger! Crystalvein Mine closed!"
+t[568361]="Crystalvein Mine - Keep Out!"
+t[568370]="Grom'Gol"
+t[568372]="Booty Bay"
+t[568373]="Arena"
+t[568377]="Grom'Gol"
+t[568379]="Arena"
+t[568380]="Duskwood"
+t[568382]="Arena"
+t[568390]="Booty Bay"
+t[568393]="Duskwood"
+t[568395]="Arena"
+t[571023]="Talonbranch Glade"
+t[571024]="Talonbranch Glade"
+t[571025]="Ashenvale"
+t[571026]="Moonglade"
+t[571027]="Jaedenar"
+t[571028]="Jaedenar"
+t[571029]="Ashenvale"
+t[571424]="The Undercity"
+t[571425]="Monastery"
+t[571426]="Silverpine"
+t[571428]="Plaguelands"
+t[571429]="Brill"
+t[571430]="The Undercity"
+t[571432]="The Undercity"
+t[571433]="Plaguelands"
+t[571434]="The Undercity"
+t[571435]="Agamand Mills"
+t[571436]="Deathknell"
+t[571438]="Agamand Mills"
+t[571440]="Deathknell"
+t[571441]="The Undercity"
+t[571442]="Brill"
+t[571443]="The Undercity"
+t[571446]="Agamand Mills"
+t[571447]="Silverpine"
+t[571448]="Plaguelands"
+t[571449]="Brill"
+t[571450]="Silverpine"
+t[571452]="Plaguelands"
+t[571453]="Brill"
+t[571454]="Monastery"
+t[571457]="Deathknell"
+t[571458]="Silverpine"
+t[571459]="Zeppelin Landing"
+t[571460]="Brill"
+t[571461]="Deathknell"
+t[571462]="Undercity"
+t[573168]="Hunter Rise"
+t[573169]="Spirit Rise"
+t[573171]="Thunder Bluff"
+t[573172]="Holistic Herbalism"
+t[573173]="Aska's Kitchen"
+t[573177]="Hunter Rise"
+t[573178]="Ghost Walker Post"
+t[573179]="Trade Goods and Supplies"
+t[573181]="Winterhoof Totems"
+t[573182]="Bloodhoof Village"
+t[573183]="Hunter Rise"
+t[573184]="Elder Rise"
+t[573185]="Hall of Elders"
+t[573186]="Thunder Bluff Weapons"
+t[573187]="Spirit Rise"
+t[573189]="Hunter Rise"
+t[573190]="Elevator to Mulgore"
+t[573192]="Elevator to Mulgore"
+t[573194]="Hall of Spirits"
+t[573195]="Elder Rise"
+t[573196]="Karn's Smithy"
+t[573197]="Thunder Bluff"
+t[573198]="Kuruk's Goods"
+t[573201]="Spirit Rise"
+t[573203]="Elevator to Mulgore"
+t[573204]="Elevator to Mulgore"
+t[573205]="Elevator to Mulgore"
+t[573206]="Elder Rise"
+t[573211]="Elder Rise Drums"
+t[573213]="Elder Rise"
+t[573214]="Spirit Rise"
+t[573216]="Spirit Rise"
+t[573221]="Thunder Bluff Armorers"
+t[573222]="Ragetotem Arms"
+t[573224]="Hunter's Hall"
+t[573225]="Hunter Rise"
+t[573226]="Bloodhoof Village"
+t[573227]="Elevator to Mulgore"
+t[573229]="Bloodhoof Village"
+t[573230]="Kodo Steak and Ribs"
+t[573231]="Rainsticks"
+t[573234]="Elevator to Mulgore"
+t[573235]="Elevator to Mulgore"
+t[573238]="Elder Rise"
+t[573240]="Thunderhoof's Firearms"
+t[573242]="Elder Rise"
+t[573243]="Thunder Bluff"
+t[573244]="The Barrens"
+t[573245]="Spirit Rise"
+t[573247]="Elder Rise"
+t[573249]="Mountaintop Bait & Tackle"
+t[573250]="Fruits and Vegetables"
+t[573252]="Spirit Rise"
+t[573253]="Bloodhoof Village"
+t[573254]="Stonehoof Geology"
+t[573255]="Thunder Bluff Civic Information"
+t[573256]="Camp Narache"
+t[573257]="Spirit Rise"
+t[573259]="Thunder Bluff Bank"
+t[573260]="Hunter Rise"
+t[573261]="Spiritual Healing"
+t[573262]="Elder Rise"
+t[573265]="Camp Narache"
+t[573266]="Thunderhorn's Archery"
+t[573267]="The Barrens"
+t[573269]="Bloodhoof Village"
+t[573271]="Hewa's Armory"
+t[573272]="Dawnstrider Enchanters"
+t[573273]="Bena's Alchemy"
+t[573275]="Hunter Rise"
+t[573276]="Breads and Grains"
+t[573277]="Cloudweaver's Baskets"
+t[573279]="Hunter Rise"
+t[573331]="The Other Way"
+t[573332]="Menethil"
+t[573337]="Loch Modan"
+t[573340]="Dun Algaz"
+t[573341]="This Way"
+t[573343]="Dun Modr"
+t[573346]="That Way"
+t[574303]="Thandol Span"
+t[574307]="Hammerfall"
+t[574312]="Refuge Pointe"
+t[574314]="Hammerfall"
+t[574316]="Stromgarde"
+t[574318]="Stromgarde"
+t[574322]="Wetlands"
+t[574617]="Yaely's Workshop"
+t[577140]="Kharanos"
+t[577142]="Kharanos"
+t[577146]="Newman's Landing"
+t[580054]="Menethil"
+t[580057]="Dun Algaz"
+t[580058]="Menethil"
+t[580062]="Dun Modr"
+t[580065]="Loch Modan"
+t[580068]="Grim Batol"
+t[580069]="Dun Modr"
+t[580071]="Dun Algaz"
+t[580073]="Loch Modan"
+t[580074]="Newman's Landing"
+t[581796]="Stonetalon Peak"
+t[581797]="Greatwood Vale"
+t[581798]="Windshear Crag"
+t[581799]="Desolace"
+t[581842]="Yaely's Workshop"
+t[584436]="The Docks"
+t[584437]="Foothold Citadel"
+t[584438]="Foothold Citadel"
+t[584440]="The Docks"
+t[584441]="Dustwallow Marsh"
+t[584442]="Dustwallow Marsh"
+t[584578]="Cargo Net"
+t[584579]="Cargo Net"
+t[584604]="Chair"
+t[584605]="Chair"
+t[586606]="Deathknell"
+t[586607]="Agamand Mills"
+t[586608]="The Undercity"
+t[586609]="Deathknell"
+t[586612]="Agamand Mills"
+t[586613]="Brill"
+t[586614]="Brill"
+t[586615]="Brill"
+t[586616]="Agamand Mills"
+t[586617]="Agamand Mills"
+t[586618]="Deathknell"
+t[586619]="Brill"
+t[586620]="Brill"
+t[586622]="Deathknell"
+t[586623]="Deathknell"
+t[586624]="Deathknell"
+t[586625]="The Undercity"
+t[586626]="Agamand Mills"
+t[586627]="The Undercity"
+t[586628]="Agamand Mills"
+t[586630]="Silverpine"
+t[587146]="Silverpine"
+t[587147]="The Undercity"
+t[587148]="Monastery"
+t[587149]="Plaguelands"
+t[587151]="Brill"
+t[587152]="Brill"
+t[587153]="Zeppelin Landing"
+t[587154]="Deathknell"
+t[587155]="Monastery"
+t[587156]="Silverpine"
+t[587157]="Silverpine"
+t[587159]="The Undercity"
+t[587160]="The Undercity"
+t[587163]="Brill"
+t[587164]="Plaguelands"
+t[587165]="Plaguelands"
+t[595872]="Anvilmar"
+t[595873]="Ironforge"
+t[595874]="Kharanos"
+t[595876]="Gnomeregan"
+t[595878]="Loch Modan"
+t[614254]="Kharanos"
+t[614255]="Searing Gorge"
+t[614257]="Menethil"
+t[614258]="Kharanos"
+t[614260]="Boat to Auberdine"
+t[614263]="Newman's Landing"
+t[614265]="The Other Way"
+t[614269]="Kharanos"
+t[614270]="Dun Morogh"
+t[614273]="Dun Algaz"
+t[614275]="Ironforge"
+t[614278]="Anvilmar"
+t[614281]="Kharanos"
+t[614282]="Loch Modan"
+t[614286]="Loch Modan"
+t[614289]="Ironforge"
+t[614291]="Gol'Bolar Quarry"
+t[614293]="Dun Modr"
+t[614295]="Loch Modan"
+t[614297]="Ironforge"
+t[614298]="Loch Modan"
+t[614301]="Boat to Theramore"
+t[614302]="Loch Modan"
+t[614304]="Kharanos"
+t[614305]="That Way"
+t[614310]="Gnomeregan"
+t[614311]="Loch Modan"
+t[614312]="This Way"
+t[614313]="Ironforge"
+t[614317]="Thelsamar"
+t[614321]="Anvilmar"
+t[614322]="Anvilmar"
+t[614323]="Kharanos"
+t[614324]="Ironforge"
+t[616016]="Dun Modr"
+t[616020]="Grim Batol"
+t[616026]="Menethil"
+t[616027]="Dun Algaz"
+t[616028]="Loch Modan"
+t[616579]="That Way"
+t[616581]="Boat to Theramore"
+t[616582]="This Way"
+t[616583]="Boat to Auberdine"
+t[616585]="The Other Way"
+t[616595]="Kharanos"
+t[616597]="Ironforge"
+t[616606]="Loch Modan"
+t[616610]="Anvilmar"
+t[624059]="Magus Rimtori's Journal"
+t[625817]="Rock"
+t[625818]="Rock"
+t[625819]="Rock"
+t[625820]="Rock"
+t[625821]="Rock"
+t[625822]="Rock"
+t[628109]="The Barrens"
+t[628112]="Tanaris"
+t[628120]="Freewind Post"
+t[628122]="High Wilderness"
+t[628139]="Freewind Post"
+t[628140]="The Shimmering Flats"
+t[628141]="The Great Lift"
+t[628165]="The Shimmering Flats"
+t[628169]="Thousand Needles"
+t[628171]="The Twin Colossals"
+t[628172]="Feralas"
+t[628178]="Meeting Stone"
+t[628185]="Thalanaar"
+t[628191]="The Barrens"
+t[628200]="Desolace"
+t[628204]="Feralas"
+t[628208]="The Barrens"
+t[628211]="The Shimmering Flats"
+t[628212]="Thalanaar"
+t[628219]="Freewind Post"
+t[628229]="The Great Lift"
+t[628238]="The Barrens"
+t[628243]="The Shimmering Flats"
+t[630685]="Menethil"
+t[630688]="This Way"
+t[630692]="The Other Way"
+t[630693]="Dun Algaz"
+t[630697]="That Way"
+t[630698]="Dun Modr"
+t[630699]="Loch Modan"
+t[631196]="Improved Well"
+t[631213]="Upgraded Tools"
+t[631214]="Midden"
+t[631215]="Upgraded Tools"
+t[631216]="Midden"
+t[631218]="Upgraded Tools"
+t[631219]="Upgraded Tools"
+t[631220]="Cloth"
+t[631221]="Tent Rugged Repairs"
+t[631222]="Dirt"
+t[631223]="Tent Rugged Repairs"
+t[631224]="Tent Rugged Repairs"
+t[631225]="Tent Rugged Repairs"
+t[631228]="Dirt"
+t[631231]="Dirt"
+t[631235]="Cloth"
+t[631236]="Cloth"
+t[631237]="Midden"
+t[639985]="Hillsbrad Plains"
+t[639990]="The Sepulcher"
+t[639991]="Shadowfang Keep"
+t[639993]="Pyrewood Village"
+t[639994]="Gilneas"
+t[641919]="Meeting Stone"
+t[641921]="Boat to Auberdine"
+t[641922]="Boat to Theramore"
+t[641925]="The Other Way"
+t[641927]="That Way"
+t[641929]="This Way"
+t[641936]="Kharanos"
+t[641938]="Gnomeregan"
+t[641939]="Ironforge"
+t[641941]="Loch Modan"
+t[641942]="Anvilmar"
+t[642358]="Kharanos"
+t[642361]="Loch Modan"
+t[642364]="Kharanos"
+t[642365]="Ironforge"
+t[642366]="Loch Modan"
+t[642368]="Searing Gorge"
+t[642369]="Anvilmar"
+t[642370]="Ironforge"
+t[642372]="Ironforge"
+t[642376]="Kharanos"
+t[642377]="Ironforge"
+t[642378]="Anvilmar"
+t[642379]="Thelsamar"
+t[642380]="Loch Modan"
+t[642381]="Loch Modan"
+t[642382]="Gol'Bolar Quarry"
+t[642384]="Dun Morogh"
+t[642389]="Thelsamar"
+t[642394]="Thelsamar"
+t[642396]="Wetlands"
+t[642397]="Dun Morogh"
+t[642403]="Dun Morogh"
+t[642406]="Searing Gorge"
+t[642409]="Wetlands"
+t[644938]="Chair"
+t[644940]="Chair"
+t[645451]="Tent"
+t[645536]="Newman's Landing"
+t[649139]="The Saving Grace"
+t[651345]="Lakeshire"
+t[651347]="Duskwood"
+t[651349]="Elwynn"
+t[651350]="Lakeshire"
+t[651353]="Stonewatch Keep"
+t[651354]="Stonewatch Keep"
+t[651357]="Stonetalon Mountains"
+t[651358]="Mulgore"
+t[651361]="Durotar"
+t[651365]="Ratchet"
+t[651366]="Ashenvale"
+t[651368]="Thousand Needles"
+t[651369]="Dustwallow Marsh"
+t[652171]="Bank and Auction House"
+t[652175]="Leather Work"
+t[652176]="Herbalist"
+t[652263]="APV AP test object"
+t[652322]="Tailoring"
+t[652325]="Inn"
+t[652326]="Cooking Trainer"
+t[652534]="Crafter's Guild"
+t[652535]="Crafter's Guild"
+t[652536]="Valanaar Port Authority"
+t[652537]="Valanaar Central Hall"
+t[652538]="Hall of Arms"
+t[652539]="Valanaar Port Authority"
+t[652540]="Swiftdrought Alchemy"
+t[652542]="Fairweather Fishing"
+t[652543]="Calmbreeze Inn"
+t[653428]="Burning Steppes"
+t[653429]="Badlands"
+t[653430]="Swamp of Sorrows"
+t[653431]="Redridge"
+t[653432]="Redridge"
+t[653433]="Riverglades"
+t[653434]="Lakeshire"
+t[653435]="Sunnyglade"
+t[653436]="Riverglades"
+t[653437]="Powderfuse Port"
+t[653438]="Bolder'ok"
+t[653439]="Powderfuse Port"
+t[653440]="Farholde"
+t[653441]="Bolder'ok"
+t[653442]="Windstead"
+t[658826]="Stonetalon Mountains"
+t[658828]="Camp Gev'rek"
+t[659635]="Farholde"
+t[668053]="Bolder'ok"
+t[668472]="Boat to Stormwind"
+t[687967]="Dalaran"
+t[701646]="Farholde"
+t[701647]="Windstead"
+t[701651]="Powderfuse Port"
+t[701653]="Bolder'ok"
+t[701658]="Redridge"
+t[701663]="Sunnyglade"
+t[701672]="Badlands"
+t[701692]="Bolder'ok"
+t[706263]="The Drunken Dwarf"
 end)
