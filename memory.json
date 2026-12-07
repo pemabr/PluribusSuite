@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-07T09:27:50.167Z",
+  "updatedAt": "2026-12-07T09:36:58.432Z",
   "lessons": [
     {
       "id": "inv-lua51",
@@ -222,6 +222,21 @@
       "hash": "de8f2c38e08c800985d51552baf97411b18f660559bb463741c9f8814d7e325f",
       "lastAuditedAt": "2026-12-07T09:27:12.470Z",
       "status": "clean"
+    },
+    "PluribusEconomy/Init.lua::pluribuseconomy:enhancements": {
+      "hash": "a20866318650063faa7f4dc4102e8f40b8f90e95c655c8e7fa023b2360638280",
+      "lastAuditedAt": "2026-12-07T09:35:59.528Z",
+      "status": "clean"
+    },
+    "PluribusEconomy/Modules/HiveAuction.lua::pluribuseconomy:enhancements": {
+      "hash": "64010b1a97a44ad0940b75bc7ba6e76bcee85b2021bcbbfeed271f698c11a7fd",
+      "lastAuditedAt": "2026-12-07T09:35:59.528Z",
+      "status": "clean"
+    },
+    "PluribusEconomy/Modules/HiveMarket.lua::pluribuseconomy:enhancements": {
+      "hash": "a9eb901792bb371ce97d9fe72bfab1d13288b99901b427acca497cfa0fe60208",
+      "lastAuditedAt": "2026-12-07T09:35:59.528Z",
+      "status": "findings_opened"
     }
   },
   "reportedFindings": [
@@ -293,6 +308,26 @@
       ],
       "issueNumber": 29,
       "createdAt": "2026-12-07T09:27:12.470Z"
+    },
+    {
+      "fp": "pluribuseconomy:pluribuseconomy/modules/hivemarket-lua:compat:unsafe-c_container-api-access-in-scansellablebagitems",
+      "file": "PluribusEconomy/Modules/HiveMarket.lua",
+      "hash": "a9eb901792bb371ce97d9fe72bfab1d13288b99901b427acca497cfa0fe60208",
+      "title": "Unsafe C_Container API access in ScanSellableBagItems",
+      "addon": "PluribusEconomy",
+      "type": "compat",
+      "symbols": [
+        "c_container",
+        "scansellablebagitems",
+        "getcontainernumslots",
+        "c_container.getcontainernumslots"
+      ],
+      "evidenceLines": [
+        "for bag = 0, 4 do",
+        "local slots = c_container.getcontainernumslots(bag)"
+      ],
+      "issueNumber": 30,
+      "createdAt": "2026-12-07T09:35:59.528Z"
     }
   ],
   "stats": {
