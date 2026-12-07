@@ -193,6 +193,30 @@ export function selectNextAuditSlot(slotCursor = 0, { focusAddon = "", focusMode
   };
 }
 
+/**
+ * Computes how many 40-minute rotation slots are due on this run.
+ * On normal scheduled runs (~40 min apart) or manual dispatches, returns 1.
+ * When GitHub Actions delays or drops scheduled cron ticks, catches up to `maxCatchupSlots`
+ * slots in one run so the full 36-scan/day cadence stays on track.
+ */
+export function computeDueAuditSlots({
+  lastAuditRunAt = null,
+  now = new Date(),
+  triggerEvent = "schedule",
+  isManualOverride = false,
+  slotIntervalMinutes = 40,
+  maxCatchupSlots = 3,
+} = {}) {
+  if (isManualOverride || String(triggerEvent || "").toLowerCase() !== "schedule") {
+    return 1;
+  }
+  const prevMs = lastAuditRunAt ? Date.parse(lastAuditRunAt) : NaN;
+  if (!Number.isFinite(prevMs)) return 1;
+  const elapsedMinutes = (now.getTime() - prevMs) / 60_000;
+  if (elapsedMinutes < slotIntervalMinutes * 1.75) return 1;
+  return Math.min(Math.max(1, maxCatchupSlots), Math.max(1, Math.floor(elapsedMinutes / slotIntervalMinutes)));
+}
+
 export function computeFindingFingerprint({ addon = "", file = "", type = "bug", title = "" } = {}) {
   const norm = (s) =>
     String(s || "")
@@ -1150,6 +1174,7 @@ async function main() {
   const budgetFile = process.env.BUDGET_STATE_FILE || path.resolve(".ai-state/budget.json");
   const codeIndexFile = process.env.CODE_INDEX_FILE || path.resolve(".ai-state/code-index.json");
   const memoryStateFile = process.env.MEMORY_STATE_FILE || path.resolve(".ai-state/memory.json");
+  const triggerEvent = String(process.env.AUDIT_TRIGGER_EVENT || "schedule").trim().toLowerCase();
   const focusAddon = String(process.env.AUDIT_FOCUS_ADDON || "").trim();
   const focusMode = String(process.env.AUDIT_FOCUS_MODE || "auto").trim().toLowerCase();
   const maxOpenAudit = parseOptionalLimit(process.env.AUDIT_MAX_OPEN_ISSUES, DEFAULT_MAX_OPEN_AUDIT_ISSUES);
@@ -1171,13 +1196,23 @@ async function main() {
       `[Index] ${indexUpdate.stats.totalFiles} files indexed (${indexUpdate.stats.reused} reused via SHA-256, ${indexUpdate.stats.reindexed} updated).`
     );
 
-    const slotInfo = selectNextAuditSlot(budgetState.auditSlotCursor || 0, {
+    const previewSlot = selectNextAuditSlot(budgetState.auditSlotCursor || 0, {
       focusAddon,
       focusMode,
     });
-    console.log(
-      `[Continuous Audit] Slot ${slotInfo.slotNumber}/${slotInfo.totalSlots} -> target=${slotInfo.target}, focus=${slotInfo.focus}${slotInfo.isManualOverride ? " (manual override)" : ""}`
-    );
+    const slotsToRun = computeDueAuditSlots({
+      lastAuditRunAt: budgetState.lastAuditRunAt,
+      now,
+      triggerEvent,
+      isManualOverride: previewSlot.isManualOverride,
+      slotIntervalMinutes: 40,
+      maxCatchupSlots: 3,
+    });
+    if (slotsToRun > 1) {
+      console.log(
+        `[Continuous Audit] Catch-up mode active (${slotsToRun} due 40-min slots since ${budgetState.lastAuditRunAt}).`
+      );
+    }
 
     const gh = createGitHubClient();
     const openIssues = await gh.listAllOpenIssues();
@@ -1188,62 +1223,13 @@ async function main() {
       // Non-fatal fallback: open issues + persistent memory ledger still guard duplicates
     }
 
-    const bp = evaluateQueueBackpressure(openIssues, {
-      maxOpenAuditIssues: maxOpenAudit,
-      maxOpenReadyQueue: maxOpenReady,
-    });
-    if (!bp.shouldScan) {
-      console.log(`[Continuous Audit] Skipping scan: ${bp.reason}`);
-      appendSummary(
-        `### Continuous Audit [${slotInfo.slotNumber}/${slotInfo.totalSlots} · ${slotInfo.target} · ${slotInfo.focus}]: Skipped (Backpressure)\n- ${bp.reason}\n\n${formatBudgetMarkdown(budgetState, now, catalog)}\n\n${formatMemoryIndexMarkdown(codeIndex, memoryState, runSavings)}`
-      );
-      return;
-    }
-
     const allFiles = listAuditableFiles(REPO_ROOT);
-    budgetState.auditFileCursors = budgetState.auditFileCursors || {};
-    const currentFileCursor = Number(budgetState.auditFileCursors[slotInfo.key]) || 0;
-
-    const { selected, nextCursor, skipped, totalTargetFiles } = selectTargetAuditBatch(allFiles, {
-      target: slotInfo.target,
-      focus: slotInfo.focus,
-      fileCursor: currentFileCursor,
-      batchSize: DEFAULT_FILES_PER_BATCH,
-      maxBatchChars: 110_000,
-      index: codeIndex,
-      memory: memoryState,
-      now,
-      skipFreshness: slotInfo.isManualOverride,
-    });
-
-    if (skipped.length > 0) {
-      const estSaved = skipped.reduce((acc, f) => acc + Math.round((f.bytes || 4000) / 3.8), 0);
-      runSavings.unchangedFilesSkipped = skipped.length;
-      runSavings.tokensSaved += estSaved;
-      recordMemorySavings(memoryState, {
-        unchangedFilesSkipped: skipped.length,
-        tokensSaved: estSaved,
-      });
-      console.log(
-        `[Memory] Skipping ${skipped.length} unchanged file(s) already audited for ${slotInfo.key} (~${estSaved} est. tokens saved).`
-      );
+    const currentFileHashes = {};
+    for (const [rel, meta] of Object.entries(codeIndex.files || {})) {
+      if (meta?.hash) currentFileHashes[rel] = meta.hash;
     }
 
-    if (selected.length === 0) {
-      // Advance slot cursor so the next run 40m later moves to the next (plugin, focus) combination!
-      if (!slotInfo.isManualOverride) {
-        budgetState.auditSlotCursor = slotInfo.nextSlotCursor;
-      }
-      console.log(
-        `[Continuous Audit] All ${totalTargetFiles} file(s) for ${slotInfo.key} are unchanged since last clean audit — 0 API tokens spent.`
-      );
-      appendSummary(
-        `### Continuous Audit [${slotInfo.slotNumber}/${slotInfo.totalSlots} · ${slotInfo.target} · ${slotInfo.focus}]: Fresh & Unchanged (0 Tokens Spent)\n- Skipped ${skipped.length}/${totalTargetFiles} unchanged file(s) via per-focus SHA-256 audit memory.\n\n${formatBudgetMarkdown(budgetState, now, catalog)}\n\n${formatMemoryIndexMarkdown(codeIndex, memoryState, runSavings)}`
-      );
-      return;
-    }
-
-    // Gather live WoW 1.60.1 simulator performance telemetry as grounding context
+    // Gather live WoW 1.60.1 simulator performance telemetry once as grounding context
     let simTelemetry = "";
     try {
       const sim = runWowSimulation(REPO_ROOT, { quiet: true });
@@ -1260,156 +1246,234 @@ async function main() {
       // Non-fatal
     }
 
-    const perFileMaxChars = Math.max(24_000, Math.floor(110_000 / Math.max(1, selected.length)));
-    const filesContent = selected
-      .map((f) =>
-        buildAuditFileSnippet(REPO_ROOT, f.path, {
-          index: codeIndex,
-          fileCursor: currentFileCursor,
-          maxChars: perFileMaxChars,
-        })
-      )
-      .join("\n\n");
+    let aiClient = null;
+    const slotSummaries = [];
 
-    const extraScopeContext = [];
-    if (slotInfo.target === WHOLE_SUITE_TARGET) {
-      const tocOverview = buildTocOverview(REPO_ROOT);
-      if (tocOverview) extraScopeContext.push(tocOverview);
-      const suiteMap = formatCompactIndexSummary(codeIndex, { maxChars: 6500 });
-      if (suiteMap) extraScopeContext.push(`SUITE-WIDE SYMBOL DIRECTORY:\n${suiteMap}`);
-    } else if (slotInfo.target === "PluribusDB") {
-      const dbRef = buildDbReadOnlyReference(REPO_ROOT);
-      if (dbRef) extraScopeContext.push(dbRef);
-    }
-
-    const memoryCtx = retrieveRelevantMemory(memoryState, {
-      addons: selected.map((f) => codeIndex.files[f.path]?.addon).filter(Boolean),
-      files: selected.map((f) => f.path),
-      maxLessons: 5,
-      maxChars: 1400,
-    });
-
-    const existingIssuesCtx = buildExistingIssuesPromptContext({
-      openIssues,
-      closedIssues,
-      reportedFindings: memoryState.reportedFindings || [],
-      target: slotInfo.target,
-      files: selected,
-      maxChars: 3600,
-    });
-
-    const ai = createGeminiClient();
-    const res = await generateWithBudget({
-      ai,
-      budgetState,
-      task: "continuous_audit",
-      priority: "low",
-      complexity: slotInfo.target === WHOLE_SUITE_TARGET ? 4 : 3,
-      systemInstruction: [
-        "You are an autonomous principal engineer continuously auditing the Pluribus WoW Addon Suite (Warcraft Forever 1.60.1, Interface 16001, Lua 5.1).",
-        buildFocusInstruction(slotInfo.target, slotInfo.focus),
-        "STRICT QUALITY & ANTI-DUPLICATE BAR:",
-        "1. Only emit findings with confidence >= 75 that represent genuine, verifiable bugs or meaningful optimizations/improvements.",
-        "2. NEVER emit cosmetic style nits, variable renames, comment-only changes, or speculative rewrites.",
-        "3. NEVER suggest editing PluribusDB/ or PluribusNavigation/Data/ExtractedNavMesh.lua (generated locally).",
-        "4. NEVER suggest hooking OnMouseDown/OnMouseUp on WorldMapFrame.ScrollContainer.Child.",
-        "5. If the scanned files are clean and have no meaningful new issues, return findings: [].",
-        "6. Report EVERY genuinely distinct, verifiable finding you discover (no artificial count cap), but NEVER duplicate or rephrase any issue listed in EXISTING / RECENTLY REPORTED ISSUES, and NEVER emit two findings for the same root cause.",
-      ].join("\n"),
-      contents: [
-        `Audit Slot: ${slotInfo.slotNumber}/${slotInfo.totalSlots} · Target: ${slotInfo.target} · Focus: ${slotInfo.focus}`,
-        simTelemetry,
-        memoryCtx.markdown || "",
-        existingIssuesCtx,
-        ...extraScopeContext,
-        `Scanned Batch (${selected.map((f) => f.path).join(", ")}):`,
-        filesContent,
-      ]
-        .filter(Boolean)
-        .join("\n\n"),
-      responseSchema: AUDIT_SCHEMA,
-      timeoutMs: 6 * 60_000,
-    });
-
-    if (!slotInfo.isManualOverride) {
-      budgetState.auditSlotCursor = slotInfo.nextSlotCursor;
-    }
-    budgetState.auditFileCursors[slotInfo.key] = nextCursor;
-
-    const currentFileHashes = {};
-    for (const [rel, meta] of Object.entries(codeIndex.files || {})) {
-      if (meta?.hash) currentFileHashes[rel] = meta.hash;
-    }
-
-    const rawFindings = res.parsed?.findings || [];
-    const effectiveMaxResults =
-      maxNewPerRun > 0 && Number.isFinite(bp.remainingAuditSlots)
-        ? Math.min(maxNewPerRun, bp.remainingAuditSlots)
-        : maxNewPerRun > 0
-        ? maxNewPerRun
-        : Number.isFinite(bp.remainingAuditSlots)
-        ? bp.remainingAuditSlots
-        : 0;
-
-    const curated = filterAndRankAuditFindings(rawFindings, {
-      openIssues,
-      closedIssues,
-      reportedFindings: memoryState.reportedFindings || [],
-      currentFileHashes,
-      minConfidence,
-      maxResults: effectiveMaxResults,
-      nowMs: now.getTime(),
-    });
-
-    const createdIssues = [];
-    for (const finding of curated) {
-      const payload = buildAuditIssuePayload(finding, slotInfo);
-      await ensureAuditLabels(gh, payload.labels);
-      const created = await gh.createIssue(payload.title, payload.body, payload.labels);
-      createdIssues.push({ number: created.number, title: payload.title, priority: finding.priority });
-      recordReportedAuditFinding(
-        memoryState,
-        {
-          fp: finding.fingerprint,
-          file: finding.file,
-          hash: finding.fileHash || currentFileHashes[finding.file] || "",
-          title: finding.title,
-          addon: finding.addon,
-          type: finding.type,
-          symbols: finding.symbols || [],
-          evidenceLines: finding.evidenceLines || [],
-          issueNumber: created.number,
-        },
-        now
+    for (let passIdx = 0; passIdx < slotsToRun; passIdx++) {
+      const slotInfo = selectNextAuditSlot(budgetState.auditSlotCursor || 0, {
+        focusAddon,
+        focusMode,
+      });
+      console.log(
+        `[Continuous Audit] Pass ${passIdx + 1}/${slotsToRun} · Slot ${slotInfo.slotNumber}/${slotInfo.totalSlots} -> target=${slotInfo.target}, focus=${slotInfo.focus}${slotInfo.isManualOverride ? " (manual override)" : ""}`
       );
-      console.log(`[Continuous Audit] Created issue #${created.number}: ${payload.title}`);
+
+      const bp = evaluateQueueBackpressure(openIssues, {
+        maxOpenAuditIssues: maxOpenAudit,
+        maxOpenReadyQueue: maxOpenReady,
+      });
+      if (!bp.shouldScan) {
+        console.log(`[Continuous Audit] Skipping scan: ${bp.reason}`);
+        slotSummaries.push(
+          `### Continuous Audit [${slotInfo.slotNumber}/${slotInfo.totalSlots} · ${slotInfo.target} · ${slotInfo.focus}]: Skipped (Backpressure)\n- ${bp.reason}`
+        );
+        break;
+      }
+
+      budgetState.auditFileCursors = budgetState.auditFileCursors || {};
+      const currentFileCursor = Number(budgetState.auditFileCursors[slotInfo.key]) || 0;
+
+      const { selected, nextCursor, skipped, totalTargetFiles } = selectTargetAuditBatch(allFiles, {
+        target: slotInfo.target,
+        focus: slotInfo.focus,
+        fileCursor: currentFileCursor,
+        batchSize: DEFAULT_FILES_PER_BATCH,
+        maxBatchChars: 110_000,
+        index: codeIndex,
+        memory: memoryState,
+        now,
+        skipFreshness: slotInfo.isManualOverride,
+      });
+
+      if (skipped.length > 0) {
+        const estSaved = skipped.reduce((acc, f) => acc + Math.round((f.bytes || 4000) / 3.8), 0);
+        runSavings.unchangedFilesSkipped += skipped.length;
+        runSavings.tokensSaved += estSaved;
+        recordMemorySavings(memoryState, {
+          unchangedFilesSkipped: skipped.length,
+          tokensSaved: estSaved,
+        });
+        console.log(
+          `[Memory] Skipping ${skipped.length} unchanged file(s) already audited for ${slotInfo.key} (~${estSaved} est. tokens saved).`
+        );
+      }
+
+      if (selected.length === 0) {
+        if (!slotInfo.isManualOverride) {
+          budgetState.auditSlotCursor = slotInfo.nextSlotCursor;
+        }
+        console.log(
+          `[Continuous Audit] All ${totalTargetFiles} file(s) for ${slotInfo.key} are unchanged since last clean audit — 0 API tokens spent.`
+        );
+        slotSummaries.push(
+          `### Continuous Audit [${slotInfo.slotNumber}/${slotInfo.totalSlots} · ${slotInfo.target} · ${slotInfo.focus}]: Fresh & Unchanged (0 Tokens Spent)\n- Skipped ${skipped.length}/${totalTargetFiles} unchanged file(s) via per-focus SHA-256 audit memory.`
+        );
+        continue;
+      }
+
+      if (passIdx > 0 && aiClient) {
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+      }
+
+      const perFileMaxChars = Math.max(24_000, Math.floor(110_000 / Math.max(1, selected.length)));
+      const filesContent = selected
+        .map((f) =>
+          buildAuditFileSnippet(REPO_ROOT, f.path, {
+            index: codeIndex,
+            fileCursor: currentFileCursor,
+            maxChars: perFileMaxChars,
+          })
+        )
+        .join("\n\n");
+
+      const extraScopeContext = [];
+      if (slotInfo.target === WHOLE_SUITE_TARGET) {
+        const tocOverview = buildTocOverview(REPO_ROOT);
+        if (tocOverview) extraScopeContext.push(tocOverview);
+        const suiteMap = formatCompactIndexSummary(codeIndex, { maxChars: 6500 });
+        if (suiteMap) extraScopeContext.push(`SUITE-WIDE SYMBOL DIRECTORY:\n${suiteMap}`);
+      } else if (slotInfo.target === "PluribusDB") {
+        const dbRef = buildDbReadOnlyReference(REPO_ROOT);
+        if (dbRef) extraScopeContext.push(dbRef);
+      }
+
+      const memoryCtx = retrieveRelevantMemory(memoryState, {
+        addons: selected.map((f) => codeIndex.files[f.path]?.addon).filter(Boolean),
+        files: selected.map((f) => f.path),
+        maxLessons: 5,
+        maxChars: 1400,
+      });
+
+      const existingIssuesCtx = buildExistingIssuesPromptContext({
+        openIssues,
+        closedIssues,
+        reportedFindings: memoryState.reportedFindings || [],
+        target: slotInfo.target,
+        files: selected,
+        maxChars: 3600,
+      });
+
+      if (!aiClient) aiClient = createGeminiClient();
+      const res = await generateWithBudget({
+        ai: aiClient,
+        budgetState,
+        task: "continuous_audit",
+        priority: "low",
+        complexity: slotInfo.target === WHOLE_SUITE_TARGET ? 4 : 3,
+        systemInstruction: [
+          "You are an autonomous principal engineer continuously auditing the Pluribus WoW Addon Suite (Warcraft Forever 1.60.1, Interface 16001, Lua 5.1).",
+          buildFocusInstruction(slotInfo.target, slotInfo.focus),
+          "STRICT QUALITY & ANTI-DUPLICATE BAR:",
+          "1. Only emit findings with confidence >= 75 that represent genuine, verifiable bugs or meaningful optimizations/improvements.",
+          "2. NEVER emit cosmetic style nits, variable renames, comment-only changes, or speculative rewrites.",
+          "3. NEVER suggest editing PluribusDB/ or PluribusNavigation/Data/ExtractedNavMesh.lua (generated locally).",
+          "4. NEVER suggest hooking OnMouseDown/OnMouseUp on WorldMapFrame.ScrollContainer.Child.",
+          "5. If the scanned files are clean and have no meaningful new issues, return findings: [].",
+          "6. Report EVERY genuinely distinct, verifiable finding you discover (no artificial count cap), but NEVER duplicate or rephrase any issue listed in EXISTING / RECENTLY REPORTED ISSUES, and NEVER emit two findings for the same root cause.",
+        ].join("\n"),
+        contents: [
+          `Audit Slot: ${slotInfo.slotNumber}/${slotInfo.totalSlots} · Target: ${slotInfo.target} · Focus: ${slotInfo.focus}`,
+          simTelemetry,
+          memoryCtx.markdown || "",
+          existingIssuesCtx,
+          ...extraScopeContext,
+          `Scanned Batch (${selected.map((f) => f.path).join(", ")}):`,
+          filesContent,
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+        responseSchema: AUDIT_SCHEMA,
+        timeoutMs: 6 * 60_000,
+      });
+
+      if (!slotInfo.isManualOverride) {
+        budgetState.auditSlotCursor = slotInfo.nextSlotCursor;
+      }
+      budgetState.auditFileCursors[slotInfo.key] = nextCursor;
+
+      const rawFindings = res.parsed?.findings || [];
+      const effectiveMaxResults =
+        maxNewPerRun > 0 && Number.isFinite(bp.remainingAuditSlots)
+          ? Math.min(maxNewPerRun, bp.remainingAuditSlots)
+          : maxNewPerRun > 0
+          ? maxNewPerRun
+          : Number.isFinite(bp.remainingAuditSlots)
+          ? bp.remainingAuditSlots
+          : 0;
+
+      const curated = filterAndRankAuditFindings(rawFindings, {
+        openIssues,
+        closedIssues,
+        reportedFindings: memoryState.reportedFindings || [],
+        currentFileHashes,
+        minConfidence,
+        maxResults: effectiveMaxResults,
+        nowMs: now.getTime(),
+      });
+
+      const createdIssues = [];
+      for (const finding of curated) {
+        const payload = buildAuditIssuePayload(finding, slotInfo);
+        await ensureAuditLabels(gh, payload.labels);
+        const created = await gh.createIssue(payload.title, payload.body, payload.labels);
+        createdIssues.push({ number: created.number, title: payload.title, priority: finding.priority });
+        openIssues.push({
+          number: created.number,
+          title: payload.title,
+          body: payload.body,
+          labels: payload.labels.map((name) => ({ name })),
+        });
+        recordReportedAuditFinding(
+          memoryState,
+          {
+            fp: finding.fingerprint,
+            file: finding.file,
+            hash: finding.fileHash || currentFileHashes[finding.file] || "",
+            title: finding.title,
+            addon: finding.addon,
+            type: finding.type,
+            symbols: finding.symbols || [],
+            evidenceLines: finding.evidenceLines || [],
+            issueNumber: created.number,
+          },
+          now
+        );
+        console.log(`[Continuous Audit] Created issue #${created.number}: ${payload.title}`);
+      }
+
+      const findingFileSet = new Set(curated.map((c) => c.file));
+      markFilesAudited(
+        memoryState,
+        selected.map((f) => ({
+          path: f.path,
+          hash: codeIndex.files[f.path]?.hash || f.hash || "",
+          status: findingFileSet.has(f.path) ? "findings_opened" : "clean",
+        })),
+        now,
+        { focusKey: slotInfo.key }
+      );
+      budgetState.auditRunsToday = (budgetState.auditRunsToday || 0) + 1;
+      budgetState.runsToday = (budgetState.runsToday || 0) + 1;
+
+      const dedupFilteredCount = Math.max(0, rawFindings.length - curated.length);
+      slotSummaries.push(
+        [
+          `### Continuous Audit Complete [${slotInfo.slotNumber}/${slotInfo.totalSlots} · ${slotInfo.target} · ${slotInfo.focus}]`,
+          `- **Scanned files (${selected.length}):** ${selected.map((f) => `\`${f.path}\``).join(", ")}`,
+          `- **Model used:** \`${res.model} (${res.thinkingLevel})\` (free tier)`,
+          `- **Findings created:** ${createdIssues.length} (from ${rawFindings.length} raw candidate(s); ${dedupFilteredCount} filtered as duplicate/low-confidence/invalid; issue cap: ${effectiveMaxResults > 0 ? effectiveMaxResults : "unlimited"})`,
+          ...createdIssues.map((i) => `  - #${i.number}: ${i.title} (\`${i.priority}\`)`),
+          res.parsed?.summary ? `- **Audit summary:** ${res.parsed.summary}` : "",
+        ]
+          .filter(Boolean)
+          .join("\n")
+      );
     }
 
-    // Record per-focus SHA-256 hashes of audited files so this focus skips unchanged files
-    // while other focus modes (bugs / performance / enhancements) still scan them independently.
-    const findingFileSet = new Set(curated.map((c) => c.file));
-    markFilesAudited(
-      memoryState,
-      selected.map((f) => ({
-        path: f.path,
-        hash: codeIndex.files[f.path]?.hash || f.hash || "",
-        status: findingFileSet.has(f.path) ? "findings_opened" : "clean",
-      })),
-      now,
-      { focusKey: slotInfo.key }
-    );
-    budgetState.auditRunsToday = (budgetState.auditRunsToday || 0) + 1;
-    budgetState.runsToday = (budgetState.runsToday || 0) + 1;
-
-    const dedupFilteredCount = Math.max(0, rawFindings.length - curated.length);
+    budgetState.lastAuditRunAt = now.toISOString();
     appendSummary(
       [
-        `### Continuous Audit Complete [${slotInfo.slotNumber}/${slotInfo.totalSlots} · ${slotInfo.target} · ${slotInfo.focus}]`,
-        `- **Scanned files (${selected.length}):** ${selected.map((f) => `\`${f.path}\``).join(", ")}`,
-        `- **Model used:** \`${res.model} (${res.thinkingLevel})\` (free tier)`,
-        `- **Findings created:** ${createdIssues.length} (from ${rawFindings.length} raw candidate(s); ${dedupFilteredCount} filtered as duplicate/low-confidence/invalid; issue cap: ${effectiveMaxResults > 0 ? effectiveMaxResults : "unlimited"})`,
-        ...createdIssues.map((i) => `  - #${i.number}: ${i.title} (\`${i.priority}\`)`),
-        res.parsed?.summary ? `- **Audit summary:** ${res.parsed.summary}` : "",
+        ...slotSummaries,
         "",
         formatBudgetMarkdown(budgetState, now, catalog),
         "",

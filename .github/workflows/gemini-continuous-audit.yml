@@ -2,10 +2,12 @@ name: Gemini Continuous Bug & Optimization Scanner
 
 on:
   schedule:
-    # 36 scans/day (every 40 minutes) covering the 12 × 3 rotation matrix:
+    # 36 scans/day (exact 40-minute spacing) covering the 12 × 3 rotation matrix:
     # 11 individual Pluribus* plugins + 1 WholeSuite scan × 3 focus modes (bugs, performance, enhancements).
-    - cron: "5,45 */2 * * *"
-    - cron: "25 1-23/2 * * *"
+    # Uses strict POSIX explicit comma lists (no range-step like 1-23/2) and off-peak
+    # minutes (:12, :32, :52) to avoid GitHub Actions :00/:05/:15/:30/:45 congestion spikes.
+    - cron: "12,52 0,2,4,6,8,10,12,14,16,18,20,22 * * *"
+    - cron: "32 1,3,5,7,9,11,13,15,17,19,21,23 * * *"
   workflow_dispatch:
     inputs:
       focus_addon:
@@ -39,7 +41,7 @@ concurrency:
 jobs:
   audit:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
@@ -76,6 +78,7 @@ jobs:
           BUDGET_STATE_FILE: ${{ github.workspace }}/.ai-state/budget.json
           CODE_INDEX_FILE: ${{ github.workspace }}/.ai-state/code-index.json
           MEMORY_STATE_FILE: ${{ github.workspace }}/.ai-state/memory.json
+          AUDIT_TRIGGER_EVENT: ${{ github.event_name }}
           AUDIT_FOCUS_ADDON: ${{ github.event.inputs.focus_addon || '' }}
           AUDIT_FOCUS_MODE: ${{ github.event.inputs.focus_mode || 'auto' }}
           AUDIT_MAX_NEW_PER_RUN: ${{ github.event.inputs.max_new_issues || vars.AUDIT_MAX_NEW_PER_RUN || '0' }}

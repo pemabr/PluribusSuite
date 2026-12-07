@@ -391,6 +391,7 @@ test("Continuous bug & optimization scanner runs 12x3 (36/day) rotation, uncappe
     WHOLE_SUITE_TARGET,
     buildDailyAuditMatrix,
     selectNextAuditSlot,
+    computeDueAuditSlots,
     evaluateQueueBackpressure,
     selectRotatingAuditBatch,
     getFilesForAuditTarget,
@@ -705,24 +706,77 @@ test("Continuous bug & optimization scanner runs 12x3 (36/day) rotation, uncappe
   assert.match(promptDupCtx, /#99/);
   assert.match(promptDupCtx, /DO NOT DUPLICATE/);
 
-  // 5. Midnight rollover preserves auditCursor, auditSlotCursor, and auditFileCursors
+  // 5. Midnight rollover preserves auditCursor, auditSlotCursor, auditFileCursors, and lastAuditRunAt
   const now = new Date("2026-12-03T18:00:00Z");
   const st = createEmptyBudgetState(now, DEFAULT_MODEL_CATALOG);
   st.auditCursor = 17;
   st.auditSlotCursor = 23;
   st.auditFileCursors = { "PluribusCore:bugs": 4, "WholeSuite:performance": 2 };
+  st.lastAuditRunAt = "2026-12-03T17:32:00.000Z";
   const rolled = normalizeBudgetState(st, new Date("2026-12-04T10:00:00Z"), DEFAULT_MODEL_CATALOG);
   assert.equal(rolled.auditCursor, 17);
   assert.equal(rolled.auditSlotCursor, 23);
   assert.deepEqual(rolled.auditFileCursors, { "PluribusCore:bugs": 4, "WholeSuite:performance": 2 });
+  assert.equal(rolled.lastAuditRunAt, "2026-12-03T17:32:00.000Z");
 
-  // 6. Workflow YAML schedules 36 runs/day (every 40 min) with uncapped defaults
+  // Missed-tick catch-up: normal 40m -> 1 slot, delayed 85m -> 2 slots, 180m -> capped at 3, manual -> 1
+  assert.equal(
+    computeDueAuditSlots({
+      lastAuditRunAt: "2026-12-06T12:00:00Z",
+      now: new Date("2026-12-06T12:42:00Z"),
+      triggerEvent: "schedule",
+    }),
+    1
+  );
+  assert.equal(
+    computeDueAuditSlots({
+      lastAuditRunAt: "2026-12-06T12:00:00Z",
+      now: new Date("2026-12-06T13:25:00Z"),
+      triggerEvent: "schedule",
+    }),
+    2
+  );
+  assert.equal(
+    computeDueAuditSlots({
+      lastAuditRunAt: "2026-12-06T12:00:00Z",
+      now: new Date("2026-12-06T15:00:00Z"),
+      triggerEvent: "schedule",
+    }),
+    3
+  );
+  assert.equal(
+    computeDueAuditSlots({
+      lastAuditRunAt: "2026-12-06T12:00:00Z",
+      now: new Date("2026-12-06T15:00:00Z"),
+      triggerEvent: "workflow_dispatch",
+    }),
+    1
+  );
+
+  // 6. Workflow YAML schedules 36 runs/day using strict POSIX comma lists (no range-step) with exact 40-min spacing
   const auditWf = fs.readFileSync(path.join(REPO_ROOT, ".github", "workflows", "gemini-continuous-audit.yml"), "utf8");
-  assert.match(auditWf, /cron:\s*"5,45 \*\/2 \* \* \*"/);
-  assert.match(auditWf, /cron:\s*"25 1-23\/2 \* \* \*"/);
+  assert.match(auditWf, /cron:\s*"12,52 0,2,4,6,8,10,12,14,16,18,20,22 \* \* \*"/);
+  assert.match(auditWf, /cron:\s*"32 1,3,5,7,9,11,13,15,17,19,21,23 \* \* \*"/);
+  assert.doesNotMatch(auditWf, /cron:[^\n]*\d+-\d+\/\d+/, "Strict POSIX cron must not use range-step syntax");
+  assert.match(auditWf, /AUDIT_TRIGGER_EVENT:/);
   assert.match(auditWf, /AUDIT_MAX_NEW_PER_RUN:.*'0'/);
   assert.match(auditWf, /AUDIT_MAX_OPEN_ISSUES:.*'0'/);
   assert.match(auditWf, /AUDIT_MAX_OPEN_READY:.*'0'/);
+
+  // Verify the two explicit crons mathematically expand to 36 timestamps spaced exactly 40 minutes apart
+  const minuteStamps = [];
+  for (const h of [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22]) {
+    minuteStamps.push(h * 60 + 12, h * 60 + 52);
+  }
+  for (const h of [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23]) {
+    minuteStamps.push(h * 60 + 32);
+  }
+  minuteStamps.sort((a, b) => a - b);
+  assert.equal(minuteStamps.length, 36);
+  for (let i = 0; i < minuteStamps.length; i++) {
+    const next = i + 1 < minuteStamps.length ? minuteStamps[i + 1] : minuteStamps[0] + 1440;
+    assert.equal(next - minuteStamps[i], 40, `Expected exact 40-min interval at index ${i}`);
+  }
 });
 
 test("Model JSON parser, output token caps, and transient 503 classifier work cleanly", () => {

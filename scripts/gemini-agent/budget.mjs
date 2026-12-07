@@ -157,6 +157,7 @@ export function createEmptyBudgetState(now = new Date(), catalog = DEFAULT_MODEL
     auditCursor: 0,
     auditSlotCursor: 0,
     auditFileCursors: {},
+    lastAuditRunAt: null,
   };
 }
 
@@ -193,6 +194,7 @@ export function normalizeBudgetState(rawState, now = new Date(), catalog = DEFAU
       state.auditFileCursors && typeof state.auditFileCursors === "object" && !Array.isArray(state.auditFileCursors)
         ? { ...state.auditFileCursors }
         : {};
+    fresh.lastAuditRunAt = typeof state.lastAuditRunAt === "string" ? state.lastAuditRunAt : null;
     // Preserve learned observedDailyCap from previous days if tighter than default
     for (const [mId, prevBucket] of Object.entries(state.models || {})) {
       if (fresh.models[mId] && prevBucket.observedDailyCap) {
@@ -208,6 +210,7 @@ export function normalizeBudgetState(rawState, now = new Date(), catalog = DEFAU
     state.auditFileCursors && typeof state.auditFileCursors === "object" && !Array.isArray(state.auditFileCursors)
       ? state.auditFileCursors
       : {};
+  state.lastAuditRunAt = typeof state.lastAuditRunAt === "string" ? state.lastAuditRunAt : null;
   state.models = state.models || {};
   delete state.paidModels;
   const cutoffMs = now.getTime() - 60_000;
