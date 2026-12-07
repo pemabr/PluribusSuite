@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-07T09:36:58.432Z",
+  "updatedAt": "2026-12-07T10:29:29.027Z",
   "lessons": [
     {
       "id": "inv-lua51",
@@ -199,19 +199,19 @@
       "status": "clean"
     },
     "PluribusCore/Core/Constants.lua::pluribuscore:bugs": {
-      "hash": "cdd2d11a55d8c50830aead304f1c3ea42266161e6c0f6aac8373d343ac264cbc",
-      "lastAuditedAt": "2026-12-07T00:56:55.265Z",
+      "hash": "1db3fb3e09e42f27c829895317137655b9b95a14ee7c638fde27b63fd7b033c6",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
       "status": "clean"
     },
     "PluribusCore/Hive/HiveNetworkDB.lua::pluribusdb:performance": {
-      "hash": "b3d77e8bdf5114f2c7e1a1b7489edb83f1116f922924d7cba119fbade91be1cf",
-      "lastAuditedAt": "2026-12-07T09:27:12.470Z",
+      "hash": "a6ac1ca2d4c7bb92ea0eff1f64c71855a3a6bac5705341aecf06e87472be44ef",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
       "status": "findings_opened"
     },
     "tools/datadump_importer.py::pluribusdb:performance": {
-      "hash": "f081be1ef4c08d38e365ffece5fe89c09c48794caafd48fa93c77ccc644be861",
-      "lastAuditedAt": "2026-12-07T09:27:12.470Z",
-      "status": "findings_opened"
+      "hash": "c6f469180c8115b3209d2ba20784efba1f238ab77976954d2177f4ffde1daaf0",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
     },
     "tools/dbm_builder.py::pluribusdb:performance": {
       "hash": "4536c89dfba2f65256cc525b3173b184d2ae66bbf2d3e41b273dc64b6fc516bd",
@@ -237,6 +237,496 @@
       "hash": "a9eb901792bb371ce97d9fe72bfab1d13288b99901b427acca497cfa0fe60208",
       "lastAuditedAt": "2026-12-07T09:35:59.528Z",
       "status": "findings_opened"
+    },
+    "PluribusGear/Init.lua::pluribusgear:bugs": {
+      "hash": "51983248be13700d73f01b012b49dbd103458e43b7075dc0055b2f017d6a2c8c",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusGear/Modules/HiveGearJudge.lua::pluribusgear:bugs": {
+      "hash": "20988947c7cc29d8e3a6baa772e693ababd4db8e5e141a1a8bd7f6195b0695de",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusGuild/Init.lua::pluribusguild:performance": {
+      "hash": "50490cac0163c684fa2e773c482ba040e28862cbf69f5bdbac057afe7e6e4186",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusGuild/Modules/HiveGRM.lua::pluribusguild:performance": {
+      "hash": "942a14f318224b5cce1c4d29749286174809d6c08b2305e377adeea72d7dde3e",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusGuild/Modules/HiveLFG.lua::pluribusguild:performance": {
+      "hash": "2ef298bb1a1ee40f2187b6888d0531d3e4134f87ebb54d2698487c6fa59a0b7a",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusHealer/Init.lua::pluribushealer:enhancements": {
+      "hash": "69c93c9d20c45640eeea1d51000a0ff8e130904337f7b0047572ff7108cee4c5",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusHealer/Modules/HiveHealBot.lua::pluribushealer:enhancements": {
+      "hash": "55d14b32ce25e4d36a65291782c582ee12a9454ac6b75a7944161f850095de56",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusInventory/Init.lua::pluribusinventory:bugs": {
+      "hash": "9d04efb314177cf75931f10930a0cd5a6467a382d6a1e0766158aff38f331ad8",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusInventory/Modules/HiveConnoisseur.lua::pluribusinventory:bugs": {
+      "hash": "9c76d85b4e5015b80c66280262324e994bc92871ff98624de1f8bd4ec4e207fd",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusInventory/Modules/HiveInventory.lua::pluribusinventory:bugs": {
+      "hash": "afb570fd61ae31cf7136125d0bf3440cacbbba15259ee3deac54813fded9cf68",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusInventory/Modules/HiveMail.lua::pluribusinventory:bugs": {
+      "hash": "9943770a0f8d0342c9647c05db5f7b4174626bad879a9a3edf43ffb57cd78150",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusLoot/Init.lua::pluribusloot:performance": {
+      "hash": "bde8e4edc59fbcda03ef76d447ec4d0a4f65a0d75ee28a961f428500f08f1438",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusLoot/Modules/HiveAtlasLoot.lua::pluribusloot:performance": {
+      "hash": "290d47edf25299fb80ef7f1d4dd16580458a575e0eeb6fafffaa94d3e6550cd8",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusLoot/Modules/HiveAtlasLootData.lua::pluribusloot:performance": {
+      "hash": "4367b035a6ad6100023c657419e8bd7c738eabe73c18cdb1d0bebc973398b03a",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusNavigation/Init.lua::pluribusnavigation:enhancements": {
+      "hash": "e3b3c07aa5e28dd44e187b9fe62388d2227c9f10ef2ff51b7af5ef91cd2f6f96",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusNavigation/Modules/HiveDynamicRoute.lua::pluribusnavigation:enhancements": {
+      "hash": "a3df4add1a4ebc6297d548af21fd807145ca1ce7c63b2509f45f61b0009776ad",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusNavigation/Modules/HiveForever.lua::pluribusnavigation:enhancements": {
+      "hash": "4552c1423667d6ec5355471ae73cca76c91f802b2e8f827ff7eecff3a0a61ba1",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusNavigation/Modules/HiveGuildTransit.lua::pluribusnavigation:enhancements": {
+      "hash": "582d2e4c9b8109532b3c89899b3cf2f0618dc322ca7206a774fed3e3895bf464",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusRaid/Init.lua::pluribusraid:bugs": {
+      "hash": "7db223ff02170f9a1fc7b73507c46c16b63a0f7a3128e929ee762a8f6a517038",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusRaid/Modules/HiveCombatMeter.lua::pluribusraid:bugs": {
+      "hash": "631fcdf1f25da598c343e6d56a928fa549c9e5ecee09d272649e767462236825",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusRaid/Modules/HiveCooldowns.lua::pluribusraid:bugs": {
+      "hash": "30405f52f48db7da945fb4525746c9360025c7eace0b02629a8e282804043c5c",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusRaid/Modules/HiveDBM.lua::pluribusraid:bugs": {
+      "hash": "82cc3e5d399b9c18ea7393fbe51cfa57becc4ea1e7f831e3d36009ff518a69fe",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusTooltips/Init.lua::pluribustooltips:performance": {
+      "hash": "cea5b3f4aefe7dc5ae13a3dd6b4aa08e976a1adcb65723a723c2c279fe19da10",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusTooltips/Modules/HiveTooltips.lua::pluribustooltips:performance": {
+      "hash": "abed50e96ba5586a9642ba6f22d8ddde11c6248e966158395cceec6f04a1149b",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusCore/CompatibilityMatrix.lua::wholesuite:enhancements": {
+      "hash": "e3c6619d1c9fa74d49e3558c5a98c33d4bb783fdbacad5501d114829d7011bf0",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusEconomy/Init.lua::wholesuite:enhancements": {
+      "hash": "a20866318650063faa7f4dc4102e8f40b8f90e95c655c8e7fa023b2360638280",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusGear/Init.lua::wholesuite:enhancements": {
+      "hash": "51983248be13700d73f01b012b49dbd103458e43b7075dc0055b2f017d6a2c8c",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusGuild/Init.lua::wholesuite:enhancements": {
+      "hash": "50490cac0163c684fa2e773c482ba040e28862cbf69f5bdbac057afe7e6e4186",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusCore/CompatibilityMatrix.lua::pluribuscore:performance": {
+      "hash": "e3c6619d1c9fa74d49e3558c5a98c33d4bb783fdbacad5501d114829d7011bf0",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusCore/Core/CharacterManager.lua::pluribuscore:performance": {
+      "hash": "0ddab1c00f749fe7c62ae0a573e303e1c1b9b8968b335140390bd4084ccf7045",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusCore/Core/CommandRegistry.lua::pluribuscore:performance": {
+      "hash": "ff0d030e18fffe09808390e6369dc51b044f9e466432147a8568e8c709ae1728",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusCore/Core/Constants.lua::pluribuscore:performance": {
+      "hash": "1db3fb3e09e42f27c829895317137655b9b95a14ee7c638fde27b63fd7b033c6",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusCore/Hive/HiveNetworkDB.lua::pluribusdb:enhancements": {
+      "hash": "a6ac1ca2d4c7bb92ea0eff1f64c71855a3a6bac5705341aecf06e87472be44ef",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "tools/datadump_importer.py::pluribusdb:enhancements": {
+      "hash": "c6f469180c8115b3209d2ba20784efba1f238ab77976954d2177f4ffde1daaf0",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "tools/dbm_builder.py::pluribusdb:enhancements": {
+      "hash": "4536c89dfba2f65256cc525b3173b184d2ae66bbf2d3e41b273dc64b6fc516bd",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "tools/push_local_db.py::pluribusdb:enhancements": {
+      "hash": "de8f2c38e08c800985d51552baf97411b18f660559bb463741c9f8814d7e325f",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusEconomy/Init.lua::pluribuseconomy:bugs": {
+      "hash": "a20866318650063faa7f4dc4102e8f40b8f90e95c655c8e7fa023b2360638280",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusEconomy/Modules/HiveAuction.lua::pluribuseconomy:bugs": {
+      "hash": "64010b1a97a44ad0940b75bc7ba6e76bcee85b2021bcbbfeed271f698c11a7fd",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusEconomy/Modules/HiveMarket.lua::pluribuseconomy:bugs": {
+      "hash": "345d683cc9d4bb83d70c2a7f3fb90f09325adf82396ece66094fa99ee430fdc0",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusGear/Init.lua::pluribusgear:performance": {
+      "hash": "51983248be13700d73f01b012b49dbd103458e43b7075dc0055b2f017d6a2c8c",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusGear/Modules/HiveGearJudge.lua::pluribusgear:performance": {
+      "hash": "20988947c7cc29d8e3a6baa772e693ababd4db8e5e141a1a8bd7f6195b0695de",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusGuild/Init.lua::pluribusguild:enhancements": {
+      "hash": "50490cac0163c684fa2e773c482ba040e28862cbf69f5bdbac057afe7e6e4186",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusGuild/Modules/HiveGRM.lua::pluribusguild:enhancements": {
+      "hash": "942a14f318224b5cce1c4d29749286174809d6c08b2305e377adeea72d7dde3e",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusGuild/Modules/HiveLFG.lua::pluribusguild:enhancements": {
+      "hash": "2ef298bb1a1ee40f2187b6888d0531d3e4134f87ebb54d2698487c6fa59a0b7a",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusHealer/Init.lua::pluribushealer:bugs": {
+      "hash": "69c93c9d20c45640eeea1d51000a0ff8e130904337f7b0047572ff7108cee4c5",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusHealer/Modules/HiveHealBot.lua::pluribushealer:bugs": {
+      "hash": "55d14b32ce25e4d36a65291782c582ee12a9454ac6b75a7944161f850095de56",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusInventory/Init.lua::pluribusinventory:performance": {
+      "hash": "9d04efb314177cf75931f10930a0cd5a6467a382d6a1e0766158aff38f331ad8",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusInventory/Modules/HiveConnoisseur.lua::pluribusinventory:performance": {
+      "hash": "9c76d85b4e5015b80c66280262324e994bc92871ff98624de1f8bd4ec4e207fd",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusInventory/Modules/HiveInventory.lua::pluribusinventory:performance": {
+      "hash": "afb570fd61ae31cf7136125d0bf3440cacbbba15259ee3deac54813fded9cf68",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusInventory/Modules/HiveMail.lua::pluribusinventory:performance": {
+      "hash": "9943770a0f8d0342c9647c05db5f7b4174626bad879a9a3edf43ffb57cd78150",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusLoot/Init.lua::pluribusloot:enhancements": {
+      "hash": "bde8e4edc59fbcda03ef76d447ec4d0a4f65a0d75ee28a961f428500f08f1438",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusLoot/Modules/HiveAtlasLoot.lua::pluribusloot:enhancements": {
+      "hash": "290d47edf25299fb80ef7f1d4dd16580458a575e0eeb6fafffaa94d3e6550cd8",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusLoot/Modules/HiveAtlasLootData.lua::pluribusloot:enhancements": {
+      "hash": "4367b035a6ad6100023c657419e8bd7c738eabe73c18cdb1d0bebc973398b03a",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusNavigation/Init.lua::pluribusnavigation:bugs": {
+      "hash": "e3b3c07aa5e28dd44e187b9fe62388d2227c9f10ef2ff51b7af5ef91cd2f6f96",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusNavigation/Modules/HiveDynamicRoute.lua::pluribusnavigation:bugs": {
+      "hash": "a3df4add1a4ebc6297d548af21fd807145ca1ce7c63b2509f45f61b0009776ad",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusNavigation/Modules/HiveForever.lua::pluribusnavigation:bugs": {
+      "hash": "4552c1423667d6ec5355471ae73cca76c91f802b2e8f827ff7eecff3a0a61ba1",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusNavigation/Modules/HiveGuildTransit.lua::pluribusnavigation:bugs": {
+      "hash": "582d2e4c9b8109532b3c89899b3cf2f0618dc322ca7206a774fed3e3895bf464",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusRaid/Init.lua::pluribusraid:performance": {
+      "hash": "7db223ff02170f9a1fc7b73507c46c16b63a0f7a3128e929ee762a8f6a517038",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusRaid/Modules/HiveCombatMeter.lua::pluribusraid:performance": {
+      "hash": "631fcdf1f25da598c343e6d56a928fa549c9e5ecee09d272649e767462236825",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusRaid/Modules/HiveCooldowns.lua::pluribusraid:performance": {
+      "hash": "30405f52f48db7da945fb4525746c9360025c7eace0b02629a8e282804043c5c",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusRaid/Modules/HiveDBM.lua::pluribusraid:performance": {
+      "hash": "82cc3e5d399b9c18ea7393fbe51cfa57becc4ea1e7f831e3d36009ff518a69fe",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusTooltips/Init.lua::pluribustooltips:enhancements": {
+      "hash": "cea5b3f4aefe7dc5ae13a3dd6b4aa08e976a1adcb65723a723c2c279fe19da10",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusTooltips/Modules/HiveTooltips.lua::pluribustooltips:enhancements": {
+      "hash": "abed50e96ba5586a9642ba6f22d8ddde11c6248e966158395cceec6f04a1149b",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusCore/CompatibilityMatrix.lua::wholesuite:bugs": {
+      "hash": "e3c6619d1c9fa74d49e3558c5a98c33d4bb783fdbacad5501d114829d7011bf0",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusEconomy/Init.lua::wholesuite:bugs": {
+      "hash": "a20866318650063faa7f4dc4102e8f40b8f90e95c655c8e7fa023b2360638280",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusGear/Init.lua::wholesuite:bugs": {
+      "hash": "51983248be13700d73f01b012b49dbd103458e43b7075dc0055b2f017d6a2c8c",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusGuild/Init.lua::wholesuite:bugs": {
+      "hash": "50490cac0163c684fa2e773c482ba040e28862cbf69f5bdbac057afe7e6e4186",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusCore/CompatibilityMatrix.lua::pluribuscore:enhancements": {
+      "hash": "e3c6619d1c9fa74d49e3558c5a98c33d4bb783fdbacad5501d114829d7011bf0",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusCore/Core/CharacterManager.lua::pluribuscore:enhancements": {
+      "hash": "0ddab1c00f749fe7c62ae0a573e303e1c1b9b8968b335140390bd4084ccf7045",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusCore/Core/CommandRegistry.lua::pluribuscore:enhancements": {
+      "hash": "ff0d030e18fffe09808390e6369dc51b044f9e466432147a8568e8c709ae1728",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusCore/Core/Constants.lua::pluribuscore:enhancements": {
+      "hash": "1db3fb3e09e42f27c829895317137655b9b95a14ee7c638fde27b63fd7b033c6",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusEconomy/Init.lua::pluribuseconomy:performance": {
+      "hash": "a20866318650063faa7f4dc4102e8f40b8f90e95c655c8e7fa023b2360638280",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusEconomy/Modules/HiveAuction.lua::pluribuseconomy:performance": {
+      "hash": "64010b1a97a44ad0940b75bc7ba6e76bcee85b2021bcbbfeed271f698c11a7fd",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusEconomy/Modules/HiveMarket.lua::pluribuseconomy:performance": {
+      "hash": "345d683cc9d4bb83d70c2a7f3fb90f09325adf82396ece66094fa99ee430fdc0",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusGear/Init.lua::pluribusgear:enhancements": {
+      "hash": "51983248be13700d73f01b012b49dbd103458e43b7075dc0055b2f017d6a2c8c",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusGear/Modules/HiveGearJudge.lua::pluribusgear:enhancements": {
+      "hash": "20988947c7cc29d8e3a6baa772e693ababd4db8e5e141a1a8bd7f6195b0695de",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusHealer/Init.lua::pluribushealer:performance": {
+      "hash": "69c93c9d20c45640eeea1d51000a0ff8e130904337f7b0047572ff7108cee4c5",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusHealer/Modules/HiveHealBot.lua::pluribushealer:performance": {
+      "hash": "55d14b32ce25e4d36a65291782c582ee12a9454ac6b75a7944161f850095de56",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusInventory/Init.lua::pluribusinventory:enhancements": {
+      "hash": "9d04efb314177cf75931f10930a0cd5a6467a382d6a1e0766158aff38f331ad8",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusInventory/Modules/HiveConnoisseur.lua::pluribusinventory:enhancements": {
+      "hash": "9c76d85b4e5015b80c66280262324e994bc92871ff98624de1f8bd4ec4e207fd",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusInventory/Modules/HiveInventory.lua::pluribusinventory:enhancements": {
+      "hash": "afb570fd61ae31cf7136125d0bf3440cacbbba15259ee3deac54813fded9cf68",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusInventory/Modules/HiveMail.lua::pluribusinventory:enhancements": {
+      "hash": "9943770a0f8d0342c9647c05db5f7b4174626bad879a9a3edf43ffb57cd78150",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusLoot/Init.lua::pluribusloot:bugs": {
+      "hash": "bde8e4edc59fbcda03ef76d447ec4d0a4f65a0d75ee28a961f428500f08f1438",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusLoot/Modules/HiveAtlasLoot.lua::pluribusloot:bugs": {
+      "hash": "290d47edf25299fb80ef7f1d4dd16580458a575e0eeb6fafffaa94d3e6550cd8",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusLoot/Modules/HiveAtlasLootData.lua::pluribusloot:bugs": {
+      "hash": "4367b035a6ad6100023c657419e8bd7c738eabe73c18cdb1d0bebc973398b03a",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusNavigation/Init.lua::pluribusnavigation:performance": {
+      "hash": "e3b3c07aa5e28dd44e187b9fe62388d2227c9f10ef2ff51b7af5ef91cd2f6f96",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusNavigation/Modules/HiveDynamicRoute.lua::pluribusnavigation:performance": {
+      "hash": "a3df4add1a4ebc6297d548af21fd807145ca1ce7c63b2509f45f61b0009776ad",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusNavigation/Modules/HiveForever.lua::pluribusnavigation:performance": {
+      "hash": "4552c1423667d6ec5355471ae73cca76c91f802b2e8f827ff7eecff3a0a61ba1",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusNavigation/Modules/HiveGuildTransit.lua::pluribusnavigation:performance": {
+      "hash": "582d2e4c9b8109532b3c89899b3cf2f0618dc322ca7206a774fed3e3895bf464",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusRaid/Init.lua::pluribusraid:enhancements": {
+      "hash": "7db223ff02170f9a1fc7b73507c46c16b63a0f7a3128e929ee762a8f6a517038",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusRaid/Modules/HiveCombatMeter.lua::pluribusraid:enhancements": {
+      "hash": "631fcdf1f25da598c343e6d56a928fa549c9e5ecee09d272649e767462236825",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusRaid/Modules/HiveCooldowns.lua::pluribusraid:enhancements": {
+      "hash": "30405f52f48db7da945fb4525746c9360025c7eace0b02629a8e282804043c5c",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusRaid/Modules/HiveDBM.lua::pluribusraid:enhancements": {
+      "hash": "82cc3e5d399b9c18ea7393fbe51cfa57becc4ea1e7f831e3d36009ff518a69fe",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusCore/Core/Storage.lua::pluribuscore:bugs": {
+      "hash": "a427acd06523d75a0b83bc05787008ee993b28754bd6f47ce1dd5bddd94e6955",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "PluribusCore/Core/Utilities.lua::pluribuscore:bugs": {
+      "hash": "32b32bea42765696cf745cff9a9a4fcacda3ae80a48ce5f9720ba9ddda9550d9",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "findings_opened"
+    },
+    "PluribusCore/Data/WowheadCache.lua::pluribuscore:bugs": {
+      "hash": "a930f577eeb59b5a43ae75acab2111cdb7232216689b96b262d2a6aeddff6bf8",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "tools/leveling_guide_builder.py::pluribusdb:performance": {
+      "hash": "837d2aea697eba6b55cfdc8dab6c521a96ee6afc87c49e31f1448144c900cf2b",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
+    },
+    "tools/update_pluribus.py::pluribusdb:performance": {
+      "hash": "9636d726892660fdd60623da1e94e8e790c6e3379023b24207f24af5ff7f2dcf",
+      "lastAuditedAt": "2026-12-07T10:05:28.922Z",
+      "status": "clean"
     }
   },
   "reportedFindings": [
@@ -328,12 +818,903 @@
       ],
       "issueNumber": 30,
       "createdAt": "2026-12-07T09:35:59.528Z"
+    },
+    {
+      "fp": "pluribusgear:pluribusgear/modules/hivegearjudge-lua:bug:weight-edits-clear-statcache-instead-of-eval-caches",
+      "file": "PluribusGear/Modules/HiveGearJudge.lua",
+      "hash": "20988947c7cc29d8e3a6baa772e693ababd4db8e5e141a1a8bd7f6195b0695de",
+      "title": "Weight edits clear statCache instead of eval caches",
+      "addon": "PluribusGear",
+      "type": "bug",
+      "symbols": [
+        "statcache",
+        "adjustcustomweight",
+        "resetcustomweights",
+        "self.statcache",
+        "self:invalidategearcaches",
+        "invalidategearcaches",
+        "_evalcache",
+        "_gearrevision",
+        "pluribusgearadvisor:adjustcustomweight",
+        "statkey",
+        "gdb.customweights",
+        "customweights",
+        "nextval",
+        "pluribusgearadvisor:resetcustomweights",
+        "speckey"
+      ],
+      "evidenceLines": [
+        "function pluribusgearadvisor:adjustcustomweight(statkey, delta)",
+        "gdb.customweights[wkey][statkey] = nextval",
+        "self.statcache = {}",
+        "function pluribusgearadvisor:resetcustomweights()",
+        "gdb.customweights[cls .. \":\" .. tostring(speckey)] = nil"
+      ],
+      "issueNumber": 31,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribusguild:pluribusguild/modules/hivelfg-lua:performance:excessive-gc-allocation-in-hivelfg-lua-during-guild-chat-parsing",
+      "file": "PluribusGuild/Modules/HiveLFG.lua",
+      "hash": "2ef298bb1a1ee40f2187b6888d0531d3e4134f87ebb54d2698487c6fa59a0b7a",
+      "title": "Excessive GC allocation in HiveLFG.lua during Guild Chat parsing",
+      "addon": "PluribusGuild",
+      "type": "performance",
+      "symbols": [
+        "containsword",
+        "lowermsg",
+        "word:find",
+        "lowermsg:find"
+      ],
+      "evidenceLines": [
+        "local function containsword(lowermsg, word)",
+        "if word:find(\" \", 1, true) or word:find(\"-\", 1, true) then",
+        "return lowermsg:find(word, 1, true) ~= nil",
+        "return lowermsg:find(\"%f[%a]\" .. word .. \"%f[%a]\") ~= nil"
+      ],
+      "issueNumber": 32,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribusguild:pluribusguild/modules/hivegrm-lua:performance:unnecessary-pcall-overhead-in-getmemberofflinedays",
+      "file": "PluribusGuild/Modules/HiveGRM.lua",
+      "hash": "942a14f318224b5cce1c4d29749286174809d6c08b2305e377adeea72d7dde3e",
+      "title": "Unnecessary pcall overhead in GetMemberOfflineDays",
+      "addon": "PluribusGuild",
+      "type": "performance",
+      "symbols": [
+        "getmemberofflinedays",
+        "getguildrosterlastonline"
+      ],
+      "evidenceLines": [
+        "local ok, years, months, days, hours = pcall(getguildrosterlastonline, index)",
+        "if ok and years then",
+        "return math.floor((years or 0) * 365 + (months or 0) * 30 + (days or 0) + ((hours or 0) / 24))"
+      ],
+      "issueNumber": 33,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribusinventory:pluribusinventory/modules/hivemail-lua:bug:attachtomailframe-calls-nonexistent-getinboxmessages-method",
+      "file": "PluribusInventory/Modules/HiveMail.lua",
+      "hash": "9943770a0f8d0342c9647c05db5f7b4174626bad879a9a3edf43ffb57cd78150",
+      "title": "AttachToMailFrame calls nonexistent GetInboxMessages method",
+      "addon": "PluribusInventory",
+      "type": "bug",
+      "symbols": [
+        "attachtomailframe",
+        "getinboxmessages",
+        "pluribushivemail:attachtomailframe",
+        "pluribushivemail:getinboxmessages",
+        "pluribushivemail:getinbox",
+        "getinbox",
+        "onrefresh"
+      ],
+      "evidenceLines": [
+        "render = function(c, w, _, onrefresh)",
+        "local rw = math.max(220, (w or 280) - 6)",
+        "local msgs = pluribushivemail:getinboxmessages() or {}"
+      ],
+      "issueNumber": 34,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribusinventory:pluribusinventory/modules/hivemail-lua:bug:mailbox-side-tab-reads-msg-sender-instead-of-msg-from",
+      "file": "PluribusInventory/Modules/HiveMail.lua",
+      "hash": "9943770a0f8d0342c9647c05db5f7b4174626bad879a9a3edf43ffb57cd78150",
+      "title": "Mailbox side-tab reads msg.sender instead of msg.from",
+      "addon": "PluribusInventory",
+      "type": "bug",
+      "symbols": [
+        "msg.sender",
+        "sender",
+        "msg.from",
+        "sendaddonmessage",
+        "msg.read",
+        "ui:createlabel",
+        "createlabel",
+        "msg.subject",
+        "subject"
+      ],
+      "evidenceLines": [
+        "local tag = msg.read and \"|cff94a3b8\" or \"|cff4ade80[neu] |cffffffff\"",
+        "local l1 = ui:createlabel(row, tag .. tostring(msg.sender or \"?\") .. \": \" .. tostring(msg.subject or \"(kein betreff)\"):sub(1, 22) .. \"|r\")"
+      ],
+      "issueNumber": 35,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribusinventory:pluribusinventory/modules/hiveinventory-lua:bug:bag-sorter-stalls-with-item-on-cursor-when-partial-stacks-overfl",
+      "file": "PluribusInventory/Modules/HiveInventory.lua",
+      "hash": "afb570fd61ae31cf7136125d0bf3440cacbbba15259ee3deac54813fded9cf68",
+      "title": "Bag sorter stalls with item on cursor when partial stacks overflow",
+      "addon": "PluribusInventory",
+      "type": "bug",
+      "symbols": [
+        "sortphysicalcontainers",
+        "doonesortstep",
+        "itemid",
+        "pickupbagslot",
+        "st.count",
+        "dst.count",
+        "maxstack",
+        "onupdate",
+        "cursorhasitem",
+        "targetidx",
+        "regularslots",
+        "st.bag",
+        "st.slot",
+        "dst.bag",
+        "dst.slot"
+      ],
+      "evidenceLines": [
+        "if targetidx then",
+        "local dst = regularslots[targetidx]",
+        "pickupbagslot(st.bag, st.slot)",
+        "pickupbagslot(dst.bag, dst.slot)"
+      ],
+      "issueNumber": 36,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribusloot:pluribusloot/modules/hiveatlasloot-lua:performance:globalsearch-iterates-full-database-invoking-api-calls",
+      "file": "PluribusLoot/Modules/HiveAtlasLoot.lua",
+      "hash": "290d47edf25299fb80ef7f1d4dd16580458a575e0eeb6fafffaa94d3e6550cd8",
+      "title": "GlobalSearch iterates full database invoking API calls",
+      "addon": "PluribusLoot",
+      "type": "performance",
+      "symbols": [
+        "globalsearch",
+        "getitemdisplaydata",
+        "getiteminfo",
+        "itemid",
+        "livename",
+        "namelow"
+      ],
+      "evidenceLines": [
+        "local itemid = tonumber(tup[1]) or 0 517| local livename, _, liveq = getitemdisplaydata(itemid, tup[2], tup[3]) 518| local namelow = (livename or \"\"):lower()"
+      ],
+      "issueNumber": 37,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribusnavigation:pluribusnavigation/modules/hivedynamicroute-lua:bug:pluribushivedynamicroute-state-modifications-fail-to-trigger-ui-",
+      "file": "PluribusNavigation/Modules/HiveDynamicRoute.lua",
+      "hash": "a3df4add1a4ebc6297d548af21fd807145ca1ce7c63b2509f45f61b0009776ad",
+      "title": "PluribusHiveDynamicRoute state modifications fail to trigger UI sync",
+      "addon": "PluribusNavigation",
+      "type": "bug",
+      "symbols": [
+        "pluribushivedynamicroute",
+        "addmanualstop",
+        "removemanualstop",
+        "restoreallskipped",
+        "clearroute",
+        "self:publishchanged",
+        "publishchanged",
+        "worldmap"
+      ],
+      "evidenceLines": [],
+      "issueNumber": 38,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribusraid:pluribusraid/modules/hivecombatmeter-lua:bug:incorrect-argument-offset-for-non-swing-cleu-events",
+      "file": "PluribusRaid/Modules/HiveCombatMeter.lua",
+      "hash": "631fcdf1f25da598c343e6d56a928fa549c9e5ecee09d272649e767462236825",
+      "title": "Incorrect argument offset for non-swing CLEU events",
+      "addon": "PluribusRaid",
+      "type": "bug",
+      "symbols": [
+        "oncombatlogevent",
+        "combat_log_event_unfiltered",
+        "spell_damage",
+        "spell_heal",
+        "spellname",
+        "sflags",
+        "dflags",
+        "sourcename",
+        "sourceflags",
+        "destname",
+        "destflags"
+      ],
+      "evidenceLines": [
+        "local _, se, _, sname, sflags, _, dname, dflags, p9, p10, p11, p12 = ...",
+        "subevent, sourcename, sourceflags, destname, destflags = se, sname, sflags, dname, dflags",
+        "a1, a2, a3, a4 = p9, p10, p11, p12"
+      ],
+      "issueNumber": 39,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribustooltips:pluribustooltips/modules/hivetooltips-lua:performance:high-gc-churn-in-objective-name-normalization",
+      "file": "PluribusTooltips/Modules/HiveTooltips.lua",
+      "hash": "abed50e96ba5586a9642ba6f22d8ddde11c6248e966158395cceec6f04a1149b",
+      "title": "High GC churn in objective name normalization",
+      "addon": "PluribusTooltips",
+      "type": "performance",
+      "symbols": [
+        "normalizeobjectivename",
+        "unitmatchesobjectivetext",
+        "s:gsub"
+      ],
+      "evidenceLines": [
+        "s = s:gsub(\"%s*:%s*%d+%s*/%s*%d+.*$\", \"\")",
+        "s = s:gsub(\"%s*%(%s*%d+%s*/%s*%d+%s*%)\", \"\")",
+        "s = s:gsub(\"%s+%d+%s*/%s*%d+.*$\", \"\")",
+        "s = s:gsub(\"%s+slain$\", \"\"):gsub(\"%s+killed$\", \"\"):gsub(\"%s+defeated$\", \"\"):gsub(\"%s+collected$\", \"\"):gsub(\"%s+found$\", \"\")"
+      ],
+      "issueNumber": 40,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribuscore:pluribuscore/compatibilitymatrix-lua:enhancement:compatibilitymatrix-manual-synchronization-trap",
+      "file": "PluribusCore/CompatibilityMatrix.lua",
+      "hash": "e3c6619d1c9fa74d49e3558c5a98c33d4bb783fdbacad5501d114829d7011bf0",
+      "title": "CompatibilityMatrix manual synchronization trap",
+      "addon": "PluribusCore",
+      "type": "enhancement",
+      "symbols": [
+        "compatibilitymatrix",
+        "compatibilitymatrix.addons",
+        "addons",
+        "allowedglobals",
+        "checknamespaceisolation",
+        "checkloadedaddons",
+        "pluribuscore",
+        "pluribusdb"
+      ],
+      "evidenceLines": [],
+      "issueNumber": 41,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribuseconomy:pluribuseconomy/init-lua:enhancement:redundant-initialization-boilerplate-in-init-modules",
+      "file": "PluribusEconomy/Init.lua",
+      "hash": "a20866318650063faa7f4dc4102e8f40b8f90e95c655c8e7fa023b2360638280",
+      "title": "Redundant initialization boilerplate in Init modules",
+      "addon": "PluribusEconomy",
+      "type": "enhancement",
+      "symbols": [
+        "pluribuseconomy",
+        "pluribusgear",
+        "pluribusguild",
+        "player_login",
+        "f:registerevent",
+        "registerevent"
+      ],
+      "evidenceLines": [
+        "local f = createframe(\"frame\")",
+        "f:registerevent(\"addon_loaded\")",
+        "f:registerevent(\"player_login\")"
+      ],
+      "issueNumber": 42,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribuseconomy:pluribuseconomy/init-lua:bug:implicit-service-global-aliasing",
+      "file": "PluribusEconomy/Init.lua",
+      "hash": "a20866318650063faa7f4dc4102e8f40b8f90e95c655c8e7fa023b2360638280",
+      "title": "Implicit service global aliasing",
+      "addon": "PluribusEconomy",
+      "type": "bug",
+      "symbols": [
+        "_g.pluribustreasury",
+        "pluribustreasury",
+        "_g.pluribushivetax",
+        "pluribushivetax",
+        "_g.pluribushivetax.initialize",
+        "initialize"
+      ],
+      "evidenceLines": [
+        "_g.pluribustreasury = _g.pluribushivetax",
+        "if _g.pluribushivetax.initialize then"
+      ],
+      "issueNumber": 43,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribuscore:pluribuscore/hive/hivenetworkdb-lua:performance:unbounded-memory-leak-in-hivenetworkdb-request/missing-queues",
+      "file": "PluribusCore/Hive/HiveNetworkDB.lua",
+      "hash": "a6ac1ca2d4c7bb92ea0eff1f64c71855a3a6bac5705341aecf06e87472be44ef",
+      "title": "Unbounded memory leak in HiveNetworkDB request/missing queues",
+      "addon": "PluribusCore",
+      "type": "performance",
+      "symbols": [
+        "hivenetworkdb",
+        "pendingrequests",
+        "missingqueue",
+        "gettime",
+        "self.pendingrequests"
+      ],
+      "evidenceLines": [
+        "local key = kind .. \":\" .. id",
+        "local now = gettime()",
+        "if self.pendingrequests[key] and (now - self.pendingrequests[key]) < 120 then",
+        "self.pendingrequests[key] = now"
+      ],
+      "issueNumber": 44,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribusgear:pluribusgear/modules/hivegearjudge-lua:performance:redundant-api-lookups-in-scaninstancedrops",
+      "file": "PluribusGear/Modules/HiveGearJudge.lua",
+      "hash": "20988947c7cc29d8e3a6baa772e693ababd4db8e5e141a1a8bd7f6195b0695de",
+      "title": "Redundant API lookups in ScanInstanceDrops",
+      "addon": "PluribusGear",
+      "type": "performance",
+      "symbols": [
+        "scaninstancedrops",
+        "getiteminfo",
+        "canclassuseitem",
+        "pluribusutils:getiteminfo",
+        "itemid",
+        "self:canclassuseitem",
+        "slottag",
+        "classtoken",
+        "usablecount"
+      ],
+      "evidenceLines": [
+        "if self:canclassuseitem(itemid, cls, mylvl, slottag, classtoken) then",
+        "usablecount = usablecount + 1",
+        "local iname, ilink = pluribusutils:getiteminfo(itemid)",
+        "if iname and ilink then"
+      ],
+      "issueNumber": 45,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribusguild:pluribusguild/modules/hivelfg-lua:bug:invalid-lua-frontier-pattern-usage-in-lfg-filter",
+      "file": "PluribusGuild/Modules/HiveLFG.lua",
+      "hash": "2ef298bb1a1ee40f2187b6888d0531d3e4134f87ebb54d2698487c6fa59a0b7a",
+      "title": "Invalid Lua frontier pattern usage in LFG filter",
+      "addon": "PluribusGuild",
+      "type": "bug",
+      "symbols": [
+        "parseguildchat"
+      ],
+      "evidenceLines": [],
+      "issueNumber": 46,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribusguild:pluribusguild/modules/hivegrm-lua:bug:parsedatetotime-relies-on-invalid-time-api-call",
+      "file": "PluribusGuild/Modules/HiveGRM.lua",
+      "hash": "942a14f318224b5cce1c4d29749286174809d6c08b2305e377adeea72d7dde3e",
+      "title": "ParseDateToTime relies on invalid time() API call",
+      "addon": "PluribusGuild",
+      "type": "bug",
+      "symbols": [
+        "parsedatetotime"
+      ],
+      "evidenceLines": [],
+      "issueNumber": 47,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribushealer:pluribushealer/modules/hivehealbot-lua:bug:incombatlockdown-usage-bypasses-taint-protection-in-1-60-1",
+      "file": "PluribusHealer/Modules/HiveHealBot.lua",
+      "hash": "55d14b32ce25e4d36a65291782c582ee12a9454ac6b75a7944161f850095de56",
+      "title": "InCombatLockdown usage bypasses taint protection in 1.60.1",
+      "addon": "PluribusHealer",
+      "type": "bug",
+      "symbols": [],
+      "evidenceLines": [
+        "if incombatlockdown and incombatlockdown() then"
+      ],
+      "issueNumber": 48,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribushealer:pluribushealer/init-lua:bug:initialization-race-condition-due-to-c_timer-dependency",
+      "file": "PluribusHealer/Init.lua",
+      "hash": "69c93c9d20c45640eeea1d51000a0ff8e130904337f7b0047572ff7108cee4c5",
+      "title": "Initialization race condition due to C_Timer dependency",
+      "addon": "PluribusHealer",
+      "type": "bug",
+      "symbols": [
+        "c_timer",
+        "c_timer.after",
+        "initmodule"
+      ],
+      "evidenceLines": [
+        "if not initialized and c_timer and c_timer.after then",
+        "c_timer.after(0.5, initmodule)",
+        "c_timer.after(2.0, initmodule)"
+      ],
+      "issueNumber": 49,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribusinventory:pluribusinventory/modules/hiveconnoisseur-lua:performance:uncached-item-classification-causes-excessive-api-churn",
+      "file": "PluribusInventory/Modules/HiveConnoisseur.lua",
+      "hash": "9c76d85b4e5015b80c66280262324e994bc92871ff98624de1f8bd4ec4e207fd",
+      "title": "Uncached item classification causes excessive API churn",
+      "addon": "PluribusInventory",
+      "type": "performance",
+      "symbols": [
+        "scanandselectbest",
+        "catalog",
+        "getiteminfo",
+        "itemid",
+        "classifyunknownconsumable"
+      ],
+      "evidenceLines": [
+        "local meta = catalog[itemid]",
+        "if not meta then",
+        "meta = classifyunknownconsumable(itemid)"
+      ],
+      "issueNumber": 50,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribusraid:pluribusraid/modules/hivedbm-lua:performance:synchronous-api-bottleneck-in-hivedbm-updaterangeframe",
+      "file": "PluribusRaid/Modules/HiveDBM.lua",
+      "hash": "82cc3e5d399b9c18ea7393fbe51cfa57becc4ea1e7f831e3d36009ff518a69fe",
+      "title": "Synchronous API bottleneck in HiveDBM UpdateRangeFrame",
+      "addon": "PluribusRaid",
+      "type": "performance",
+      "symbols": [
+        "hivedbm",
+        "updaterangeframe",
+        "estimateunitdistanceyards",
+        "unitposition",
+        "checkinteractdistance",
+        "israid"
+      ],
+      "evidenceLines": [
+        "for i = 1, count do",
+        "local unit = (israid and (\"raid\" .. i)) or (\"party\" .. i)",
+        "local dist = estimateunitdistanceyards(unit)"
+      ],
+      "issueNumber": 51,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribusraid:pluribusraid/modules/hivecombatmeter-lua:performance:excessive-ui-garbage-collection-churn-in-hivecombatmeter-refresh",
+      "file": "PluribusRaid/Modules/HiveCombatMeter.lua",
+      "hash": "631fcdf1f25da598c343e6d56a928fa549c9e5ecee09d272649e767462236825",
+      "title": "Excessive UI Garbage Collection churn in HiveCombatMeter Refresh",
+      "addon": "PluribusRaid",
+      "type": "performance",
+      "symbols": [
+        "hivecombatmeter",
+        "ui:clearcontainer",
+        "clearcontainer",
+        "ui:createlistrow",
+        "createlistrow",
+        "ui:createstatusbar",
+        "createstatusbar"
+      ],
+      "evidenceLines": [
+        "local row = ui:createlistrow(sc, barw, 24, idx)",
+        "local bar = ui:createstatusbar(sc, barw, 22, cr, cg, cb)"
+      ],
+      "issueNumber": 52,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribustooltips:pluribustooltips/modules/hivetooltips-lua:performance:performance-excessive-quest-log-traversal-in-enrichunittooltip",
+      "file": "PluribusTooltips/Modules/HiveTooltips.lua",
+      "hash": "abed50e96ba5586a9642ba6f22d8ddde11c6248e966158395cceec6f04a1149b",
+      "title": "Performance: Excessive Quest Log traversal in EnrichUnitTooltip",
+      "addon": "PluribusTooltips",
+      "type": "performance",
+      "symbols": [
+        "enrichunittooltip",
+        "collectactivequestlog",
+        "activelist",
+        "activebyid",
+        "activebytitle",
+        "self:collectactivequestlog"
+      ],
+      "evidenceLines": [
+        "local activelist, activebyid, activebytitle = self:collectactivequestlog()"
+      ],
+      "issueNumber": 53,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribuseconomy:pluribuseconomy/init-lua:bug:invalid-retail-only-c_timer-api-usage-for-initialization",
+      "file": "PluribusEconomy/Init.lua",
+      "hash": "a20866318650063faa7f4dc4102e8f40b8f90e95c655c8e7fa023b2360638280",
+      "title": "Invalid Retail-only C_Timer API usage for initialization",
+      "addon": "PluribusEconomy",
+      "type": "bug",
+      "symbols": [
+        "c_timer",
+        "pluribuscore",
+        "c_timer.after",
+        "initmodule"
+      ],
+      "evidenceLines": [
+        "if not initialized and c_timer and c_timer.after then",
+        "c_timer.after(0.5, initmodule)",
+        "c_timer.after(2.0, initmodule)"
+      ],
+      "issueNumber": 54,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribuseconomy:pluribuseconomy/modules/hivemarket-lua:performance:excessive-gc-allocation-in-filter-matching-logic",
+      "file": "PluribusEconomy/Modules/HiveMarket.lua",
+      "hash": "345d683cc9d4bb83d70c2a7f3fb90f09325adf82396ece66094fa99ee430fdc0",
+      "title": "Excessive GC allocation in Filter matching logic",
+      "addon": "PluribusEconomy",
+      "type": "performance",
+      "symbols": [
+        "matchesadvancedfilter",
+        "namelow",
+        "listing.name"
+      ],
+      "evidenceLines": [
+        "local namelow = tostring(listing.name or \"\"):lower()"
+      ],
+      "issueNumber": 55,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribuseconomy:pluribuseconomy/modules/hivemarket-lua:performance:high-gc-churn-in-calculatemeandisenchantvalue",
+      "file": "PluribusEconomy/Modules/HiveMarket.lua",
+      "hash": "345d683cc9d4bb83d70c2a7f3fb90f09325adf82396ece66094fa99ee430fdc0",
+      "title": "High GC churn in CalculateMeanDisenchantValue",
+      "addon": "PluribusEconomy",
+      "type": "performance",
+      "symbols": [
+        "calculatemeandisenchantvalue"
+      ],
+      "evidenceLines": [
+        "local details = {}"
+      ],
+      "issueNumber": 56,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribusgear:pluribusgear/init-lua:bug:init-module-fails-to-retry-on-1-60-1-due-to-c_timer-dependency",
+      "file": "PluribusGear/Init.lua",
+      "hash": "51983248be13700d73f01b012b49dbd103458e43b7075dc0055b2f017d6a2c8c",
+      "title": "Init module fails to retry on 1.60.1 due to C_Timer dependency",
+      "addon": "PluribusGear",
+      "type": "bug",
+      "symbols": [
+        "c_timer",
+        "pluribuscore",
+        "pluribusgear",
+        "c_timer.after",
+        "initmodule"
+      ],
+      "evidenceLines": [
+        "if not initialized and c_timer and c_timer.after then",
+        "c_timer.after(0.5, initmodule)",
+        "c_timer.after(2.0, initmodule)"
+      ],
+      "issueNumber": 57,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribushealer:pluribushealer/modules/hivehealbot-lua:performance:uncached-primary-heal-spell-resolution-in-onupdate-loop",
+      "file": "PluribusHealer/Modules/HiveHealBot.lua",
+      "hash": "55d14b32ce25e4d36a65291782c582ee12a9454ac6b75a7944161f850095de56",
+      "title": "Uncached primary heal spell resolution in OnUpdate loop",
+      "addon": "PluribusHealer",
+      "type": "performance",
+      "symbols": [
+        "onupdate",
+        "getprimaryhealrangespell",
+        "isunitinhealrange",
+        "pluribushealdecursive",
+        "pluribushealdecursive.config",
+        "config",
+        "cfg.bindings",
+        "bindings",
+        "slotkey",
+        "primary_range_slots",
+        "extractcastablespellname"
+      ],
+      "evidenceLines": [
+        "local function getprimaryhealrangespell()",
+        "local cfg = pluribushealdecursive and pluribushealdecursive.config",
+        "local bindings = cfg and cfg.bindings",
+        "if type(bindings) == 'table' then",
+        "for _, slotkey in ipairs(primary_range_slots) do",
+        "local spell = extractcastablespellname(bindings[slotkey])",
+        "if spell then return spell end"
+      ],
+      "issueNumber": 58,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribushealer:pluribushealer/modules/hivehealbot-lua:performance:redundant-string-operations-in-scanunitdebuff-aura-loop",
+      "file": "PluribusHealer/Modules/HiveHealBot.lua",
+      "hash": "55d14b32ce25e4d36a65291782c582ee12a9454ac6b75a7944161f850095de56",
+      "title": "Redundant string operations in ScanUnitDebuff aura loop",
+      "addon": "PluribusHealer",
+      "type": "performance",
+      "symbols": [
+        "scanunitdebuff",
+        "string:lower",
+        "dispeltype",
+        "name:lower",
+        "isignored",
+        "default_ignored_debuffs",
+        "cfg.ignoreddebuffs",
+        "ignoreddebuffs"
+      ],
+      "evidenceLines": [
+        "for i = 1, 40 do",
+        "if name or dispeltype then",
+        "local low = name and name:lower() or ''",
+        "local isignored = (low ~= '') and (default_ignored_debuffs[low] or (cfg.ignoreddebuffs and cfg.ignoreddebuffs[low]))"
+      ],
+      "issueNumber": 59,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribusinventory:pluribusinventory/modules/hiveconnoisseur-lua:bug:macro-icon-overwrites-existing-user-icon",
+      "file": "PluribusInventory/Modules/HiveConnoisseur.lua",
+      "hash": "9c76d85b4e5015b80c66280262324e994bc92871ff98624de1f8bd4ec4e207fd",
+      "title": "Macro icon overwrites existing user icon",
+      "addon": "PluribusInventory",
+      "type": "bug",
+      "symbols": [
+        "inv_misc_questionmark",
+        "editmacro",
+        "def.name"
+      ],
+      "evidenceLines": [
+        "pcall(editmacro, idx, def.name, \"inv_misc_questionmark\", body)"
+      ],
+      "issueNumber": 60,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribusinventory:pluribusinventory/modules/hiveinventory-lua:enhancement:sellgraytrash-skips-bank-containers-when-open",
+      "file": "PluribusInventory/Modules/HiveInventory.lua",
+      "hash": "afb570fd61ae31cf7136125d0bf3440cacbbba15259ee3deac54813fded9cf68",
+      "title": "SellGrayTrash skips bank containers when open",
+      "addon": "PluribusInventory",
+      "type": "enhancement",
+      "symbols": [
+        "sellgraytrash",
+        "maxbag",
+        "getcontainerslots"
+      ],
+      "evidenceLines": [
+        "for bag = 0, maxbag do",
+        "local slots = getcontainerslots(bag)"
+      ],
+      "issueNumber": 61,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribusloot:pluribusloot/modules/hiveatlasloot-lua:bug:use-of-invalid-time-api-for-timestamp-generation",
+      "file": "PluribusLoot/Modules/HiveAtlasLoot.lua",
+      "hash": "290d47edf25299fb80ef7f1d4dd16580458a575e0eeb6fafffaa94d3e6550cd8",
+      "title": "Use of invalid time() API for timestamp generation",
+      "addon": "PluribusLoot",
+      "type": "bug",
+      "symbols": [
+        "addedat",
+        "math.random",
+        "random"
+      ],
+      "evidenceLines": [
+        "addedat = time and time() or 0,",
+        "local id = \"wl_\" .. tostring(time and time() or 1) .. \"_\" .. tostring(math.random(100, 999))"
+      ],
+      "issueNumber": 62,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribusnavigation:pluribusnavigation/modules/hiveguildtransit-lua:performance:inefficient-substring-iteration-in-isinstancezone",
+      "file": "PluribusNavigation/Modules/HiveGuildTransit.lua",
+      "hash": "582d2e4c9b8109532b3c89899b3cf2f0618dc322ca7206a774fed3e3895bf464",
+      "title": "Inefficient substring iteration in IsInstanceZone",
+      "addon": "PluribusNavigation",
+      "type": "performance",
+      "symbols": [
+        "isinstancezone",
+        "instance_substrings",
+        "instance_zones",
+        "self.instance_zones",
+        "low:find"
+      ],
+      "evidenceLines": [
+        "if self.instance_zones[low] then return true end",
+        "for _, pat in ipairs(instance_substrings) do",
+        "if low:find(pat, 1, true) then"
+      ],
+      "issueNumber": 63,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribusnavigation:pluribusnavigation/modules/hivedynamicroute-lua:performance:gc-churn-in-route-optimization-due-to-repeated-string-allocation",
+      "file": "PluribusNavigation/Modules/HiveDynamicRoute.lua",
+      "hash": "a3df4add1a4ebc6297d548af21fd807145ca1ce7c63b2509f45f61b0009776ad",
+      "title": "GC churn in route optimization due to repeated string allocations",
+      "addon": "PluribusNavigation",
+      "type": "performance",
+      "symbols": [
+        "estimatestopdistance",
+        "canonicalzone"
+      ],
+      "evidenceLines": [
+        "local function estimatestopdistance(z1, x1, y1, z2, x2, y2)",
+        "local c1 = canonicalzone(z1):lower()",
+        "local c2 = canonicalzone(z2):lower()"
+      ],
+      "issueNumber": 64,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribusnavigation:pluribusnavigation/modules/hiveforever-lua:performance:high-performance-overhead-of-pcall-in-getplayerzoneandcoords",
+      "file": "PluribusNavigation/Modules/HiveForever.lua",
+      "hash": "4552c1423667d6ec5355471ae73cca76c91f802b2e8f827ff7eecff3a0a61ba1",
+      "title": "High performance overhead of pcall in GetPlayerZoneAndCoords",
+      "addon": "PluribusNavigation",
+      "type": "performance",
+      "symbols": [
+        "getplayerzoneandcoords",
+        "c_map.getbestmapforunit",
+        "getbestmapforunit",
+        "c_map.getplayermapposition",
+        "getplayermapposition"
+      ],
+      "evidenceLines": [
+        "local ok, mapid = pcall(c_map.getbestmapforunit, \"player\")",
+        "if ok and mapid then",
+        "local ok2, pos = pcall(c_map.getplayermapposition, mapid, \"player\")"
+      ],
+      "issueNumber": 65,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribusraid:pluribusraid/modules/hivecooldowns-lua:compat:c_spell-usage-prevents-spell-metadata-lookup",
+      "file": "PluribusRaid/Modules/HiveCooldowns.lua",
+      "hash": "30405f52f48db7da945fb4525746c9360025c7eace0b02629a8e282804043c5c",
+      "title": "C_Spell usage prevents spell metadata lookup",
+      "addon": "PluribusRaid",
+      "type": "compat",
+      "symbols": [
+        "c_spell",
+        "c_spell.getspellname",
+        "getspellname",
+        "spellkey",
+        "meta.key",
+        "spellid"
+      ],
+      "evidenceLines": [
+        "spellkey = (meta and meta.key) or (c_spell and c_spell.getspellname and c_spell.getspellname(spellid)) or (\"spell"
+      ],
+      "issueNumber": 66,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribusraid:pluribusraid/modules/hivedbm-lua:compat:use-of-modern-c_chatinfo-sendaddonmessage-api",
+      "file": "PluribusRaid/Modules/HiveDBM.lua",
+      "hash": "82cc3e5d399b9c18ea7393fbe51cfa57becc4ea1e7f831e3d36009ff518a69fe",
+      "title": "Use of modern C_ChatInfo.SendAddonMessage API",
+      "addon": "PluribusRaid",
+      "type": "compat",
+      "symbols": [
+        "c_chatinfo.sendaddonmessage",
+        "sendaddonmessage",
+        "c_chatinfo"
+      ],
+      "evidenceLines": [
+        "if c_chatinfo and c_chatinfo.sendaddonmessage then",
+        "pcall(c_chatinfo.sendaddonmessage, prefix, msg, channel)"
+      ],
+      "issueNumber": 67,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribusraid:pluribusraid/modules/hivecombatmeter-lua:compat:missing-combatlog-constants-1-60-1-compatibility",
+      "file": "PluribusRaid/Modules/HiveCombatMeter.lua",
+      "hash": "631fcdf1f25da598c343e6d56a928fa549c9e5ecee09d272649e767462236825",
+      "title": "Missing CombatLog Constants (1.60.1 Compatibility)",
+      "addon": "PluribusRaid",
+      "type": "compat",
+      "symbols": [
+        "combatlog",
+        "combatlog_object_affiliation_mine",
+        "isfriendlygroupmember",
+        "affilmask",
+        "combatlog_object_affiliation_party",
+        "combatlog_object_affiliation_raid"
+      ],
+      "evidenceLines": [
+        "local affilmask = (combatlog_object_affiliation_mine or 1)",
+        "+ (combatlog_object_affiliation_party or 2)",
+        "+ (combatlog_object_affiliation_raid or 4)"
+      ],
+      "issueNumber": 68,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribusraid:pluribusraid/modules/hivecombatmeter-lua:compat:reliance-on-non-existent-modern-raid/group-apis",
+      "file": "PluribusRaid/Modules/HiveCombatMeter.lua",
+      "hash": "631fcdf1f25da598c343e6d56a928fa549c9e5ecee09d272649e767462236825",
+      "title": "Reliance on non-existent modern Raid/Group APIs",
+      "addon": "PluribusRaid",
+      "type": "compat",
+      "symbols": [
+        "getnumgroupmembers",
+        "getnumraidmembers",
+        "getnumpartymembers"
+      ],
+      "evidenceLines": [
+        "local n = (getnumgroupmembers and getnumgroupmembers()) or 0"
+      ],
+      "issueNumber": 69,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribuscore:pluribuscore/core/utilities-lua:bug:unitaura-wrapper-api-signature-mismatch-classic-vs-modern",
+      "file": "PluribusCore/Core/Utilities.lua",
+      "hash": "32b32bea42765696cf745cff9a9a4fcacda3ae80a48ce5f9720ba9ddda9550d9",
+      "title": "UnitAura wrapper API signature mismatch (Classic vs Modern)",
+      "addon": "PluribusCore",
+      "type": "bug",
+      "symbols": [
+        "unitaura",
+        "pluribusutils:getunitaura",
+        "getunitaura",
+        "unitbuff",
+        "unitdebuff"
+      ],
+      "evidenceLines": [
+        "local ok, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14 = pcall(unitaura, unit, index, filter)",
+        "if ok and a1 ~= nil then return sanitize(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14) end"
+      ],
+      "issueNumber": 70,
+      "createdAt": "2026-12-07T10:05:28.922Z"
+    },
+    {
+      "fp": "pluribuscore:pluribuscore/hive/hivenetworkdb-lua:performance:redundant-per-update-table-reconstruction-in-synccachedstats",
+      "file": "PluribusCore/Hive/HiveNetworkDB.lua",
+      "hash": "a6ac1ca2d4c7bb92ea0eff1f64c71855a3a6bac5705341aecf06e87472be44ef",
+      "title": "Redundant per-update table reconstruction in SyncCachedStats",
+      "addon": "PluribusCore",
+      "type": "performance",
+      "symbols": [
+        "synccachedstats",
+        "self._cachedstats",
+        "_cachedstats"
+      ],
+      "evidenceLines": [
+        "local stats = self._cachedstats",
+        "if not stats then",
+        "self._cachedstats = stats"
+      ],
+      "issueNumber": 71,
+      "createdAt": "2026-12-07T10:05:28.922Z"
     }
   ],
   "stats": {
-    "totalTokensSavedEstimate": 102174,
+    "totalTokensSavedEstimate": 144972,
     "fileLocateCallsSkipped": 0,
-    "unchangedFilesSkipped": 37,
+    "unchangedFilesSkipped": 44,
     "lessonsRecorded": 0
   }
 }
