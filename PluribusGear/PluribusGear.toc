@@ -4,7 +4,7 @@
 ## Title: |cff00ccffPluribus|r Gear & XP Bar
 ## Notes: Pluribus GearAdvisor stat weights, bag & quest upgrade arrows, floating Loot Tracker (/loottracker) & customizable XP Bar (/xpbar).
 ## Author: Pluribus Suite Team
-## Version: 2.3.1-beta.1
+## Version: 2.3.1-beta.2
 ## Dependencies: PluribusCore
 ## OptionalDeps: PluribusDB
 ## X-Category: Equipment
