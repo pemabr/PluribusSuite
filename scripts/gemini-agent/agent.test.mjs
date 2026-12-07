@@ -382,25 +382,117 @@ test("CI failure reporter detects affected addons and builds triaged issue paylo
   assert.ok(payload.labels.includes("addon:PluribusEconomy"));
 });
 
-test("Continuous bug & optimization scanner enforces queue backpressure, rotating batch cursor, and deduplication", async () => {
+test("Continuous bug & optimization scanner runs 12x3 (36/day) rotation, uncapped reporting, and multi-layer deduplication", async () => {
   const {
     AUTO_AUDIT_MARKER,
+    AUDIT_TARGETS,
+    AUDIT_FOCUS_MODES,
+    TOTAL_DAILY_SLOTS,
+    WHOLE_SUITE_TARGET,
+    buildDailyAuditMatrix,
+    selectNextAuditSlot,
     evaluateQueueBackpressure,
     selectRotatingAuditBatch,
+    getFilesForAuditTarget,
+    selectTargetAuditBatch,
     filterAndRankAuditFindings,
+    buildExistingIssuesPromptContext,
     buildAuditIssuePayload,
     computeFindingFingerprint,
+    listAuditableFiles,
   } = await import("./continuous-audit.mjs");
+  const {
+    createEmptyMemoryState,
+    markFilesAudited,
+    filterUnauditedOrChangedFiles,
+    recordReportedAuditFinding,
+  } = await import("./memory-index.mjs");
 
-  const fourAuditIssues = [1, 2, 3, 4].map((n) => ({
-    number: n,
+  // 1. Deterministic 12 x 3 = 36 daily slot matrix: 11 plugins + WholeSuite x 3 focuses
+  assert.equal(AUDIT_TARGETS.length, 12);
+  assert.equal(AUDIT_FOCUS_MODES.length, 3);
+  assert.equal(TOTAL_DAILY_SLOTS, 36);
+  const matrix = buildDailyAuditMatrix();
+  assert.equal(matrix.length, 36);
+  const uniqueKeys = new Set(matrix.map((m) => m.key));
+  assert.equal(uniqueKeys.size, 36, "Every (target, focus) pair must appear exactly once in 36 slots");
+  for (let i = 0; i < matrix.length; i++) {
+    const cur = matrix[i];
+    const next = matrix[(i + 1) % matrix.length];
+    assert.notEqual(cur.target, next.target, `Consecutive slots ${i} and ${i + 1} must change target`);
+    assert.notEqual(cur.focus, next.focus, `Consecutive slots ${i} and ${i + 1} must change focus`);
+  }
+
+  // Slot cursor advances automatically, but manual override preserves cursor
+  const s0 = selectNextAuditSlot(0);
+  assert.equal(s0.slotNumber, 1);
+  assert.equal(s0.nextSlotCursor, 1);
+  assert.equal(s0.isManualOverride, false);
+  const sManual = selectNextAuditSlot(5, { focusAddon: "WholeSuite", focusMode: "performance" });
+  assert.equal(sManual.target, WHOLE_SUITE_TARGET);
+  assert.equal(sManual.focus, "performance");
+  assert.equal(sManual.isManualOverride, true);
+  assert.equal(sManual.nextSlotCursor, 5);
+
+  // 2. Default backpressure is unlimited (issue cap removed), while explicit positive caps still work
+  const manyAuditIssues = Array.from({ length: 12 }, (_, idx) => ({
+    number: idx + 1,
     labels: [{ name: "source:auto-audit" }, { name: "status:triaged" }],
     body: AUTO_AUDIT_MARKER,
   }));
-  assert.equal(evaluateQueueBackpressure(fourAuditIssues).shouldScan, false);
-  assert.equal(evaluateQueueBackpressure(fourAuditIssues.slice(0, 2)).shouldScan, true);
-  assert.equal(evaluateQueueBackpressure(fourAuditIssues.slice(0, 2)).remainingAuditSlots, 2);
+  const defaultBp = evaluateQueueBackpressure(manyAuditIssues);
+  assert.equal(defaultBp.shouldScan, true);
+  assert.equal(defaultBp.remainingAuditSlots, Infinity);
+  assert.equal(evaluateQueueBackpressure(manyAuditIssues.slice(0, 4), { maxOpenAuditIssues: 4 }).shouldScan, false);
+  assert.equal(
+    evaluateQueueBackpressure(manyAuditIssues.slice(0, 2), { maxOpenAuditIssues: 4 }).remainingAuditSlots,
+    2
+  );
 
+  // 3. Every one of the 12 targets in the live repo resolves to editable files (including PluribusGear >120KB & PluribusDB -> tools/*.py)
+  const repoAuditable = listAuditableFiles(REPO_ROOT);
+  for (const target of AUDIT_TARGETS) {
+    const targetFiles = getFilesForAuditTarget(repoAuditable, target);
+    assert.ok(targetFiles.length > 0, `Target ${target} must have at least 1 auditable editable file`);
+    for (const f of targetFiles) {
+      assert.ok(!f.path.startsWith("PluribusDB/"), `Target ${target} must never propose editing PluribusDB/: ${f.path}`);
+    }
+  }
+  assert.ok(
+    repoAuditable.some((f) => f.path === "PluribusGear/Modules/HiveGearJudge.lua"),
+    "Large files (>120KB) like HiveGearJudge.lua must be auditable"
+  );
+
+  // WholeSuite selects across multiple distinct addons
+  const wholePick = selectTargetAuditBatch(repoAuditable, {
+    target: WHOLE_SUITE_TARGET,
+    focus: "bugs",
+    fileCursor: 0,
+    batchSize: 4,
+  });
+  const wholeBuckets = new Set(wholePick.selected.map((f) => f.path.split("/")[0]));
+  assert.ok(wholeBuckets.size >= 3, "WholeSuite batch should span multiple distinct addons");
+
+  // Per-focus freshness: auditing under `bugs` does NOT skip `performance` or `enhancements`
+  const mem = createEmptyMemoryState(new Date("2026-12-06T12:00:00Z"));
+  const testFile = [{ path: "PluribusCore/A.lua", bytes: 5000, hash: "hash-v1" }];
+  markFilesAudited(mem, [{ path: "PluribusCore/A.lua", hash: "hash-v1", status: "clean" }], new Date("2026-12-06T12:00:00Z"), {
+    focusKey: "PluribusCore:bugs",
+  });
+  assert.equal(
+    filterUnauditedOrChangedFiles(testFile, { memory: mem, now: new Date("2026-12-06T13:00:00Z"), focusKey: "PluribusCore:bugs" }).due.length,
+    0
+  );
+  assert.equal(
+    filterUnauditedOrChangedFiles(testFile, { memory: mem, now: new Date("2026-12-06T13:00:00Z"), focusKey: "PluribusCore:performance" }).due.length,
+    1
+  );
+  assert.equal(
+    filterUnauditedOrChangedFiles(testFile, { memory: mem, now: new Date("2026-12-06T13:00:00Z"), focusKey: "PluribusCore:enhancements" }).due.length,
+    1
+  );
+
+  // Rotating cursor batch selection still wraps cleanly
   const fakeFiles = [
     { path: "PluribusCore/A.lua", bytes: 5000 },
     { path: "PluribusEconomy/B.lua", bytes: 5000 },
@@ -414,6 +506,7 @@ test("Continuous bug & optimization scanner enforces queue backpressure, rotatin
   assert.deepEqual(r2.selected.map((f) => f.path), ["PluribusNavigation/C.lua", "PluribusRaid/D.lua"]);
   assert.equal(r2.nextCursor, 0);
 
+  // 4. Multi-layer duplicate prevention + uncapped finding creation
   const existingFp = computeFindingFingerprint({
     addon: "PluribusCore",
     file: "PluribusCore/A.lua",
@@ -424,13 +517,47 @@ test("Continuous bug & optimization scanner enforces queue backpressure, rotatin
     {
       number: 99,
       title: "[Auto-Audit] Fix nil crash in A.lua",
-      body: `${AUTO_AUDIT_MARKER}\n<!-- pluribus-auto-audit:fp=${existingFp} -->`,
-      labels: [{ name: "source:auto-audit" }],
+      body: `${AUTO_AUDIT_MARKER}\n<!-- pluribus-auto-audit:fp=${existingFp} -->\n- **Target File:** \`PluribusCore/A.lua\`\n\n### Problem / Optimization Opportunity\nNil dereference in ComputeAuraStackCount when unit aura expires mid-scan.\n\n### Code Evidence\n\`\`\`lua\nlocal count = auraInfo.applications + 1\nlocal total = count * auraInfo.duration\n\`\`\``,
+      labels: [{ name: "source:auto-audit" }, { name: "addon:PluribusCore" }],
     },
   ];
+  const closedIssues = [
+    {
+      number: 88,
+      title: "[Auto-Audit] Cache tooltip font string lookups in HiveTooltipHook",
+      closed_at: "2026-12-05T12:00:00Z",
+      body: `${AUTO_AUDIT_MARKER}\n<!-- pluribus-auto-audit:hash=tooltiphash-v1 -->\n- **Target File:** \`PluribusTooltips/Modules/HiveTooltips.lua\`\n\n### Problem / Optimization Opportunity\nRepeated global font string lookup in HiveTooltipHook slows down hover updates.`,
+      labels: [{ name: "source:auto-audit" }, { name: "addon:PluribusTooltips" }],
+    },
+  ];
+  recordReportedAuditFinding(
+    mem,
+    {
+      fp: "pluribusraid:pluribusraid/modules/hiveraid.lua:bug:stale-roster-index",
+      file: "PluribusRaid/Modules/HiveRaid.lua",
+      hash: "raidhash-v1",
+      title: "Stale raid roster index lookup after subgroup swap",
+      addon: "PluribusRaid",
+      type: "bug",
+      symbols: ["refreshraidrostergrid"],
+      issueNumber: 77,
+    },
+    new Date("2026-12-05T12:00:00Z")
+  );
+
+  const currentFileHashes = {
+    "PluribusCore/A.lua": "corehash-v1",
+    "PluribusTooltips/Modules/HiveTooltips.lua": "tooltiphash-v1", // unchanged since issue #88 closed
+    "PluribusRaid/Modules/HiveRaid.lua": "raidhash-v2", // CHANGED after issue #77 -> regression allowed!
+    "PluribusNavigation/Modules/HivePathfinder.lua": "navhash-v1",
+    "PluribusEconomy/Modules/HiveMarket.lua": "econhash-v1",
+    "PluribusHealer/Modules/HiveHealBot.lua": "healhash-v1",
+    "PluribusLoot/Modules/HiveLoot.lua": "loothash-v1",
+  };
 
   const curated = filterAndRankAuditFindings(
     [
+      // Exact fingerprint dupe -> drop
       {
         title: "Fix nil crash in A.lua",
         file: "PluribusCore/A.lua",
@@ -441,6 +568,41 @@ test("Continuous bug & optimization scanner enforces queue backpressure, rotatin
         description: "Duplicate finding that should be filtered out completely.",
         suggestedFix: "Add nil guard.",
       },
+      // Reworded + different category on same file sharing symbol & evidence -> drop!
+      {
+        title: "Guard ComputeAuraStackCount against missing auraInfo",
+        file: "PluribusCore/A.lua",
+        type: "compat",
+        priority: "high",
+        complexity: 2,
+        confidence: 92,
+        description: "ComputeAuraStackCount crashes when unit aura expires mid-scan and auraInfo is nil.",
+        evidence: "local count = auraInfo.applications + 1\nlocal total = count * auraInfo.duration",
+        suggestedFix: "Check auraInfo before arithmetic.",
+      },
+      // Matches closed issue #88 on UNCHANGED file hash -> drop!
+      {
+        title: "Avoid repeated font string global lookups in HiveTooltipHook",
+        file: "PluribusTooltips/Modules/HiveTooltips.lua",
+        type: "performance",
+        priority: "medium",
+        complexity: 2,
+        confidence: 90,
+        description: "HiveTooltipHook performs repeated global font string lookups on every tooltip hover.",
+        suggestedFix: "Cache font strings locally.",
+      },
+      // Matches ledger issue #77, BUT HiveRaid.lua hash changed (raidhash-v1 -> raidhash-v2) -> ALLOW regression!
+      {
+        title: "Stale raid roster index lookup after subgroup swap",
+        file: "PluribusRaid/Modules/HiveRaid.lua",
+        type: "bug",
+        priority: "high",
+        complexity: 3,
+        confidence: 89,
+        description: "RefreshRaidRosterGrid still indexes stale subgroup offsets after roster swaps.",
+        suggestedFix: "Rebuild roster map before indexing.",
+      },
+      // Blocked path -> drop
       {
         title: "Touch generated DB file",
         file: "PluribusDB/Data/Items.lua",
@@ -451,6 +613,7 @@ test("Continuous bug & optimization scanner enforces queue backpressure, rotatin
         description: "Blocked path inside PluribusDB should never become an issue.",
         suggestedFix: "None",
       },
+      // Low confidence -> drop
       {
         title: "Speculative micro-nit",
         file: "PluribusNavigation/C.lua",
@@ -461,6 +624,7 @@ test("Continuous bug & optimization scanner enforces queue backpressure, rotatin
         description: "Low confidence nit below threshold should be dropped.",
         suggestedFix: "None",
       },
+      // Distinct finding #2
       {
         title: "Throttle OnUpdate table allocation in HivePathfinder",
         file: "PluribusNavigation/Modules/HivePathfinder.lua",
@@ -471,25 +635,94 @@ test("Continuous bug & optimization scanner enforces queue backpressure, rotatin
         description: "Per-frame table allocation inside OnUpdate causes GC spikes during travel.",
         suggestedFix: "Reuse module-level scratch table across frames.",
       },
+      // Within-batch semantic duplicate of HivePathfinder finding (lower confidence) -> drop!
+      {
+        title: "Eliminate per-frame OnUpdate table allocation in HivePathfinder",
+        file: "PluribusNavigation/Modules/HivePathfinder.lua",
+        type: "performance",
+        priority: "medium",
+        complexity: 3,
+        confidence: 80,
+        description: "OnUpdate creates a fresh table every frame during travel causing GC spikes.",
+        suggestedFix: "Reuse a scratch table.",
+      },
+      // Distinct finding #3
+      {
+        title: "Prevent auction scan queue overflow when switching AH tabs",
+        file: "PluribusEconomy/Modules/HiveMarket.lua",
+        type: "bug",
+        priority: "medium",
+        complexity: 2,
+        confidence: 86,
+        description: "Switching auction tabs mid-scan leaves stale callbacks queued in HiveMarket.",
+        suggestedFix: "Clear pending scan queue on AH tab switch.",
+      },
+      // Distinct finding #4 (proving >3 findings are returned with default maxResults = 0!)
+      {
+        title: "Guard unit range check when party member is in another instance",
+        file: "PluribusHealer/Modules/HiveHealBot.lua",
+        type: "bug",
+        priority: "medium",
+        complexity: 2,
+        confidence: 84,
+        description: "Range alpha calculation assumes UnitPosition returns non-nil across instances.",
+        suggestedFix: "Fallback cleanly when UnitPosition returns nil.",
+      },
     ],
-    { openIssues, minConfidence: 75, maxResults: 2 }
+    {
+      openIssues,
+      closedIssues,
+      reportedFindings: mem.reportedFindings,
+      currentFileHashes,
+      minConfidence: 75,
+      nowMs: Date.parse("2026-12-06T12:00:00Z"),
+    }
   );
 
-  assert.equal(curated.length, 1);
-  assert.equal(curated[0].addon, "PluribusNavigation");
-  assert.equal(curated[0].type, "performance");
-  const payload = buildAuditIssuePayload(curated[0]);
+  // All 4 genuinely distinct findings survive (no cap of 2 or 3!) and all dupes are blocked
+  assert.equal(curated.length, 4);
+  assert.deepEqual(
+    curated.map((c) => c.addon),
+    ["PluribusRaid", "PluribusNavigation", "PluribusEconomy", "PluribusHealer"]
+  );
+
+  const payload = buildAuditIssuePayload(curated[1], s0);
   assert.ok(payload.labels.includes("source:auto-audit"));
   assert.ok(payload.labels.includes("status:triaged"));
   assert.ok(!payload.labels.includes("status:ready-for-ai"));
   assert.ok(payload.labels.includes("addon:PluribusNavigation"));
   assert.ok(payload.body.includes(AUTO_AUDIT_MARKER));
+  assert.ok(payload.body.includes("<!-- pluribus-auto-audit:hash=navhash-v1 -->"));
+  assert.ok(payload.body.includes("Scan Slot:"));
 
+  const promptDupCtx = buildExistingIssuesPromptContext({
+    openIssues,
+    closedIssues,
+    reportedFindings: mem.reportedFindings,
+    target: "PluribusCore",
+    files: [{ path: "PluribusCore/A.lua" }],
+  });
+  assert.match(promptDupCtx, /#99/);
+  assert.match(promptDupCtx, /DO NOT DUPLICATE/);
+
+  // 5. Midnight rollover preserves auditCursor, auditSlotCursor, and auditFileCursors
   const now = new Date("2026-12-03T18:00:00Z");
   const st = createEmptyBudgetState(now, DEFAULT_MODEL_CATALOG);
   st.auditCursor = 17;
+  st.auditSlotCursor = 23;
+  st.auditFileCursors = { "PluribusCore:bugs": 4, "WholeSuite:performance": 2 };
   const rolled = normalizeBudgetState(st, new Date("2026-12-04T10:00:00Z"), DEFAULT_MODEL_CATALOG);
   assert.equal(rolled.auditCursor, 17);
+  assert.equal(rolled.auditSlotCursor, 23);
+  assert.deepEqual(rolled.auditFileCursors, { "PluribusCore:bugs": 4, "WholeSuite:performance": 2 });
+
+  // 6. Workflow YAML schedules 36 runs/day (every 40 min) with uncapped defaults
+  const auditWf = fs.readFileSync(path.join(REPO_ROOT, ".github", "workflows", "gemini-continuous-audit.yml"), "utf8");
+  assert.match(auditWf, /cron:\s*"5,45 \*\/2 \* \* \*"/);
+  assert.match(auditWf, /cron:\s*"25 1-23\/2 \* \* \*"/);
+  assert.match(auditWf, /AUDIT_MAX_NEW_PER_RUN:.*'0'/);
+  assert.match(auditWf, /AUDIT_MAX_OPEN_ISSUES:.*'0'/);
+  assert.match(auditWf, /AUDIT_MAX_OPEN_READY:.*'0'/);
 });
 
 test("Model JSON parser, output token caps, and transient 503 classifier work cleanly", () => {

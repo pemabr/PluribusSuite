@@ -2,29 +2,31 @@ name: Gemini Continuous Bug & Optimization Scanner
 
 on:
   schedule:
-    # Runs every 6 hours to continuously rotate across all non-DB Pluribus* addons & tools/,
-    # opening high-signal bug and optimization issues for maintainer review.
-    - cron: "45 */6 * * *"
+    # 36 scans/day (every 40 minutes) covering the 12 × 3 rotation matrix:
+    # 11 individual Pluribus* plugins + 1 WholeSuite scan × 3 focus modes (bugs, performance, enhancements).
+    - cron: "5,45 */2 * * *"
+    - cron: "25 1-23/2 * * *"
   workflow_dispatch:
     inputs:
       focus_addon:
-        description: "Optional: focus scan on a single addon folder (e.g. PluribusNavigation). Leave empty for automatic rotation."
+        description: "Optional: override target plugin (PluribusCore..PluribusTooltips or WholeSuite). Leave empty for automatic 12x3 rotation."
         required: false
         default: ""
       focus_mode:
-        description: "Scan focus mode"
+        description: "Scan focus mode (auto uses the 12x3 rotation matrix)"
         required: false
         type: choice
-        default: "all"
+        default: "auto"
         options:
-          - "all"
+          - "auto"
           - "bugs"
           - "performance"
           - "enhancements"
+          - "all"
       max_new_issues:
-        description: "Maximum new issues to create in this scan run (default: 2)"
+        description: "Optional max new issues per run (0 = unlimited, default)"
         required: false
-        default: "2"
+        default: "0"
 
 permissions:
   contents: write
@@ -65,7 +67,7 @@ jobs:
             done
           fi
 
-      - name: Scan rotating codebase batch for bugs & optimization opportunities (free tier only)
+      - name: Scan rotating 12x3 plugin-focus slot for bugs & optimization opportunities (free tier only)
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -75,10 +77,10 @@ jobs:
           CODE_INDEX_FILE: ${{ github.workspace }}/.ai-state/code-index.json
           MEMORY_STATE_FILE: ${{ github.workspace }}/.ai-state/memory.json
           AUDIT_FOCUS_ADDON: ${{ github.event.inputs.focus_addon || '' }}
-          AUDIT_FOCUS_MODE: ${{ github.event.inputs.focus_mode || 'all' }}
-          AUDIT_MAX_NEW_PER_RUN: ${{ github.event.inputs.max_new_issues || vars.AUDIT_MAX_NEW_PER_RUN || '2' }}
-          AUDIT_MAX_OPEN_ISSUES: ${{ vars.AUDIT_MAX_OPEN_ISSUES || '4' }}
-          AUDIT_MAX_OPEN_READY: ${{ vars.AUDIT_MAX_OPEN_READY || '8' }}
+          AUDIT_FOCUS_MODE: ${{ github.event.inputs.focus_mode || 'auto' }}
+          AUDIT_MAX_NEW_PER_RUN: ${{ github.event.inputs.max_new_issues || vars.AUDIT_MAX_NEW_PER_RUN || '0' }}
+          AUDIT_MAX_OPEN_ISSUES: ${{ vars.AUDIT_MAX_OPEN_ISSUES || '0' }}
+          AUDIT_MAX_OPEN_READY: ${{ vars.AUDIT_MAX_OPEN_READY || '0' }}
           AUDIT_MIN_CONFIDENCE: ${{ vars.AUDIT_MIN_CONFIDENCE || '75' }}
           GEMINI_LITE_MODEL: ${{ vars.GEMINI_LITE_MODEL || '' }}
           GEMINI_STD_MODEL: ${{ vars.GEMINI_STD_MODEL || '' }}

@@ -40,6 +40,37 @@ export function createGitHubClient({
     listOpenIssues() {
       return request("GET", `/repos/${owner}/${repo}/issues?state=open&per_page=100`);
     },
+    async listAllOpenIssues({ maxPages = 10 } = {}) {
+      const all = [];
+      for (let page = 1; page <= maxPages; page++) {
+        const batch = await request(
+          "GET",
+          `/repos/${owner}/${repo}/issues?state=open&per_page=100&page=${page}`
+        );
+        if (!Array.isArray(batch) || batch.length === 0) break;
+        for (const item of batch) {
+          if (item && !item.pull_request) all.push(item);
+        }
+        if (batch.length < 100) break;
+      }
+      return all;
+    },
+    async listRecentClosedIssues({ days = 14, maxPages = 3 } = {}) {
+      const since = new Date(Date.now() - Math.max(1, days) * 24 * 60 * 60 * 1000).toISOString();
+      const all = [];
+      for (let page = 1; page <= maxPages; page++) {
+        const batch = await request(
+          "GET",
+          `/repos/${owner}/${repo}/issues?state=closed&sort=updated&direction=desc&since=${encodeURIComponent(since)}&per_page=100&page=${page}`
+        );
+        if (!Array.isArray(batch) || batch.length === 0) break;
+        for (const item of batch) {
+          if (item && !item.pull_request) all.push(item);
+        }
+        if (batch.length < 100) break;
+      }
+      return all;
+    },
     listIssueComments(issueNumber) {
       return request("GET", `/repos/${owner}/${repo}/issues/${issueNumber}/comments?per_page=100`);
     },

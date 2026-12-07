@@ -980,6 +980,7 @@ export function createEmptyMemoryState(now = new Date()) {
     updatedAt: now.toISOString(),
     lessons: structuredClone(SEED_INVARIANTS),
     auditedFiles: {},
+    reportedFindings: [],
     stats: {
       totalTokensSavedEstimate: 0,
       fileLocateCallsSkipped: 0,
@@ -999,6 +1000,7 @@ export function loadMemoryState(filePath, now = new Date()) {
           updatedAt: parsed.updatedAt || now.toISOString(),
           lessons: Array.isArray(parsed.lessons) ? parsed.lessons : [],
           auditedFiles: parsed.auditedFiles && typeof parsed.auditedFiles === "object" ? parsed.auditedFiles : {},
+          reportedFindings: Array.isArray(parsed.reportedFindings) ? parsed.reportedFindings.slice(-400) : [],
           stats: {
             totalTokensSavedEstimate: Number(parsed.stats?.totalTokensSavedEstimate) || 0,
             fileLocateCallsSkipped: Number(parsed.stats?.fileLocateCallsSkipped) || 0,
@@ -1164,17 +1166,77 @@ export function retrieveRelevantMemory(
   };
 }
 
+const MAX_REPORTED_FINDINGS = 400;
+
+/**
+ * Records a reported auto-audit finding (with target file SHA-256 hash & key symbols)
+ * in `memory.reportedFindings` so future scans never re-file duplicate issues across
+ * focus categories or after an issue is closed on unchanged code.
+ */
+export function recordReportedAuditFinding(
+  memory,
+  {
+    fp = "",
+    file = "",
+    hash = "",
+    title = "",
+    addon = "",
+    type = "bug",
+    symbols = [],
+    evidenceLines = [],
+    issueNumber = 0,
+  } = {},
+  now = new Date()
+) {
+  if (!memory || !file || !title) return null;
+  memory.reportedFindings = Array.isArray(memory.reportedFindings) ? memory.reportedFindings : [];
+  const normFile = normalizeRelPath(file);
+  const ts = now.toISOString();
+  const entry = {
+    fp: String(fp || "").toLowerCase(),
+    file: normFile,
+    hash: String(hash || ""),
+    title: String(title || "").trim().slice(0, 160),
+    addon: String(addon || ""),
+    type: String(type || "bug"),
+    symbols: [...new Set((symbols || []).map((s) => String(s || "").toLowerCase()).filter(Boolean))].slice(0, 16),
+    evidenceLines: [...new Set((evidenceLines || []).map((l) => String(l || "").trim()).filter(Boolean))].slice(0, 8),
+    issueNumber: Number(issueNumber) || 0,
+    createdAt: ts,
+  };
+
+  const existingIdx = memory.reportedFindings.findIndex(
+    (r) =>
+      (entry.fp && r.fp === entry.fp) ||
+      (entry.issueNumber > 0 && r.issueNumber === entry.issueNumber)
+  );
+  if (existingIdx >= 0) {
+    memory.reportedFindings[existingIdx] = entry;
+  } else {
+    memory.reportedFindings.push(entry);
+  }
+  if (memory.reportedFindings.length > MAX_REPORTED_FINDINGS) {
+    memory.reportedFindings = memory.reportedFindings.slice(-MAX_REPORTED_FINDINGS);
+  }
+  memory.updatedAt = ts;
+  return entry;
+}
+
 /**
  * Records SHA-256 hashes of audited files so `continuous-audit.mjs` skips unchanged files
  * for `freshnessDays` instead of re-spending free tokens auditing identical code.
+ * When `focusKey` is supplied (e.g. "PluribusRaid:bugs"), freshness is tracked per focus
+ * so a `bugs` pass does not suppress `performance` or `enhancements` passes on the same file.
  */
-export function markFilesAudited(memory, auditedEntries = [], now = new Date()) {
+export function markFilesAudited(memory, auditedEntries = [], now = new Date(), { focusKey = "" } = {}) {
   if (!memory) return;
   memory.auditedFiles = memory.auditedFiles || {};
   const ts = now.toISOString();
+  const suffix = focusKey ? `::${String(focusKey).trim().toLowerCase()}` : "";
   for (const item of auditedEntries) {
     if (!item || !item.path || !item.hash) continue;
-    memory.auditedFiles[normalizeRelPath(item.path)] = {
+    const key = `${normalizeRelPath(item.path)}${suffix}`;
+    memory.auditedFiles[key] = {
       hash: item.hash,
       lastAuditedAt: ts,
       status: item.status || "clean",
@@ -1185,16 +1247,17 @@ export function markFilesAudited(memory, auditedEntries = [], now = new Date()) 
 
 /**
  * Filters a candidate list of files for `continuous-audit.mjs`, skipping files whose current
- * SHA-256 hash matches a recent clean audit in `memory.auditedFiles`.
+ * SHA-256 hash matches a recent clean audit in `memory.auditedFiles` (scoped by `focusKey` if given).
  */
 export function filterUnauditedOrChangedFiles(
   files = [],
-  { index = null, memory = null, now = new Date(), freshnessDays = DEFAULT_AUDIT_FRESHNESS_DAYS } = {}
+  { index = null, memory = null, now = new Date(), freshnessDays = DEFAULT_AUDIT_FRESHNESS_DAYS, focusKey = "" } = {}
 ) {
   const auditedMap = memory?.auditedFiles || {};
   const indexFiles = index?.files || {};
   const freshnessMs = Math.max(1, freshnessDays) * 24 * 60 * 60 * 1000;
   const nowMs = now.getTime();
+  const suffix = focusKey ? `::${String(focusKey).trim().toLowerCase()}` : "";
 
   const due = [];
   const skipped = [];
@@ -1202,7 +1265,7 @@ export function filterUnauditedOrChangedFiles(
   for (const f of files) {
     const rel = normalizeRelPath(f.path);
     const currentHash = f.hash || indexFiles[rel]?.hash || "";
-    const prev = auditedMap[rel];
+    const prev = auditedMap[`${rel}${suffix}`];
     if (prev && currentHash && prev.hash === currentHash) {
       const prevMs = Date.parse(prev.lastAuditedAt || "");
       if (Number.isFinite(prevMs) && nowMs - prevMs < freshnessMs) {
