@@ -1,21 +1,17 @@
-name: Gemini Continuous Bug & Optimization Scanner
+name: Gemini Push Bug & Optimization Scanner
 
 on:
-  schedule:
-    # 36 scans/day (exact 40-minute spacing) covering the 12 × 3 rotation matrix:
-    # 11 individual Pluribus* plugins + 1 WholeSuite scan × 3 focus modes (bugs, performance, enhancements).
-    # Uses strict POSIX explicit comma lists (no range-step like 1-23/2) and off-peak
-    # minutes (:12, :32, :52) to avoid GitHub Actions :00/:05/:15/:30/:45 congestion spikes.
-    - cron: "12,52 0,2,4,6,8,10,12,14,16,18,20,22 * * *"
-    - cron: "32 1,3,5,7,9,11,13,15,17,19,21,23 * * *"
+  push:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       focus_addon:
-        description: "Optional: override target plugin (PluribusCore..PluribusTooltips or WholeSuite). Leave empty for automatic 12x3 rotation."
+        description: "Optional: override target plugin (PluribusCore..PluribusTooltips or WholeSuite). Leave empty to run all 36 (12x3) checks sequentially."
         required: false
         default: ""
       focus_mode:
-        description: "Scan focus mode (auto uses the 12x3 rotation matrix)"
+        description: "Scan focus mode (auto runs all 36 plugin-focus combinations sequentially)"
         required: false
         type: choice
         default: "auto"
@@ -25,8 +21,13 @@ on:
           - "performance"
           - "enhancements"
           - "all"
+      force_rescan:
+        description: "Force re-scanning unchanged files even if already cleanly audited in SHA-256 memory"
+        required: false
+        type: boolean
+        default: false
       max_new_issues:
-        description: "Optional max new issues per run (0 = unlimited, default)"
+        description: "Optional max new issues per slot (0 = unlimited, default)"
         required: false
         default: "0"
 
@@ -36,12 +37,24 @@ permissions:
 
 concurrency:
   group: pluribus-gemini-continuous-audit
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   audit:
+    # Run all 36 (12x3) checks sequentially after every push to main (skipping automated version-bump commits so it never double-runs)
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (
+        github.event_name == 'push' &&
+        github.ref == 'refs/heads/main' &&
+        !contains(github.event.head_commit.message, '[skip audit]') &&
+        !contains(github.event.head_commit.message, '[skip release]') &&
+        !contains(github.event.head_commit.message, '[skip db-release]') &&
+        !contains(github.event.head_commit.message, '[skip ci]') &&
+        github.actor != 'github-actions[bot]'
+      )
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
 
     steps:
       - name: Checkout repository
@@ -69,7 +82,7 @@ jobs:
             done
           fi
 
-      - name: Scan rotating 12x3 plugin-focus slot for bugs & optimization opportunities (free tier only)
+      - name: Run all 36 (12x3) plugin-focus bug & optimization checks sequentially (free tier only)
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -79,8 +92,10 @@ jobs:
           CODE_INDEX_FILE: ${{ github.workspace }}/.ai-state/code-index.json
           MEMORY_STATE_FILE: ${{ github.workspace }}/.ai-state/memory.json
           AUDIT_TRIGGER_EVENT: ${{ github.event_name }}
+          AUDIT_COMMIT_SHA: ${{ github.sha }}
           AUDIT_FOCUS_ADDON: ${{ github.event.inputs.focus_addon || '' }}
           AUDIT_FOCUS_MODE: ${{ github.event.inputs.focus_mode || 'auto' }}
+          AUDIT_FORCE_RESCAN: ${{ github.event.inputs.force_rescan || 'false' }}
           AUDIT_MAX_NEW_PER_RUN: ${{ github.event.inputs.max_new_issues || vars.AUDIT_MAX_NEW_PER_RUN || '0' }}
           AUDIT_MAX_OPEN_ISSUES: ${{ vars.AUDIT_MAX_OPEN_ISSUES || '0' }}
           AUDIT_MAX_OPEN_READY: ${{ vars.AUDIT_MAX_OPEN_READY || '0' }}

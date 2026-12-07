@@ -390,6 +390,7 @@ test("Continuous bug & optimization scanner runs 12x3 (36/day) rotation, uncappe
     TOTAL_DAILY_SLOTS,
     WHOLE_SUITE_TARGET,
     buildDailyAuditMatrix,
+    buildAuditRunPlan,
     selectNextAuditSlot,
     computeDueAuditSlots,
     evaluateQueueBackpressure,
@@ -719,64 +720,78 @@ test("Continuous bug & optimization scanner runs 12x3 (36/day) rotation, uncappe
   assert.deepEqual(rolled.auditFileCursors, { "PluribusCore:bugs": 4, "WholeSuite:performance": 2 });
   assert.equal(rolled.lastAuditRunAt, "2026-12-03T17:32:00.000Z");
 
-  // Missed-tick catch-up: normal 40m -> 1 slot, delayed 85m -> 2 slots, 180m -> capped at 3, manual -> 1
-  assert.equal(
-    computeDueAuditSlots({
-      lastAuditRunAt: "2026-12-06T12:00:00Z",
-      now: new Date("2026-12-06T12:42:00Z"),
-      triggerEvent: "schedule",
-    }),
-    1
-  );
-  assert.equal(
-    computeDueAuditSlots({
-      lastAuditRunAt: "2026-12-06T12:00:00Z",
-      now: new Date("2026-12-06T13:25:00Z"),
-      triggerEvent: "schedule",
-    }),
-    2
-  );
-  assert.equal(
-    computeDueAuditSlots({
-      lastAuditRunAt: "2026-12-06T12:00:00Z",
-      now: new Date("2026-12-06T15:00:00Z"),
-      triggerEvent: "schedule",
-    }),
-    3
-  );
-  assert.equal(
-    computeDueAuditSlots({
-      lastAuditRunAt: "2026-12-06T12:00:00Z",
-      now: new Date("2026-12-06T15:00:00Z"),
-      triggerEvent: "workflow_dispatch",
-    }),
-    1
-  );
+  // 6. Post-push sequential 36-check run plan + changed-file prioritization
+  const fullPlan = buildAuditRunPlan({ slotCursor: 10 });
+  assert.equal(fullPlan.length, 36);
+  assert.equal(fullPlan[0].slot, 10);
+  assert.equal(new Set(fullPlan.map((p) => p.key)).size, 36, "Full run plan must cover all 36 unique (target, focus) slots");
+  for (let i = 0; i < fullPlan.length; i++) {
+    const cur = fullPlan[i];
+    const next = fullPlan[(i + 1) % fullPlan.length];
+    assert.notEqual(cur.target, next.target);
+    assert.notEqual(cur.focus, next.focus);
+  }
+  const addonOnlyPlan = buildAuditRunPlan({ slotCursor: 4, focusAddon: "PluribusHealer", focusMode: "auto" });
+  assert.equal(addonOnlyPlan.length, 3);
+  assert.deepEqual(addonOnlyPlan.map((p) => p.focus), ["bugs", "performance", "enhancements"]);
+  assert.ok(addonOnlyPlan.every((p) => p.target === "PluribusHealer" && p.isManualOverride));
 
-  // 6. Workflow YAML schedules 36 runs/day using strict POSIX comma lists (no range-step) with exact 40-min spacing
+  const modeOnlyPlan = buildAuditRunPlan({ slotCursor: 4, focusAddon: "", focusMode: "performance" });
+  assert.equal(modeOnlyPlan.length, 12);
+  assert.ok(modeOnlyPlan.every((p) => p.focus === "performance" && p.isManualOverride));
+
+  const singleOverridePlan = buildAuditRunPlan({ slotCursor: 4, focusAddon: "PluribusCore", focusMode: "bugs" });
+  assert.equal(singleOverridePlan.length, 1);
+  assert.equal(singleOverridePlan[0].key, "PluribusCore:bugs");
+  assert.equal(singleOverridePlan[0].isManualOverride, true);
+
+  // Changed files since last audit are prioritized first in selectTargetAuditBatch
+  const prioMem = createEmptyMemoryState(new Date("2026-12-06T12:00:00Z"));
+  markFilesAudited(
+    prioMem,
+    [{ path: "PluribusCore/Z_Changed.lua", hash: "old-hash", status: "clean" }],
+    new Date("2026-12-06T11:00:00Z"),
+    { focusKey: "PluribusCore:bugs" }
+  );
+  const prioBatch = selectTargetAuditBatch(
+    [
+      { path: "PluribusCore/A_Untouched.lua", bytes: 4000, hash: "h1" },
+      { path: "PluribusCore/B_Untouched.lua", bytes: 4000, hash: "h2" },
+      { path: "PluribusCore/Z_Changed.lua", bytes: 4000, hash: "new-hash" },
+    ],
+    {
+      target: "PluribusCore",
+      focus: "bugs",
+      fileCursor: 0,
+      batchSize: 2,
+      memory: prioMem,
+      now: new Date("2026-12-06T12:00:00Z"),
+    }
+  );
+  assert.equal(prioBatch.selected[0].path, "PluribusCore/Z_Changed.lua");
+
+  assert.equal(computeDueAuditSlots({ triggerEvent: "push" }), 36);
+  assert.equal(computeDueAuditSlots({ triggerEvent: "workflow_dispatch" }), 36);
+  assert.equal(computeDueAuditSlots({ triggerEvent: "workflow_dispatch", isManualOverride: true }), 1);
+
+  // 7. Workflow YAML triggers on push to main (not cron schedule), skips bot bump commits, runs sequentially with 60m timeout & unlimited issues
   const auditWf = fs.readFileSync(path.join(REPO_ROOT, ".github", "workflows", "gemini-continuous-audit.yml"), "utf8");
-  assert.match(auditWf, /cron:\s*"12,52 0,2,4,6,8,10,12,14,16,18,20,22 \* \* \*"/);
-  assert.match(auditWf, /cron:\s*"32 1,3,5,7,9,11,13,15,17,19,21,23 \* \* \*"/);
-  assert.doesNotMatch(auditWf, /cron:[^\n]*\d+-\d+\/\d+/, "Strict POSIX cron must not use range-step syntax");
+  assert.doesNotMatch(auditWf, /^\s*schedule:/m, "Audit workflow should trigger on push instead of cron schedule");
+  assert.doesNotMatch(auditWf, /^\s*-\s*cron:/m, "Audit workflow must not contain cron entries");
+  assert.match(auditWf, /push:\s*\n\s*branches:\s*\n\s*-\s*main/);
+  assert.match(auditWf, /workflow_dispatch:/);
+  assert.match(auditWf, /cancel-in-progress:\s*true/);
+  assert.match(auditWf, /timeout-minutes:\s*60/);
+  assert.match(auditWf, /\[skip release\]/);
+  assert.match(auditWf, /\[skip db-release\]/);
+  assert.match(auditWf, /\[skip audit\]/);
+  assert.match(auditWf, /github\.actor != 'github-actions\[bot\]'/);
   assert.match(auditWf, /AUDIT_TRIGGER_EVENT:/);
+  assert.match(auditWf, /AUDIT_COMMIT_SHA:/);
+  assert.match(auditWf, /AUDIT_FORCE_RESCAN:/);
   assert.match(auditWf, /AUDIT_MAX_NEW_PER_RUN:.*'0'/);
   assert.match(auditWf, /AUDIT_MAX_OPEN_ISSUES:.*'0'/);
   assert.match(auditWf, /AUDIT_MAX_OPEN_READY:.*'0'/);
-
-  // Verify the two explicit crons mathematically expand to 36 timestamps spaced exactly 40 minutes apart
-  const minuteStamps = [];
-  for (const h of [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22]) {
-    minuteStamps.push(h * 60 + 12, h * 60 + 52);
-  }
-  for (const h of [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23]) {
-    minuteStamps.push(h * 60 + 32);
-  }
-  minuteStamps.sort((a, b) => a - b);
-  assert.equal(minuteStamps.length, 36);
-  for (let i = 0; i < minuteStamps.length; i++) {
-    const next = i + 1 < minuteStamps.length ? minuteStamps[i + 1] : minuteStamps[0] + 1440;
-    assert.equal(next - minuteStamps[i], 40, `Expected exact 40-min interval at index ${i}`);
-  }
 });
 
 test("Model JSON parser, output token caps, and transient 503 classifier work cleanly", () => {

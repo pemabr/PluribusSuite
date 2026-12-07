@@ -1,19 +1,20 @@
 #!/usr/bin/env node
 /**
- * Autonomous Periodic Bug & Optimization Discovery Scanner ("Continuous Development")
+ * Autonomous Post-Push Bug & Optimization Discovery Scanner
  *
- * Runs 36 times/day (every 40 minutes) across a deterministic 12 × 3 matrix:
+ * Runs all 36 checks sequentially after every push to `main` across a deterministic 12 × 3 matrix:
  *   - 12 targets: all 11 individual Pluribus* plugins + 1 whole-picture `WholeSuite` scan
  *   -  3 focus modes: `bugs`, `performance`, `enhancements`
- *   - Every consecutive scan switches BOTH plugin target and focus mode; all 36 unique
- *     `(target, focus)` pairs execute once per day.
+ *   - Every consecutive check switches BOTH plugin target and focus mode; all 36 unique
+ *     `(target, focus)` pairs execute one after another per push.
  *
  * Using ONLY the free-tier Gemini quota:
- *  1. Selects the next `(target, focus)` slot via a persistent cursor (`budget.json`),
- *     with per-slot file cursors and per-focus SHA-256 freshness (`memory.json`).
+ *  1. Builds the ordered 36-slot sweep starting from the persistent `auditSlotCursor` (`budget.json`),
+ *     with per-slot file cursors and per-focus SHA-256 freshness (`memory.json`) so unchanged files
+ *     spend 0 API tokens while modified files are prioritized first.
  *  2. Loads ALL open GitHub issues (paginated), recent closed issues, and the persistent
  *     `reportedFindings` ledger, passing a compact anti-duplicate digest into Gemini AND
- *     enforcing multi-signal structural + semantic deduplication before issue creation.
+ *     enforcing multi-signal structural + semantic deduplication across all 36 sequential checks.
  *  3. Runs static WoW 1.60.1 simulator performance telemetry + Gemini code analysis.
  *  4. Creates cleanly labeled `source:auto-audit` + `status:triaged` GitHub issues for
  *     every verified non-duplicate finding (no artificial issue cap by default).
@@ -194,21 +195,97 @@ export function selectNextAuditSlot(slotCursor = 0, { focusAddon = "", focusMode
 }
 
 /**
- * Computes how many 40-minute rotation slots are due on this run.
- * On normal scheduled runs (~40 min apart) or manual dispatches, returns 1.
- * When GitHub Actions delays or drops scheduled cron ticks, catches up to `maxCatchupSlots`
- * slots in one run so the full 36-scan/day cadence stays on track.
+ * Builds the ordered list of `(target, focus)` checks to run sequentially in one sweep.
+ * - Default (push or manual dispatch with no overrides): runs ALL 36 unique (12 targets × 3 focus modes)
+ *   checks one after another, starting from `slotCursor` so any previously paused sweep resumes cleanly.
+ * - Manual `focusAddon` only: runs all 3 focus modes sequentially for that plugin.
+ * - Manual `focusMode` only: runs all 12 targets sequentially with that focus mode.
+ * - Both `focusAddon` and `focusMode`: runs that single targeted check.
+ */
+export function buildAuditRunPlan({
+  slotCursor = 0,
+  focusAddon = "",
+  focusMode = "auto",
+} = {}) {
+  const matrix = buildDailyAuditMatrix();
+  const total = matrix.length;
+  const normalizedCursor = ((Math.floor(Number(slotCursor) || 0) % total) + total) % total;
+
+  const rawTarget = String(focusAddon || "").trim();
+  const rawMode = String(focusMode || "").trim().toLowerCase();
+
+  const hasManualTarget = Boolean(rawTarget && rawTarget.toLowerCase() !== "auto");
+  const hasManualFocus = Boolean(rawMode && rawMode !== "auto" && (AUDIT_FOCUS_MODES.includes(rawMode) || rawMode === "all"));
+
+  if (!hasManualTarget && !hasManualFocus) {
+    const plan = [];
+    for (let i = 0; i < total; i++) {
+      const idx = (normalizedCursor + i) % total;
+      const base = matrix[idx];
+      plan.push({
+        ...base,
+        nextSlotCursor: (idx + 1) % total,
+        isManualOverride: false,
+      });
+    }
+    return plan;
+  }
+
+  if (hasManualTarget && hasManualFocus) {
+    const single = selectNextAuditSlot(normalizedCursor, { focusAddon: rawTarget, focusMode: rawMode });
+    return [{ ...single, slotNumber: 1, totalSlots: 1 }];
+  }
+
+  if (hasManualTarget) {
+    const canonical = AUDIT_TARGETS.find((t) => t.toLowerCase() === rawTarget.toLowerCase()) || rawTarget;
+    return AUDIT_FOCUS_MODES.map((focus, idx) => ({
+      slot: idx,
+      slotNumber: idx + 1,
+      totalSlots: AUDIT_FOCUS_MODES.length,
+      target: canonical,
+      focus,
+      key: `${canonical}:${focus}`,
+      nextSlotCursor: normalizedCursor,
+      isManualOverride: true,
+    }));
+  }
+
+  // hasManualFocus only
+  return AUDIT_TARGETS.map((target, idx) => ({
+    slot: idx,
+    slotNumber: idx + 1,
+    totalSlots: AUDIT_TARGETS.length,
+    target,
+    focus: rawMode,
+    key: `${target}:${rawMode}`,
+    nextSlotCursor: normalizedCursor,
+    isManualOverride: true,
+  }));
+}
+
+/**
+ * Computes how many audit slots are due on this run.
+ * - On `push` (or `release` / default full-sweep manual dispatch without overrides), runs all 36 (12 × 3) slots sequentially.
+ * - On explicit manual overrides, returns 1.
+ * - Legacy `schedule` triggers still support 40-min missed-tick catch-up if invoked directly.
  */
 export function computeDueAuditSlots({
   lastAuditRunAt = null,
   now = new Date(),
-  triggerEvent = "schedule",
+  triggerEvent = "push",
   isManualOverride = false,
   slotIntervalMinutes = 40,
   maxCatchupSlots = 3,
 } = {}) {
-  if (isManualOverride || String(triggerEvent || "").toLowerCase() !== "schedule") {
+  if (isManualOverride) {
     return 1;
+  }
+  const ev = String(triggerEvent || "push").toLowerCase();
+  if (ev === "push" || ev === "release" || ev === "workflow_dispatch") {
+    return TOTAL_DAILY_SLOTS;
+  }
+  if (ev !== "schedule") {
+    return TOTAL_DAILY_SLOTS;
   }
   const prevMs = lastAuditRunAt ? Date.parse(lastAuditRunAt) : NaN;
   if (!Number.isFinite(prevMs)) return 1;
@@ -717,6 +794,10 @@ export function selectTargetAuditBatch(
     return { selected: [], nextCursor: fileCursor, skipped, totalTargetFiles: targetFiles.length };
   }
 
+  // Prioritize files whose SHA-256 hash changed since their last audit so push edits are scanned immediately
+  const changedDue = due.filter((f) => f.changed).sort((a, b) => a.path.localeCompare(b.path));
+  const unchangedDue = due.filter((f) => !f.changed);
+
   if (target === WHOLE_SUITE_TARGET) {
     // Group due files by top-level bucket (addon name or "tools")
     const buckets = new Map();
@@ -730,13 +811,29 @@ export function selectTargetAuditBatch(
     const pickedPaths = new Set();
     let chars = 0;
 
+    // Seed with up to 2 changed files from distinct buckets first
+    const seenChangedBuckets = new Set();
+    for (const cf of changedDue) {
+      if (selected.length >= Math.min(2, batchSize)) break;
+      const b = cf.path.split("/")[0] || "other";
+      if (seenChangedBuckets.has(b)) continue;
+      const est = Math.min(Number(cf.bytes) || 0, 40_000);
+      if (selected.length > 0 && chars + est > maxBatchChars) continue;
+      selected.push(cf);
+      pickedPaths.add(cf.path);
+      seenChangedBuckets.add(b);
+      chars += est;
+    }
+
     // Anchor with 1 PluribusCore shared hub file when available
-    if (buckets.has("PluribusCore")) {
+    if (selected.length < batchSize && buckets.has("PluribusCore") && !seenChangedBuckets.has("PluribusCore")) {
       const coreList = buckets.get("PluribusCore");
       const corePick = coreList[((Number(fileCursor) || 0) % coreList.length + coreList.length) % coreList.length];
-      selected.push(corePick);
-      pickedPaths.add(corePick.path);
-      chars += Math.min(Number(corePick.bytes) || 0, 40_000);
+      if (corePick && !pickedPaths.has(corePick.path)) {
+        selected.push(corePick);
+        pickedPaths.add(corePick.path);
+        chars += Math.min(Number(corePick.bytes) || 0, 40_000);
+      }
     }
 
     const otherBuckets = bucketNames.filter((b) => b !== "PluribusCore");
@@ -759,7 +856,7 @@ export function selectTargetAuditBatch(
 
     // Backfill if fewer than batchSize buckets were due
     if (selected.length < batchSize) {
-      for (const f of due) {
+      for (const f of [...changedDue, ...unchangedDue]) {
         if (selected.length >= batchSize) break;
         if (pickedPaths.has(f.path)) continue;
         const est = Math.min(Number(f.bytes) || 0, 40_000);
@@ -776,6 +873,30 @@ export function selectTargetAuditBatch(
       skipped,
       totalTargetFiles: targetFiles.length,
     };
+  }
+
+  if (changedDue.length > 0) {
+    const selected = [];
+    let chars = 0;
+    for (const cf of changedDue) {
+      if (selected.length >= batchSize) break;
+      const est = Math.min(Number(cf.bytes) || 0, 45_000);
+      if (selected.length > 0 && chars + est > maxBatchChars) continue;
+      selected.push(cf);
+      chars += est;
+    }
+    let nextCursor = fileCursor;
+    if (selected.length < batchSize && unchangedDue.length > 0) {
+      const rem = selectRotatingAuditBatch(unchangedDue, {
+        cursor: fileCursor,
+        batchSize: batchSize - selected.length,
+        maxBatchChars: Math.max(24_000, maxBatchChars - chars),
+        focusAddon: "",
+      });
+      selected.push(...rem.selected);
+      nextCursor = rem.nextCursor;
+    }
+    return { selected, nextCursor, skipped, totalTargetFiles: targetFiles.length };
   }
 
   const { selected, nextCursor } = selectRotatingAuditBatch(due, {
@@ -1174,9 +1295,11 @@ async function main() {
   const budgetFile = process.env.BUDGET_STATE_FILE || path.resolve(".ai-state/budget.json");
   const codeIndexFile = process.env.CODE_INDEX_FILE || path.resolve(".ai-state/code-index.json");
   const memoryStateFile = process.env.MEMORY_STATE_FILE || path.resolve(".ai-state/memory.json");
-  const triggerEvent = String(process.env.AUDIT_TRIGGER_EVENT || "schedule").trim().toLowerCase();
+  const triggerEvent = String(process.env.AUDIT_TRIGGER_EVENT || "push").trim().toLowerCase();
+  const commitSha = String(process.env.AUDIT_COMMIT_SHA || "").trim().slice(0, 12);
   const focusAddon = String(process.env.AUDIT_FOCUS_ADDON || "").trim();
   const focusMode = String(process.env.AUDIT_FOCUS_MODE || "auto").trim().toLowerCase();
+  const forceRescan = String(process.env.AUDIT_FORCE_RESCAN || "false").trim().toLowerCase() === "true";
   const maxOpenAudit = parseOptionalLimit(process.env.AUDIT_MAX_OPEN_ISSUES, DEFAULT_MAX_OPEN_AUDIT_ISSUES);
   const maxOpenReady = parseOptionalLimit(process.env.AUDIT_MAX_OPEN_READY, DEFAULT_MAX_OPEN_READY_QUEUE);
   const maxNewPerRun = parseOptionalLimit(process.env.AUDIT_MAX_NEW_PER_RUN, DEFAULT_MAX_NEW_ISSUES_PER_RUN);
@@ -1184,10 +1307,31 @@ async function main() {
 
   const catalog = getModelCatalog(process.env);
   const now = new Date();
+  const runStartMs = Date.now();
+  const MAX_RUN_MS = 52 * 60_000; // Leave clean margin before 60-min workflow timeout to persist .ai-state
   const budgetState = loadBudgetState(budgetFile, now, catalog);
   let codeIndex = loadCodeIndex(codeIndexFile);
   const memoryState = loadMemoryState(memoryStateFile, now);
   const runSavings = { tokensSaved: 0, unchangedFilesSkipped: 0 };
+
+  let cancelled = false;
+  const onSignal = (sig) => {
+    console.warn(`[Push Audit] Received ${sig}; finishing current step and persisting state...`);
+    cancelled = true;
+  };
+  process.on("SIGTERM", onSignal);
+  process.on("SIGINT", onSignal);
+
+  const sweepStats = {
+    planned: 0,
+    executedApi: 0,
+    skippedUnchanged: 0,
+    deferredOrErrored: 0,
+    issuesCreated: 0,
+    pausedReason: "",
+  };
+  const findingDetails = [];
+  const compactSlotRows = [];
 
   try {
     const indexUpdate = buildOrUpdateCodeIndex(REPO_ROOT, codeIndex, now);
@@ -1196,23 +1340,15 @@ async function main() {
       `[Index] ${indexUpdate.stats.totalFiles} files indexed (${indexUpdate.stats.reused} reused via SHA-256, ${indexUpdate.stats.reindexed} updated).`
     );
 
-    const previewSlot = selectNextAuditSlot(budgetState.auditSlotCursor || 0, {
+    const runPlan = buildAuditRunPlan({
+      slotCursor: budgetState.auditSlotCursor || 0,
       focusAddon,
       focusMode,
     });
-    const slotsToRun = computeDueAuditSlots({
-      lastAuditRunAt: budgetState.lastAuditRunAt,
-      now,
-      triggerEvent,
-      isManualOverride: previewSlot.isManualOverride,
-      slotIntervalMinutes: 40,
-      maxCatchupSlots: 3,
-    });
-    if (slotsToRun > 1) {
-      console.log(
-        `[Continuous Audit] Catch-up mode active (${slotsToRun} due 40-min slots since ${budgetState.lastAuditRunAt}).`
-      );
-    }
+    sweepStats.planned = runPlan.length;
+    console.log(
+      `[Push Audit] Trigger=${triggerEvent}${commitSha ? ` (${commitSha})` : ""} · Executing ${runPlan.length} check(s) sequentially${forceRescan ? " (force_rescan=true)" : ""}.`
+    );
 
     const gh = createGitHubClient();
     const openIssues = await gh.listAllOpenIssues();
@@ -1247,15 +1383,24 @@ async function main() {
     }
 
     let aiClient = null;
-    const slotSummaries = [];
+    let madeApiCallPreviously = false;
+    let consecutiveTransientErrors = 0;
 
-    for (let passIdx = 0; passIdx < slotsToRun; passIdx++) {
-      const slotInfo = selectNextAuditSlot(budgetState.auditSlotCursor || 0, {
-        focusAddon,
-        focusMode,
-      });
+    for (let passIdx = 0; passIdx < runPlan.length; passIdx++) {
+      const slotInfo = runPlan[passIdx];
+
+      if (cancelled) {
+        sweepStats.pausedReason = `Cancelled cleanly after ${passIdx}/${runPlan.length} checks`;
+        break;
+      }
+      if (Date.now() - runStartMs >= MAX_RUN_MS) {
+        sweepStats.pausedReason = `Reached 52-min run budget after ${passIdx}/${runPlan.length} checks; remaining checks resume next push`;
+        console.log(`[Push Audit] ${sweepStats.pausedReason}`);
+        break;
+      }
+
       console.log(
-        `[Continuous Audit] Pass ${passIdx + 1}/${slotsToRun} · Slot ${slotInfo.slotNumber}/${slotInfo.totalSlots} -> target=${slotInfo.target}, focus=${slotInfo.focus}${slotInfo.isManualOverride ? " (manual override)" : ""}`
+        `[Push Audit] Check ${passIdx + 1}/${runPlan.length} · Slot ${slotInfo.slotNumber}/${slotInfo.totalSlots} -> target=${slotInfo.target}, focus=${slotInfo.focus}${slotInfo.isManualOverride ? " (manual override)" : ""}`
       );
 
       const bp = evaluateQueueBackpressure(openIssues, {
@@ -1263,10 +1408,8 @@ async function main() {
         maxOpenReadyQueue: maxOpenReady,
       });
       if (!bp.shouldScan) {
-        console.log(`[Continuous Audit] Skipping scan: ${bp.reason}`);
-        slotSummaries.push(
-          `### Continuous Audit [${slotInfo.slotNumber}/${slotInfo.totalSlots} · ${slotInfo.target} · ${slotInfo.focus}]: Skipped (Backpressure)\n- ${bp.reason}`
-        );
+        console.log(`[Push Audit] Skipping remaining checks: ${bp.reason}`);
+        sweepStats.pausedReason = bp.reason;
         break;
       }
 
@@ -1282,7 +1425,7 @@ async function main() {
         index: codeIndex,
         memory: memoryState,
         now,
-        skipFreshness: slotInfo.isManualOverride,
+        skipFreshness: slotInfo.isManualOverride || forceRescan,
       });
 
       if (skipped.length > 0) {
@@ -1293,26 +1436,25 @@ async function main() {
           unchangedFilesSkipped: skipped.length,
           tokensSaved: estSaved,
         });
-        console.log(
-          `[Memory] Skipping ${skipped.length} unchanged file(s) already audited for ${slotInfo.key} (~${estSaved} est. tokens saved).`
-        );
       }
 
       if (selected.length === 0) {
         if (!slotInfo.isManualOverride) {
           budgetState.auditSlotCursor = slotInfo.nextSlotCursor;
         }
-        console.log(
-          `[Continuous Audit] All ${totalTargetFiles} file(s) for ${slotInfo.key} are unchanged since last clean audit — 0 API tokens spent.`
-        );
-        slotSummaries.push(
-          `### Continuous Audit [${slotInfo.slotNumber}/${slotInfo.totalSlots} · ${slotInfo.target} · ${slotInfo.focus}]: Fresh & Unchanged (0 Tokens Spent)\n- Skipped ${skipped.length}/${totalTargetFiles} unchanged file(s) via per-focus SHA-256 audit memory.`
+        sweepStats.skippedUnchanged++;
+        compactSlotRows.push(
+          `| ${passIdx + 1}/${runPlan.length} | \`${slotInfo.target}\` | \`${slotInfo.focus}\` | Unchanged (${skipped.length}/${totalTargetFiles} skipped, 0 tokens) | 0 |`
         );
         continue;
       }
 
-      if (passIdx > 0 && aiClient) {
-        await new Promise((resolve) => setTimeout(resolve, 3000));
+      if (madeApiCallPreviously) {
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+        if (cancelled) {
+          sweepStats.pausedReason = `Cancelled cleanly after ${passIdx}/${runPlan.length} checks`;
+          break;
+        }
       }
 
       const perFileMaxChars = Math.max(24_000, Math.floor(110_000 / Math.max(1, selected.length)));
@@ -1354,38 +1496,74 @@ async function main() {
       });
 
       if (!aiClient) aiClient = createGeminiClient();
-      const res = await generateWithBudget({
-        ai: aiClient,
-        budgetState,
-        task: "continuous_audit",
-        priority: "low",
-        complexity: slotInfo.target === WHOLE_SUITE_TARGET ? 4 : 3,
-        systemInstruction: [
-          "You are an autonomous principal engineer continuously auditing the Pluribus WoW Addon Suite (Warcraft Forever 1.60.1, Interface 16001, Lua 5.1).",
-          buildFocusInstruction(slotInfo.target, slotInfo.focus),
-          "STRICT QUALITY & ANTI-DUPLICATE BAR:",
-          "1. Only emit findings with confidence >= 75 that represent genuine, verifiable bugs or meaningful optimizations/improvements.",
-          "2. NEVER emit cosmetic style nits, variable renames, comment-only changes, or speculative rewrites.",
-          "3. NEVER suggest editing PluribusDB/ or PluribusNavigation/Data/ExtractedNavMesh.lua (generated locally).",
-          "4. NEVER suggest hooking OnMouseDown/OnMouseUp on WorldMapFrame.ScrollContainer.Child.",
-          "5. If the scanned files are clean and have no meaningful new issues, return findings: [].",
-          "6. Report EVERY genuinely distinct, verifiable finding you discover (no artificial count cap), but NEVER duplicate or rephrase any issue listed in EXISTING / RECENTLY REPORTED ISSUES, and NEVER emit two findings for the same root cause.",
-        ].join("\n"),
-        contents: [
-          `Audit Slot: ${slotInfo.slotNumber}/${slotInfo.totalSlots} · Target: ${slotInfo.target} · Focus: ${slotInfo.focus}`,
-          simTelemetry,
-          memoryCtx.markdown || "",
-          existingIssuesCtx,
-          ...extraScopeContext,
-          `Scanned Batch (${selected.map((f) => f.path).join(", ")}):`,
-          filesContent,
-        ]
-          .filter(Boolean)
-          .join("\n\n"),
-        responseSchema: AUDIT_SCHEMA,
-        timeoutMs: 6 * 60_000,
-      });
+      let res;
+      try {
+        madeApiCallPreviously = true;
+        res = await generateWithBudget({
+          ai: aiClient,
+          budgetState,
+          task: "continuous_audit",
+          priority: "low",
+          complexity: slotInfo.target === WHOLE_SUITE_TARGET ? 4 : 3,
+          systemInstruction: [
+            "You are an autonomous principal engineer auditing the Pluribus WoW Addon Suite (Warcraft Forever 1.60.1, Interface 16001, Lua 5.1).",
+            buildFocusInstruction(slotInfo.target, slotInfo.focus),
+            "STRICT QUALITY & ANTI-DUPLICATE BAR:",
+            "1. Only emit findings with confidence >= 75 that represent genuine, verifiable bugs or meaningful optimizations/improvements.",
+            "2. NEVER emit cosmetic style nits, variable renames, comment-only changes, or speculative rewrites.",
+            "3. NEVER suggest editing PluribusDB/ or PluribusNavigation/Data/ExtractedNavMesh.lua (generated locally).",
+            "4. NEVER suggest hooking OnMouseDown/OnMouseUp on WorldMapFrame.ScrollContainer.Child.",
+            "5. If the scanned files are clean and have no meaningful new issues, return findings: [].",
+            "6. Report EVERY genuinely distinct, verifiable finding you discover (no artificial count cap), but NEVER duplicate or rephrase any issue listed in EXISTING / RECENTLY REPORTED ISSUES, and NEVER emit two findings for the same root cause.",
+          ].join("\n"),
+          contents: [
+            `Audit Check: ${passIdx + 1}/${runPlan.length} (Slot ${slotInfo.slotNumber}/${slotInfo.totalSlots}) · Target: ${slotInfo.target} · Focus: ${slotInfo.focus}`,
+            simTelemetry,
+            memoryCtx.markdown || "",
+            existingIssuesCtx,
+            ...extraScopeContext,
+            `Scanned Batch (${selected.map((f) => f.path).join(", ")}):`,
+            filesContent,
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
+          responseSchema: AUDIT_SCHEMA,
+          timeoutMs: 4 * 60_000,
+        });
+        consecutiveTransientErrors = 0;
+      } catch (slotErr) {
+        if (slotErr?.code === "BUDGET_EXHAUSTED") {
+          sweepStats.pausedReason = `Daily free-tier quota exhausted at check ${passIdx + 1}/${runPlan.length} (${slotInfo.key}); resumes automatically on next push after PT midnight`;
+          console.log(`[Push Audit] ${sweepStats.pausedReason}`);
+          break;
+        }
+        if (isTransientUnavailableError(slotErr)) {
+          consecutiveTransientErrors++;
+          sweepStats.deferredOrErrored++;
+          console.warn(
+            `[Push Audit] Transient 503 on ${slotInfo.key} (${consecutiveTransientErrors}/3): ${slotErr.message}`
+          );
+          compactSlotRows.push(
+            `| ${passIdx + 1}/${runPlan.length} | \`${slotInfo.target}\` | \`${slotInfo.focus}\` | Deferred (API 503) | 0 |`
+          );
+          if (consecutiveTransientErrors >= 3) {
+            sweepStats.pausedReason = `Gemini API temporarily unavailable (3 consecutive 503s at check ${passIdx + 1}/${runPlan.length})`;
+            break;
+          }
+          continue;
+        }
+        if (slotErr?.code === "INVALID_MODEL_JSON" || slotErr?.code === "CALL_TIMEOUT") {
+          sweepStats.deferredOrErrored++;
+          console.warn(`[Push Audit] Non-fatal slot error on ${slotInfo.key} (${slotErr.code}): ${slotErr.message}`);
+          compactSlotRows.push(
+            `| ${passIdx + 1}/${runPlan.length} | \`${slotInfo.target}\` | \`${slotInfo.focus}\` | Skipped (${slotErr.code}) | 0 |`
+          );
+          continue;
+        }
+        throw slotErr;
+      }
 
+      sweepStats.executedApi++;
       if (!slotInfo.isManualOverride) {
         budgetState.auditSlotCursor = slotInfo.nextSlotCursor;
       }
@@ -1417,6 +1595,7 @@ async function main() {
         await ensureAuditLabels(gh, payload.labels);
         const created = await gh.createIssue(payload.title, payload.body, payload.labels);
         createdIssues.push({ number: created.number, title: payload.title, priority: finding.priority });
+        sweepStats.issuesCreated++;
         openIssues.push({
           number: created.number,
           title: payload.title,
@@ -1438,7 +1617,7 @@ async function main() {
           },
           now
         );
-        console.log(`[Continuous Audit] Created issue #${created.number}: ${payload.title}`);
+        console.log(`[Push Audit] Created issue #${created.number}: ${payload.title}`);
       }
 
       const findingFileSet = new Set(curated.map((c) => c.file));
@@ -1456,47 +1635,60 @@ async function main() {
       budgetState.runsToday = (budgetState.runsToday || 0) + 1;
 
       const dedupFilteredCount = Math.max(0, rawFindings.length - curated.length);
-      slotSummaries.push(
-        [
-          `### Continuous Audit Complete [${slotInfo.slotNumber}/${slotInfo.totalSlots} · ${slotInfo.target} · ${slotInfo.focus}]`,
-          `- **Scanned files (${selected.length}):** ${selected.map((f) => `\`${f.path}\``).join(", ")}`,
-          `- **Model used:** \`${res.model} (${res.thinkingLevel})\` (free tier)`,
-          `- **Findings created:** ${createdIssues.length} (from ${rawFindings.length} raw candidate(s); ${dedupFilteredCount} filtered as duplicate/low-confidence/invalid; issue cap: ${effectiveMaxResults > 0 ? effectiveMaxResults : "unlimited"})`,
-          ...createdIssues.map((i) => `  - #${i.number}: ${i.title} (\`${i.priority}\`)`),
-          res.parsed?.summary ? `- **Audit summary:** ${res.parsed.summary}` : "",
-        ]
-          .filter(Boolean)
-          .join("\n")
+      compactSlotRows.push(
+        `| ${passIdx + 1}/${runPlan.length} | \`${slotInfo.target}\` | \`${slotInfo.focus}\` | Scanned ${selected.length} file(s) via \`${res.model}\` (${dedupFilteredCount} filtered) | ${createdIssues.length} |`
       );
+      if (createdIssues.length > 0) {
+        findingDetails.push(
+          [
+            `#### [${slotInfo.slotNumber}/${slotInfo.totalSlots} · ${slotInfo.target} · ${slotInfo.focus}] (${createdIssues.length} new issue${createdIssues.length === 1 ? "" : "s"})`,
+            ...createdIssues.map((i) => `- #${i.number}: ${i.title} (\`${i.priority}\`)`),
+            res.parsed?.summary ? `> ${res.parsed.summary}` : "",
+          ]
+            .filter(Boolean)
+            .join("\n")
+        );
+      }
     }
 
-    budgetState.lastAuditRunAt = now.toISOString();
-    appendSummary(
-      [
-        ...slotSummaries,
-        "",
-        formatBudgetMarkdown(budgetState, now, catalog),
-        "",
-        formatMemoryIndexMarkdown(codeIndex, memoryState, runSavings),
-      ]
-        .filter(Boolean)
-        .join("\n")
-    );
+    budgetState.lastAuditRunAt = new Date().toISOString();
+    const summaryLines = [
+      `### Post-Push Bug & Optimization Sweep${commitSha ? ` (\`${commitSha}\`)` : ""}`,
+      `- **Checks planned:** ${sweepStats.planned} · **Scanned via Gemini:** ${sweepStats.executedApi} · **Skipped (unchanged, 0 tokens):** ${sweepStats.skippedUnchanged} · **Deferred/Error:** ${sweepStats.deferredOrErrored}`,
+      `- **New issues created:** **${sweepStats.issuesCreated}**`,
+      sweepStats.pausedReason ? `- **Status:** Paused — ${sweepStats.pausedReason}` : "- **Status:** Complete (all planned checks finished)",
+      "",
+      ...(findingDetails.length > 0 ? ["### New Findings Opened", ...findingDetails, ""] : []),
+      "<details><summary>Per-Check Breakdown (" + compactSlotRows.length + " checks)</summary>",
+      "",
+      "| Check | Target | Focus | Result | New Issues |",
+      "| :---: | :--- | :--- | :--- | :---: |",
+      ...compactSlotRows,
+      "",
+      "</details>",
+      "",
+      formatBudgetMarkdown(budgetState, new Date(), catalog),
+      "",
+      formatMemoryIndexMarkdown(codeIndex, memoryState, runSavings),
+    ];
+    appendSummary(summaryLines.join("\n"));
   } catch (err) {
     if (err?.code === "BUDGET_EXHAUSTED") {
-      console.log("[Continuous Audit] Free-tier daily quota exhausted; will resume automatically after PT midnight.");
-      appendSummary(`### Continuous Audit: Paused (Daily Free Quota Exhausted)\n${formatBudgetMarkdown(budgetState, now, catalog)}`);
+      console.log("[Push Audit] Free-tier daily quota exhausted; will resume automatically after PT midnight.");
+      appendSummary(`### Post-Push Audit: Paused (Daily Free Quota Exhausted)\n${formatBudgetMarkdown(budgetState, new Date(), catalog)}`);
       return;
     }
     if (isTransientUnavailableError(err)) {
-      console.warn(`[Continuous Audit] Gemini API temporarily unavailable (503/high demand): ${err.message}; exiting cleanly.`);
+      console.warn(`[Push Audit] Gemini API temporarily unavailable (503/high demand): ${err.message}; exiting cleanly.`);
       appendSummary(
-        `### Continuous Audit: Deferred (Gemini API Temporarily Unavailable / 503)\n- Will resume cleanly on the next scheduled audit sweep.\n\n${formatBudgetMarkdown(budgetState, now, catalog)}`
+        `### Post-Push Audit: Deferred (Gemini API Temporarily Unavailable / 503)\n- Will resume cleanly on the next push.\n\n${formatBudgetMarkdown(budgetState, new Date(), catalog)}`
       );
       return;
     }
     throw err;
   } finally {
+    process.off("SIGTERM", onSignal);
+    process.off("SIGINT", onSignal);
     saveBudgetState(budgetFile, budgetState, new Date());
     saveCodeIndex(codeIndexFile, codeIndex, new Date());
     saveMemoryState(memoryStateFile, memoryState, new Date());

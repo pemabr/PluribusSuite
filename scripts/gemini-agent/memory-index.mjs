@@ -1273,7 +1273,8 @@ export function filterUnauditedOrChangedFiles(
         continue;
       }
     }
-    due.push({ ...f, hash: currentHash });
+    const changed = Boolean(prev && prev.hash && currentHash && prev.hash !== currentHash);
+    due.push({ ...f, hash: currentHash, changed });
   }
 
   return { due, skipped };
