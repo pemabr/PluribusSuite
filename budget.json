@@ -1,7 +1,7 @@
 {
   "version": 1,
   "pacificDay": "2026-12-07",
-  "updatedAt": "2026-12-07T10:29:29.024Z",
+  "updatedAt": "2026-12-07T11:39:55.873Z",
   "models": {
     "gemini-3.1-flash-lite": {
       "requestsToday": 45,
@@ -9,20 +9,7 @@
       "outputTokensToday": 18896,
       "thoughtTokensToday": 275805,
       "totalTokensToday": 1478790,
-      "recentCalls": [
-        {
-          "ts": 1796639318410,
-          "tokens": 17771
-        },
-        {
-          "ts": 1796639340136,
-          "tokens": 26880
-        },
-        {
-          "ts": 1796639364565,
-          "tokens": 37634
-        }
-      ],
+      "recentCalls": [],
       "cooldownUntil": 0,
       "dailyExhausted": false,
       "observedDailyCap": null,
@@ -34,16 +21,7 @@
       "outputTokensToday": 2854,
       "thoughtTokensToday": 20238,
       "totalTokensToday": 146550,
-      "recentCalls": [
-        {
-          "ts": 1796638035726,
-          "tokens": 31170
-        },
-        {
-          "ts": 1796638067989,
-          "tokens": 40953
-        }
-      ],
+      "recentCalls": [],
       "cooldownUntil": 0,
       "dailyExhausted": true,
       "observedDailyCap": 4,
@@ -122,5 +100,5 @@
     "PluribusNavigation:performance": 5,
     "PluribusRaid:enhancements": 4
   },
-  "lastAuditRunAt": "2026-12-07T10:29:29.020Z"
+  "lastAuditRunAt": "2026-12-07T11:39:55.868Z"
 }
