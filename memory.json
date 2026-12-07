@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-07T00:57:56.321Z",
+  "updatedAt": "2026-12-07T09:27:50.167Z",
   "lessons": [
     {
       "id": "inv-lua51",
@@ -202,9 +202,99 @@
       "hash": "cdd2d11a55d8c50830aead304f1c3ea42266161e6c0f6aac8373d343ac264cbc",
       "lastAuditedAt": "2026-12-07T00:56:55.265Z",
       "status": "clean"
+    },
+    "PluribusCore/Hive/HiveNetworkDB.lua::pluribusdb:performance": {
+      "hash": "b3d77e8bdf5114f2c7e1a1b7489edb83f1116f922924d7cba119fbade91be1cf",
+      "lastAuditedAt": "2026-12-07T09:27:12.470Z",
+      "status": "findings_opened"
+    },
+    "tools/datadump_importer.py::pluribusdb:performance": {
+      "hash": "f081be1ef4c08d38e365ffece5fe89c09c48794caafd48fa93c77ccc644be861",
+      "lastAuditedAt": "2026-12-07T09:27:12.470Z",
+      "status": "findings_opened"
+    },
+    "tools/dbm_builder.py::pluribusdb:performance": {
+      "hash": "4536c89dfba2f65256cc525b3173b184d2ae66bbf2d3e41b273dc64b6fc516bd",
+      "lastAuditedAt": "2026-12-07T09:27:12.470Z",
+      "status": "clean"
+    },
+    "tools/push_local_db.py::pluribusdb:performance": {
+      "hash": "de8f2c38e08c800985d51552baf97411b18f660559bb463741c9f8814d7e325f",
+      "lastAuditedAt": "2026-12-07T09:27:12.470Z",
+      "status": "clean"
     }
   },
-  "reportedFindings": [],
+  "reportedFindings": [
+    {
+      "fp": "pluribuscore:pluribuscore/hive/hivenetworkdb-lua:performance:unthrottled-dbver-delta-broadcasts-and-dbreq-responses-can-flood",
+      "file": "PluribusCore/Hive/HiveNetworkDB.lua",
+      "hash": "b3d77e8bdf5114f2c7e1a1b7489edb83f1116f922924d7cba119fbade91be1cf",
+      "title": "Unthrottled DBVER delta broadcasts and DBREQ responses can flood guild comms",
+      "addon": "PluribusCore",
+      "type": "performance",
+      "symbols": [
+        "store.revision",
+        "revision",
+        "lastpeerbroadcast",
+        "sendrecentdelta",
+        "peerrev",
+        "gettime",
+        "pluribushivenetworkdb.lastpeerbroadcast",
+        "pluribushivenetworkdb:sendrecentdelta"
+      ],
+      "evidenceLines": [
+        "if (store.revision or 1) > peerrev then local now = gettime and gettime() or 0; if (now - pluribushivenetworkdb.lastpeerbroadcast) >= 30 then pluribushivenetworkdb.lastpeerbroadcast = now; pluribushivenetworkdb:sendrecentdelta(sender, peerrev) end end"
+      ],
+      "issueNumber": 27,
+      "createdAt": "2026-12-07T09:27:12.470Z"
+    },
+    {
+      "fp": ":tools/datadump_importer-py:performance:o-n-2-dict-list-scan-when-deduplicating-object-spawns-in-datadum",
+      "file": "tools/datadump_importer.py",
+      "hash": "f081be1ef4c08d38e365ffece5fe89c09c48794caafd48fa93c77ccc644be861",
+      "title": "O(n^2) dict-list scan when deduplicating object spawns in datadump_importer",
+      "addon": "",
+      "type": "performance",
+      "symbols": [
+        "datadump_importer",
+        "merge_dumps_into_db",
+        "raw_spawns",
+        "sp.get",
+        "_to_float",
+        "spawns.append",
+        "append"
+      ],
+      "evidenceLines": [
+        "for sp in raw_spawns: if isinstance(sp, dict) and sp.get(\"z\"): coord = {\"z\": str(sp[\"z\"]), \"x\": round(_to_float(sp.get(\"x\")), 1), \"y\": round(_to_float(sp.get(\"y\")), 1)}; if coord not in spawns and len(spawns) < 250: spawns.append(coord)"
+      ],
+      "issueNumber": 28,
+      "createdAt": "2026-12-07T09:27:12.470Z"
+    },
+    {
+      "fp": "pluribuscore:pluribuscore/hive/hivenetworkdb-lua:performance:permanent-onupdate-loop-used-for-15-minute-dbver-check",
+      "file": "PluribusCore/Hive/HiveNetworkDB.lua",
+      "hash": "b3d77e8bdf5114f2c7e1a1b7489edb83f1116f922924d7cba119fbade91be1cf",
+      "title": "Permanent OnUpdate loop used for 15-minute DBVER check",
+      "addon": "PluribusCore",
+      "type": "performance",
+      "symbols": [
+        "onupdate",
+        "version_check_interval",
+        "c_timer",
+        "player_entering_world",
+        "checkaccum",
+        "f:setscript",
+        "setscript",
+        "pluribushivenetworkdb:checkfornetworkupdates",
+        "checkfornetworkupdates"
+      ],
+      "evidenceLines": [
+        "local checkaccum = 0; f:setscript(\"onupdate\", function(_, elapsed) checkaccum = checkaccum + (elapsed or 0); if checkaccum >= version_check_interval then checkaccum = 0; pluribushivenetworkdb:checkfornetworkupdates() end end)"
+      ],
+      "issueNumber": 29,
+      "createdAt": "2026-12-07T09:27:12.470Z"
+    }
+  ],
   "stats": {
     "totalTokensSavedEstimate": 102174,
     "fileLocateCallsSkipped": 0,

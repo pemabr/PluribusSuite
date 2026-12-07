@@ -1,32 +1,32 @@
 {
   "version": 1,
-  "pacificDay": "2026-12-06",
-  "updatedAt": "2026-12-07T00:57:56.317Z",
+  "pacificDay": "2026-12-07",
+  "updatedAt": "2026-12-07T09:27:50.165Z",
   "models": {
     "gemini-3.1-flash-lite": {
-      "requestsToday": 8,
-      "promptTokensToday": 24915,
-      "outputTokensToday": 1113,
-      "thoughtTokensToday": 6754,
-      "totalTokensToday": 32782,
-      "recentCalls": [
-        {
-          "ts": 1796605076309,
-          "tokens": 21972
-        }
-      ],
+      "requestsToday": 0,
+      "promptTokensToday": 0,
+      "outputTokensToday": 0,
+      "thoughtTokensToday": 0,
+      "totalTokensToday": 0,
+      "recentCalls": [],
       "cooldownUntil": 0,
       "dailyExhausted": false,
       "observedDailyCap": null,
       "lastError": null
     },
     "gemini-4-hydrogen": {
-      "requestsToday": 5,
-      "promptTokensToday": 73780,
-      "outputTokensToday": 3662,
-      "thoughtTokensToday": 15453,
-      "totalTokensToday": 92895,
-      "recentCalls": [],
+      "requestsToday": 1,
+      "promptTokensToday": 36487,
+      "outputTokensToday": 1426,
+      "thoughtTokensToday": 4819,
+      "totalTokensToday": 42732,
+      "recentCalls": [
+        {
+          "ts": 1796635664731,
+          "tokens": 42732
+        }
+      ],
       "cooldownUntil": 0,
       "dailyExhausted": false,
       "observedDailyCap": null,
@@ -49,13 +49,31 @@
           "observedDailyCap": null
         }
       }
+    },
+    {
+      "pacificDay": "2026-12-06",
+      "auditRuns": 6,
+      "models": {
+        "gemini-3.1-flash-lite": {
+          "requests": 8,
+          "tokens": 32782,
+          "observedDailyCap": null
+        },
+        "gemini-4-hydrogen": {
+          "requests": 5,
+          "tokens": 92895,
+          "observedDailyCap": null
+        }
+      }
     }
   ],
-  "runsToday": 8,
-  "auditRunsToday": 6,
+  "runsToday": 1,
+  "auditRunsToday": 1,
   "auditCursor": 21,
-  "auditSlotCursor": 1,
+  "auditSlotCursor": 2,
   "auditFileCursors": {
-    "PluribusCore:bugs": 4
-  }
+    "PluribusCore:bugs": 4,
+    "PluribusDB:performance": 7
+  },
+  "lastAuditRunAt": "2026-12-07T09:27:12.470Z"
 }
