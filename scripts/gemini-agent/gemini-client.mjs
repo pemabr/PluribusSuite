@@ -367,13 +367,14 @@ async function callLocalOpenAIChat({
   const fetchFn = ai.fetchFn || fetch;
   const baseUrl = normalizeLocalBaseUrl(ai.baseUrl || env.LOCAL_AI_BASE_URL) || DEFAULT_LOCAL_AI_BASE_URL;
   const apiKey = ai.apiKey || env.LOCAL_AI_API_KEY || "local-ai";
-  const modelId = await resolveLocalModelId({
+  let modelId = await resolveLocalModelId({
     baseUrl,
     apiKey,
     preferredModel: ai.model || env.LOCAL_AI_MODEL || "",
     fetchFn,
     skipCache: Boolean(ai.fetchFn && ai.fetchFn !== fetch),
   });
+  let triedModelAutodiscovery = !String(ai.model || env.LOCAL_AI_MODEL || "").trim();
 
   const localTimeoutMs = Math.max(
     30_000,
@@ -437,6 +438,28 @@ async function callLocalOpenAIChat({
         const errBody = await res.text().catch(() => "");
         const err = new Error(`Local AI HTTP ${res.status} from ${baseUrl}: ${errBody.slice(0, 400)}`);
         err.status = res.status;
+
+        // If a pinned alias (e.g. "qwen3.5") isn't matched verbatim, auto-discover the loaded ID from /models
+        if (
+          !triedModelAutodiscovery &&
+          (res.status === 404 || (res.status === 400 && /model.*not found|invalid model|unknown model/i.test(errBody)))
+        ) {
+          triedModelAutodiscovery = true;
+          const discovered = await resolveLocalModelId({
+            baseUrl,
+            apiKey,
+            preferredModel: "",
+            fetchFn,
+            skipCache: true,
+          });
+          if (discovered && discovered !== modelId) {
+            console.warn(
+              `[Local AI] Model '${modelId}' not found on ${baseUrl}; retrying with discovered model '${discovered}'.`
+            );
+            modelId = discovered;
+            continue;
+          }
+        }
 
         // Graceful downgrade if the local server doesn't support `response_format: json_schema` or `json_object`
         if (

@@ -1651,6 +1651,7 @@ test("Local Qwen 3.5 AI client & self-hosted runner workflows: schema conversion
   ]) {
     const src = fs.readFileSync(path.join(wfDir, aiWf), "utf8");
     assert.match(src, /LOCAL_AI_BASE_URL:.*http:\/\/localhost:1235\/v1/, `${aiWf} must default LOCAL_AI_BASE_URL to http://localhost:1235/v1`);
+    assert.match(src, /LOCAL_AI_MODEL:.*'qwen3\.5'/, `${aiWf} must default LOCAL_AI_MODEL to qwen3.5`);
     assert.match(src, /AI_PROVIDER:.*'local'/, `${aiWf} must default AI_PROVIDER to local`);
   }
 });
