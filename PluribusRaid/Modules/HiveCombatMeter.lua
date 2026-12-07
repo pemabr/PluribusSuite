@@ -22,6 +22,49 @@ local function CleanName(raw)
 	return tostring(raw):gsub("%-.+$", "")
 end
 
+local CL_AFFIL_MINE = 0x00000001
+local CL_AFFIL_PARTY = 0x00000002
+local CL_AFFIL_RAID = 0x00000004
+local CL_REACTION_FRIENDLY = 0x00000010
+
+local function GetSafeRaidCount()
+	if GetNumRaidMembers then
+		local r = GetNumRaidMembers() or 0
+		if r > 0 then return r end
+	end
+	if IsInRaid and IsInRaid() and GetNumGroupMembers then
+		return GetNumGroupMembers() or 0
+	end
+	return 0
+end
+
+local function GetSafePartyCount()
+	if GetNumPartyMembers then
+		local p = GetNumPartyMembers() or 0
+		if p > 0 then return p end
+	end
+	if GetNumSubgroupMembers then
+		local s = GetNumSubgroupMembers() or 0
+		if s > 0 then return s end
+	end
+	if GetNumGroupMembers then
+		local g = GetNumGroupMembers() or 0
+		if g > 1 then return g - 1 end
+	end
+	return 0
+end
+
+local function GetSafeGroupSize()
+	if GetNumGroupMembers then
+		local g = GetNumGroupMembers() or 0
+		if g > 0 then return g end
+	end
+	local r = GetSafeRaidCount()
+	if r > 0 then return r end
+	local p = GetSafePartyCount()
+	return p > 0 and (p + 1) or 0
+end
+
 local function ResolveUnitClass(name)
 	if not name then return "WARRIOR" end
 	local clean = CleanName(name)
@@ -30,22 +73,24 @@ local function ResolveUnitClass(name)
 			local _, c = UnitClass("player")
 			if c then return c end
 		end
-		if IsInRaid and IsInRaid() then
-			local n = (GetNumGroupMembers and GetNumGroupMembers()) or 0
-			for i = 1, math.min(40, n) do
+		local raidN = GetSafeRaidCount()
+		if raidN > 0 then
+			for i = 1, math.min(40, raidN) do
 				local u = "raid" .. i
 				if UnitExists(u) and CleanName(UnitName(u)) == clean then
 					local _, c = UnitClass(u)
 					if c then return c end
 				end
 			end
-		elseif GetNumGroupMembers or GetNumPartyMembers then
-			local n = (GetNumGroupMembers and GetNumGroupMembers()) or (GetNumPartyMembers and GetNumPartyMembers()) or 0
-			for i = 1, math.min(4, n) do
-				local u = "party" .. i
-				if UnitExists(u) and CleanName(UnitName(u)) == clean then
-					local _, c = UnitClass(u)
-					if c then return c end
+		else
+			local partyN = GetSafePartyCount()
+			if partyN > 0 then
+				for i = 1, math.min(4, partyN) do
+					local u = "party" .. i
+					if UnitExists(u) and CleanName(UnitName(u)) == clean then
+						local _, c = UnitClass(u)
+						if c then return c end
+					end
 				end
 			end
 		end
@@ -61,12 +106,20 @@ local function IsFriendlyGroupMember(flags, name)
 	if UnitName and CleanName(UnitName("player")) == CleanName(name) then
 		return true
 	end
-	if flags and bit and bit.band then
-		local affilMask = (COMBATLOG_OBJECT_AFFILIATION_MINE or 1)
-			+ (COMBATLOG_OBJECT_AFFILIATION_PARTY or 2)
-			+ (COMBATLOG_OBJECT_AFFILIATION_RAID or 4)
-		if bit.band(flags, affilMask) > 0 then
-			return true
+	local numFlags = tonumber(flags)
+	if numFlags then
+		local affilMask = (COMBATLOG_OBJECT_AFFILIATION_MINE or CL_AFFIL_MINE)
+			+ (COMBATLOG_OBJECT_AFFILIATION_PARTY or CL_AFFIL_PARTY)
+			+ (COMBATLOG_OBJECT_AFFILIATION_RAID or CL_AFFIL_RAID)
+		if bit and bit.band then
+			if bit.band(numFlags, affilMask) > 0 then
+				return true
+			end
+		else
+			-- Pure Lua 5.1 fallback for affiliation bits (0x1 | 0x2 | 0x4)
+			if (math.floor(numFlags) % 8) > 0 then
+				return true
+			end
 		end
 	end
 	return false
@@ -162,9 +215,9 @@ function PluribusCombatMeter:ReportToChat()
 		return
 	end
 	local channel = nil
-	if IsInRaid and IsInRaid() then
+	if (IsInRaid and IsInRaid()) or GetSafeRaidCount() > 0 then
 		channel = "RAID"
-	elseif GetNumGroupMembers and GetNumGroupMembers() > 1 then
+	elseif GetSafeGroupSize() > 1 then
 		channel = "PARTY"
 	end
 	local inCombat = (InCombatLockdown and InCombatLockdown()) or false
@@ -393,33 +446,60 @@ function PluribusCombatMeter:Refresh(force)
 	end
 
 	local sc = f.scroll.content
-	UI:ClearContainer(sc)
 	local barW = math.max(340, math.floor((f:GetWidth() or 490) - 76))
 	sc:SetWidth(barW)
 
+	self._barPool = self._barPool or {}
+	self._deathRowPool = self._deathRowPool or {}
+
 	if #rows == 0 then
+		for i = 1, #self._barPool do self._barPool[i]:Hide() end
+		for i = 1, #self._deathRowPool do self._deathRowPool[i]:Hide() end
 		local emptyText = self.cleuRestricted
 			and "|cff94a3b8Noch keine Kampfdaten in diesem Segment.\nStarte einen Kampf (nutzt Blizzard Live-DamageMeter API) oder klicke oben auf 'Test' für eine Vorschau.|r"
 			or "|cff94a3b8Noch keine Kampfdaten aufgezeichnet. Starte einen Kampf für Live-DPS/HPS oder klicke 'Test'.|r"
-		local empty = UI:CreateLabel(sc, emptyText, nil, nil, nil, "GameFontHighlightSmall")
-		empty:SetPoint("TOPLEFT", sc, "TOPLEFT", 8, -10)
-		empty:SetWidth(barW - 16)
+		if not self._emptyLabel then
+			self._emptyLabel = UI:CreateLabel(sc, emptyText, nil, nil, nil, "GameFontHighlightSmall")
+			self._emptyLabel:SetPoint("TOPLEFT", sc, "TOPLEFT", 8, -10)
+		else
+			self._emptyLabel:SetText(emptyText)
+		end
+		self._emptyLabel:SetWidth(barW - 16)
+		self._emptyLabel:Show()
 		sc:SetHeight(240)
 		return
 	end
 
+	if self._emptyLabel then
+		self._emptyLabel:Hide()
+	end
+
 	local y = -2
 	if self.mode == "deaths" then
+		for i = 1, #self._barPool do self._barPool[i]:Hide() end
 		for idx, d in ipairs(rows) do
-			local row = UI:CreateListRow(sc, barW, 24, idx)
+			local row = self._deathRowPool[idx]
+			if not row then
+				row = UI:CreateListRow(sc, barW, 24, idx)
+				local lbl = UI:CreateLabel(row, "", 1, 1, 1, "GameFontHighlightSmall")
+				lbl:SetPoint("LEFT", row, "LEFT", 8, 0)
+				row._lbl = lbl
+				self._deathRowPool[idx] = row
+			end
+			row:SetWidth(barW)
+			row:ClearAllPoints()
 			row:SetPoint("TOPLEFT", sc, "TOPLEFT", 0, y)
 			local _, _, _, hex = UI:GetClassColor(d.class)
-			local lbl = UI:CreateLabel(row, string.format("|cff94a3b8%s|r  %s%s|r  |cfff87171%s|r",
-				d.timeStr or "", hex, d.name, d.killer or "Unbekannt"), 1, 1, 1, "GameFontHighlightSmall")
-			lbl:SetPoint("LEFT", row, "LEFT", 8, 0)
+			row._lbl:SetText(string.format("|cff94a3b8%s|r  %s%s|r  |cfff87171%s|r",
+				d.timeStr or "", hex, d.name, d.killer or "Unbekannt"))
+			row:Show()
 			y = y - 26
 		end
+		for i = #rows + 1, #self._deathRowPool do
+			self._deathRowPool[i]:Hide()
+		end
 	else
+		for i = 1, #self._deathRowPool do self._deathRowPool[i]:Hide() end
 		local maxVal = rows[1].total > 0 and rows[1].total or 1
 		local sumTotal = 0
 		for _, r in ipairs(rows) do sumTotal = sumTotal + r.total end
@@ -427,7 +507,13 @@ function PluribusCombatMeter:Refresh(force)
 
 		for idx, r in ipairs(rows) do
 			local cr, cg, cb = UI:GetClassColor(r.class)
-			local bar = UI:CreateStatusBar(sc, barW, 22, cr, cg, cb)
+			local bar = self._barPool[idx]
+			if not bar then
+				bar = UI:CreateStatusBar(sc, barW, 22, cr, cg, cb)
+				self._barPool[idx] = bar
+			end
+			bar:SetWidth(barW)
+			bar:ClearAllPoints()
 			bar:SetPoint("TOPLEFT", sc, "TOPLEFT", 0, y)
 			local pct = (r.total / maxVal) * 100
 			local share = (r.total / sumTotal) * 100
@@ -437,7 +523,11 @@ function PluribusCombatMeter:Refresh(force)
 				string.format("%d (%.1f/s · %.0f%%)", math.floor(r.total), r.perSec, share),
 				cr, cg, cb
 			)
+			bar:Show()
 			y = y - 25
+		end
+		for i = #rows + 1, #self._barPool do
+			self._barPool[i]:Hide()
 		end
 	end
 	sc:SetHeight(math.max(240, math.abs(y) + 8))
@@ -486,9 +576,16 @@ function PluribusCombatMeter:OnCombatLogEvent(...)
 		subevent, sourceName, sourceFlags, destName, destFlags = se, sName, sFlags, dName, dFlags
 		a1, a2, a3, a4 = p12, p13, p14, p15
 	else
-		local _, se, _, sName, sFlags, _, dName, dFlags, p9, p10, p11, p12 = ...
-		subevent, sourceName, sourceFlags, destName, destFlags = se, sName, sFlags, dName, dFlags
-		a1, a2, a3, a4 = p9, p10, p11, p12
+		local _, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15 = ...
+		if type(v3) == "boolean" or type(v6) == "number" then
+			-- Standard 11-prefix CLEU payload (4.2+ / Classic Era / 1.60.1)
+			subevent, sourceName, sourceFlags, destName, destFlags = v2, v5, v6, v9, v10
+			a1, a2, a3, a4 = v12, v13, v14, v15
+		else
+			-- Legacy 8-prefix CLEU payload (3.x)
+			subevent, sourceName, sourceFlags, destName, destFlags = v2, v4, v5, v7, v8
+			a1, a2, a3, a4 = v9, v10, v11, v12
+		end
 	end
 	if not subevent or IsSecretVal(subevent) then return end
 	if IsSecretVal(sourceName) or IsSecretVal(sourceFlags) or IsSecretVal(destName) or IsSecretVal(destFlags) then return end
@@ -505,7 +602,7 @@ function PluribusCombatMeter:OnCombatLogEvent(...)
 		end
 	elseif subevent == "SPELL_DAMAGE" or subevent == "RANGE_DAMAGE" or subevent == "SPELL_PERIODIC_DAMAGE" or subevent == "DAMAGE_SHIELD" then
 		if IsFriendlyGroupMember(sourceFlags, sourceName) then
-			local amt = tonumber(a4) or tonumber(a1) or 0
+			local amt = tonumber(a4) or 0
 			if amt > 0 then
 				local act = EnsureActor(sourceName)
 				act.damage = act.damage + amt
@@ -514,7 +611,7 @@ function PluribusCombatMeter:OnCombatLogEvent(...)
 		end
 	elseif subevent == "SPELL_HEAL" or subevent == "SPELL_PERIODIC_HEAL" then
 		if IsFriendlyGroupMember(sourceFlags, sourceName) then
-			local amt = tonumber(a4) or tonumber(a1) or 0
+			local amt = tonumber(a4) or 0
 			if amt > 0 then
 				local act = EnsureActor(sourceName)
 				act.healing = act.healing + amt

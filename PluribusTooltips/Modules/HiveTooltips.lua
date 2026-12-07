@@ -163,8 +163,17 @@ local function IsQuestCompletedByPlayer(questID)
 	return false
 end
 
+local NORMALIZE_OBJ_CACHE = {}
+local NORMALIZE_OBJ_CACHE_COUNT = 0
+
 local function NormalizeObjectiveName(txt)
 	if type(txt) ~= "string" then return "" end
+	local cached = NORMALIZE_OBJ_CACHE[txt]
+	if cached ~= nil then return cached end
+	if NORMALIZE_OBJ_CACHE_COUNT > 500 then
+		NORMALIZE_OBJ_CACHE = {}
+		NORMALIZE_OBJ_CACHE_COUNT = 0
+	end
 	local s = txt:lower()
 	-- Strip trailing progress counts like ": 3/10" or "(3/10)" or "3/10"
 	s = s:gsub("%s*:%s*%d+%s*/%s*%d+.*$", "")
@@ -174,6 +183,8 @@ local function NormalizeObjectiveName(txt)
 	s = s:gsub("%s+slain$", ""):gsub("%s+killed$", ""):gsub("%s+defeated$", ""):gsub("%s+collected$", ""):gsub("%s+found$", "")
 	s = s:gsub("%s+getötet$", ""):gsub("%s+getoetet$", ""):gsub("%s+besiegt$", ""):gsub("%s+gesammelt$", ""):gsub("%s+erledigt$", ""):gsub("%s+gefunden$", "")
 	s = s:gsub("^%s+", ""):gsub("%s+$", "")
+	NORMALIZE_OBJ_CACHE[txt] = s
+	NORMALIZE_OBJ_CACHE_COUNT = NORMALIZE_OBJ_CACHE_COUNT + 1
 	return s
 end
 
@@ -306,7 +317,19 @@ function PluribusHiveTooltips:GetLearnedQuestCoords(questID, questTitle, isCompl
 	return nil, nil, nil
 end
 
-function PluribusHiveTooltips:CollectActiveQuestLog()
+function PluribusHiveTooltips:InvalidateQuestLogCache()
+	self._questLogCache = nil
+	self._questLogCacheTime = 0
+end
+
+function PluribusHiveTooltips:CollectActiveQuestLog(forceRefresh)
+	local now = (GetTime and GetTime()) or 0
+	if not forceRefresh and self._questLogCache and self._questLogCacheTime
+		and now >= self._questLogCacheTime and (now - self._questLogCacheTime) < 0.5 then
+		local c = self._questLogCache
+		return c.list, c.byId, c.byTitle
+	end
+
 	local activeById = {}
 	local activeByTitle = {}
 	local activeList = {}
@@ -338,6 +361,8 @@ function PluribusHiveTooltips:CollectActiveQuestLog()
 			activeByTitle[qEntry.title:lower()] = qEntry
 		end
 	end
+	self._questLogCache = { list = activeList, byId = activeById, byTitle = activeByTitle }
+	self._questLogCacheTime = now
 	return activeList, activeById, activeByTitle
 end
 
@@ -727,9 +752,11 @@ function PluribusHiveTooltips:InitializeQuestNpcLearner()
 				PluribusHiveTooltips:RecordNpcQuestRelation(nid, nName, "end", qid, qTitle, 0)
 			end
 		elseif ev == "QUEST_LOG_UPDATE" then
+			PluribusHiveTooltips:InvalidateQuestLogCache()
 			-- Debounce burst QUEST_LOG_UPDATE events when opening the Quest Log (Issue #16)
 			local function RunSnapshot()
 				PluribusHiveTooltips._questSnapPending = false
+				PluribusHiveTooltips:InvalidateQuestLogCache()
 				local nowSnap = SnapshotObjectives()
 				local prev = PluribusHiveTooltips._lastObjSnapshot or {}
 				local mob = PluribusHiveTooltips._lastTargetMob

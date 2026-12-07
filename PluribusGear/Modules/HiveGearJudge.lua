@@ -403,7 +403,7 @@ local CLASS_FORBIDDEN_WEAPONS = {
 	HUNTER  = { mace = true, streitkolben = true, wand = true, zauberstab = true, shield = true, schild = true },
 }
 
-function PluribusGearAdvisor:CanClassUseItem(itemLinkOrID, cls, playerLevel, slotTagHint, classTokenHint)
+function PluribusGearAdvisor:CanClassUseItem(itemLinkOrID, cls, playerLevel, slotTagHint, classTokenHint, hasPrefetched, pReqLvl, pItemType, pItemSubType, pEquipLoc)
 	cls = cls or (PluribusHive and PluribusHive:GetPlayerClass()) or "WARRIOR"
 	playerLevel = playerLevel or (UnitLevel and UnitLevel("player")) or 60
 
@@ -429,9 +429,15 @@ function PluribusGearAdvisor:CanClassUseItem(itemLinkOrID, cls, playerLevel, slo
 		end
 	end
 
-	-- Full WoW GetItemInfo check when cached
+	-- Full WoW GetItemInfo check when cached (reuse caller-provided metadata when available)
 	if itemLinkOrID then
-		local _, _, _, _, reqLvl, itemType, itemSubType, _, equipLoc = PluribusUtils:GetItemInfo(itemLinkOrID)
+		local reqLvl, itemType, itemSubType, equipLoc
+		if hasPrefetched then
+			reqLvl, itemType, itemSubType, equipLoc = pReqLvl, pItemType, pItemSubType, pEquipLoc
+		else
+			local _, _, _, _, rLvl, iType, iSubType, _, eqLoc = PluribusUtils:GetItemInfo(itemLinkOrID)
+			reqLvl, itemType, itemSubType, equipLoc = rLvl, iType, iSubType, eqLoc
+		end
 		if equipLoc and equipLoc ~= "" then
 			if equipLoc == "INVTYPE_SHIELD" and forbidden.shield then return false end
 			if equipLoc == "INVTYPE_2HWEAPON" and forbidden["2h"] then return false end
@@ -510,9 +516,9 @@ function PluribusGearAdvisor:BuildUpgradeRoadmap(playerLevel, avgIlvl, playerFac
 						local classToken = tuple[6]
 						if itemID and not seenIds[itemID] then
 							seenIds[itemID] = true
-							if self:CanClassUseItem(itemID, cls, myLvl, slotTag, classToken) then
+							local iName, iLink, _, _, reqLvl, itemType, itemSubType, _, equipLoc = PluribusUtils:GetItemInfo(itemID)
+							if self:CanClassUseItem(itemID, cls, myLvl, slotTag, classToken, true, reqLvl, itemType, itemSubType, equipLoc) then
 								usableCount = usableCount + 1
-								local iName, iLink = PluribusUtils:GetItemInfo(itemID)
 								if iName and iLink then
 									local ev = self:EvaluateItem(iLink)
 									if ev and ev.equippable and ev.candidate then
@@ -769,7 +775,7 @@ function PluribusGearAdvisor:AdjustCustomWeight(statKey, delta)
 	local cur = (gdb.customWeights[wKey][statKey] ~= nil) and gdb.customWeights[wKey][statKey] or (profile.weights[statKey] or 0)
 	local nextVal = math.max(0, math.floor((cur + delta) * 10 + 0.5) / 10)
 	gdb.customWeights[wKey][statKey] = nextVal
-	self.statCache = {}
+	self:InvalidateGearCaches(false)
 end
 
 function PluribusGearAdvisor:ResetCustomWeights()
@@ -777,7 +783,7 @@ function PluribusGearAdvisor:ResetCustomWeights()
 	local specKey = self:GetActiveProfile()
 	local gdb = self:GetGearDB()
 	gdb.customWeights[cls .. ":" .. tostring(specKey)] = nil
-	self.statCache = {}
+	self:InvalidateGearCaches(false)
 end
 
 -- ============================================================================

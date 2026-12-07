@@ -447,7 +447,7 @@ function PluribusHiveMail:AttachToMailFrame()
 		render = function(c, w, _, onRefresh)
 			local rw = math.max(220, (w or 280) - 6)
 			local y = -4
-			local msgs = PluribusHiveMail:GetInboxMessages() or {}
+			local msgs = PluribusHiveMail:GetInbox() or {}
 			local hdr = UI:CreateLabel(c, string.format("|cffffd100Gilden-Postfach (%d Nachrichten):|r", #msgs))
 			hdr:SetPoint("TOPLEFT", c, "TOPLEFT", 4, y)
 			y = y - 20
@@ -459,7 +459,7 @@ function PluribusHiveMail:AttachToMailFrame()
 				end)
 				row:SetPoint("TOPLEFT", c, "TOPLEFT", 2, y)
 				local tag = msg.read and "|cff94a3b8" or "|cff4ade80[NEU] |cffffffff"
-				local l1 = UI:CreateLabel(row, tag .. tostring(msg.sender or "?") .. ": " .. tostring(msg.subject or "(Kein Betreff)"):sub(1, 22) .. "|r")
+				local l1 = UI:CreateLabel(row, tag .. tostring(msg.from or msg.sender or "?") .. ": " .. tostring(msg.subject or "(Kein Betreff)"):sub(1, 22) .. "|r")
 				l1:SetPoint("TOPLEFT", row, "TOPLEFT", 6, -3)
 				local l2 = UI:CreateLabel(row, tostring(msg.body or ""):sub(1, 42), 0.72, 0.80, 0.90, "GameFontHighlightSmall")
 				l2:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 6, 3)

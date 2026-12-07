@@ -11,7 +11,11 @@ local function InitModule()
 
 	local gj = _G.PluribusHiveGearJudge or _G.PluribusGearAdvisor
 	if gj then
-		_G.PluribusLootTracker = gj
+		if _G.PluribusCore and _G.PluribusCore.SetService then
+			_G.PluribusCore:SetService("PluribusLootTracker", gj, { allowOverwrite = true })
+		else
+			_G.PluribusLootTracker = gj
+		end
 		if gj.Initialize then
 			pcall(function() gj:Initialize() end)
 		end
@@ -27,6 +31,36 @@ local function InitModule()
 end
 
 local f = CreateFrame("Frame")
+local retryScheduled = false
+local retryElapsed = 0
+local function ScheduleFallbackRetries(frame)
+	if initialized or retryScheduled then return end
+	retryScheduled = true
+	if _G.PluribusCore and _G.PluribusCore.After then
+		_G.PluribusCore:After(0.5, InitModule)
+		_G.PluribusCore:After(2.0, InitModule)
+	elseif C_Timer and C_Timer.After then
+		C_Timer.After(0.5, InitModule)
+		C_Timer.After(2.0, InitModule)
+	elseif frame and frame.SetScript then
+		retryElapsed = 0
+		frame:SetScript("OnUpdate", function(selfFrame, elapsed)
+			retryElapsed = retryElapsed + (elapsed or 0)
+			if initialized or retryElapsed >= 2.5 then
+				InitModule()
+				selfFrame:SetScript("OnUpdate", nil)
+				if initialized then selfFrame:UnregisterAllEvents() end
+			elseif retryElapsed >= 0.5 then
+				InitModule()
+				if initialized then
+					selfFrame:SetScript("OnUpdate", nil)
+					selfFrame:UnregisterAllEvents()
+				end
+			end
+		end)
+	end
+end
+
 f:RegisterEvent("ADDON_LOADED")
 f:RegisterEvent("PLAYER_LOGIN")
 f:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -35,11 +69,10 @@ f:SetScript("OnEvent", function(self, event, name)
 		or event == "PLAYER_LOGIN"
 		or event == "PLAYER_ENTERING_WORLD" then
 		InitModule()
-		if not initialized and C_Timer and C_Timer.After then
-			C_Timer.After(0.5, InitModule)
-			C_Timer.After(2.0, InitModule)
-		end
-		if initialized then
+		if not initialized then
+			ScheduleFallbackRetries(self)
+		else
+			self:SetScript("OnUpdate", nil)
 			self:UnregisterAllEvents()
 		end
 	end

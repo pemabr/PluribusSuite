@@ -43,9 +43,79 @@ local function InitializePluribusCore()
 		version = PLURIBUS_SUITE_VERSION or "2.0.0",
 		initialized = true,
 		addons = {},
+		services = {},
 		OfficerDashboard = _G.PluribusOfficerDashboard,
 		Hive = _G.PluribusHive,
 	}
+
+	local timerQueue = {}
+	local timerFrame = nil
+	local function EnsureTimerFrame()
+		if not timerFrame and CreateFrame then
+			timerFrame = CreateFrame("Frame")
+		end
+		return timerFrame
+	end
+
+	local function OnTimerUpdate(frame, elapsed)
+		local dt = tonumber(elapsed) or 0
+		local i = 1
+		while i <= #timerQueue do
+			local task = timerQueue[i]
+			task.remaining = task.remaining - dt
+			if task.remaining <= 0 then
+				table.remove(timerQueue, i)
+				pcall(task.fn)
+			else
+				i = i + 1
+			end
+		end
+		if #timerQueue == 0 and frame and frame.SetScript then
+			frame:SetScript("OnUpdate", nil)
+		end
+	end
+
+	function _G.PluribusCore:After(delay, fn)
+		if type(fn) ~= "function" then return false end
+		local d = math.max(0, tonumber(delay) or 0)
+		if C_Timer and C_Timer.After then
+			C_Timer.After(d, fn)
+			return true
+		end
+		local tf = EnsureTimerFrame()
+		if tf and tf.SetScript then
+			timerQueue[#timerQueue + 1] = { remaining = d, fn = fn }
+			tf:SetScript("OnUpdate", OnTimerUpdate)
+			return true
+		end
+		pcall(fn)
+		return true
+	end
+
+	function _G.PluribusCore:SetService(name, impl, opts)
+		if type(name) ~= "string" or name == "" then return false end
+		local existing = _G[name]
+		if existing ~= nil and existing ~= impl and not (opts and opts.allowOverwrite) then
+			if _G.PluribusUtils and _G.PluribusUtils.Warn then
+				_G.PluribusUtils:Warn("Service alias '" .. name .. "' overwrote an existing global", "Core")
+			end
+		end
+		self.services[name] = impl
+		_G[name] = impl
+		if _G.PluribusCompatibilityMatrix and _G.PluribusCompatibilityMatrix.RegisterNamespace then
+			_G.PluribusCompatibilityMatrix:RegisterNamespace(name)
+		end
+		return true
+	end
+
+	function _G.PluribusCore:GetService(name)
+		if type(name) ~= "string" then return nil end
+		return self.services[name] or _G[name]
+	end
+
+	function _G.PluribusCore:GetServices()
+		return self.services
+	end
 
 	function _G.PluribusCore:RegisterAddon(name, versionOrConfig, maybeConfig)
 		if not name then return false end
@@ -59,8 +129,22 @@ local function InitializePluribusCore()
 			end
 		end
 		self.addons[name] = config
+		if _G.PluribusCompatibilityMatrix and _G.PluribusCompatibilityMatrix.RegisterNamespace then
+			_G.PluribusCompatibilityMatrix:RegisterNamespace(name)
+		end
 		if _G.PluribusAddonManager and _G.PluribusAddonManager.RegisterAddon then
 			_G.PluribusAddonManager:RegisterAddon(name, config.version or "1.0.0", config)
+		end
+		return true
+	end
+
+	function _G.PluribusCore:RegisterModule(addonName, initFn, meta)
+		if type(addonName) ~= "string" or addonName == "" then return false end
+		if type(initFn) == "function" then
+			pcall(initFn)
+		end
+		if type(meta) == "table" then
+			self:RegisterAddon(addonName, meta)
 		end
 		return true
 	end

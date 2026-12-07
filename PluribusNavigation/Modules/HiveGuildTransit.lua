@@ -163,15 +163,38 @@ end
 
 -- Returns true if the member's zone or live status indicates a Dungeon, Raid, or Battleground instance.
 function PluribusHiveGuildTransit:IsInstanceZone(zoneName)
+	if type(zoneName) ~= "string" or zoneName == "" then return false end
+	local cache = self._instanceZoneCache
+	if not cache then
+		cache = {}
+		self._instanceZoneCache = cache
+		self._instanceZoneCacheCount = 0
+	end
+	local hit = cache[zoneName]
+	if hit ~= nil then return hit end
+
 	local low = TrimLower(zoneName)
-	if low == "" then return false end
-	if self.INSTANCE_ZONES[low] then return true end
-	for _, pat in ipairs(INSTANCE_SUBSTRINGS) do
-		if low:find(pat, 1, true) then
-			return true
+	local isInst = false
+	if low ~= "" then
+		if self.INSTANCE_ZONES[low] then
+			isInst = true
+		else
+			for _, pat in ipairs(INSTANCE_SUBSTRINGS) do
+				if low:find(pat, 1, true) then
+					isInst = true
+					break
+				end
+			end
 		end
 	end
-	return false
+	if (self._instanceZoneCacheCount or 0) > 500 then
+		cache = {}
+		self._instanceZoneCache = cache
+		self._instanceZoneCacheCount = 0
+	end
+	cache[zoneName] = isInst
+	self._instanceZoneCacheCount = (self._instanceZoneCacheCount or 0) + 1
+	return isInst
 end
 
 function PluribusHiveGuildTransit:IsMemberInInstance(member)

@@ -281,6 +281,15 @@ function PluribusHiveConnoisseur:ScanAndSelectBest()
 	local minStack = {}    -- [itemID] = smallest stack size in bags
 	local metas = {}       -- [itemID] = catalog meta
 
+	self._unknownClassifyCache = self._unknownClassifyCache or {}
+	local unknownCache = self._unknownClassifyCache
+	local unknownCacheCount = self._unknownClassifyCacheCount or 0
+	if unknownCacheCount > 500 then
+		unknownCache = {}
+		self._unknownClassifyCache = unknownCache
+		unknownCacheCount = 0
+	end
+
 	for bag = 0, 4 do
 		local slots = GetContainerNumSlotsSafe(bag)
 		for slot = 1, slots do
@@ -288,7 +297,24 @@ function PluribusHiveConnoisseur:ScanAndSelectBest()
 			if itemID and itemID > 0 and not db.blacklist[itemID] then
 				local meta = CATALOG[itemID]
 				if not meta then
-					meta = ClassifyUnknownConsumable(itemID)
+					local cached = unknownCache[itemID]
+					if cached == nil then
+						local classified = ClassifyUnknownConsumable(itemID)
+						if classified ~= nil then
+							unknownCache[itemID] = classified
+							unknownCacheCount = unknownCacheCount + 1
+							meta = classified
+						else
+							local loadedName = (_G.PluribusUtils and _G.PluribusUtils.GetItemInfo and _G.PluribusUtils:GetItemInfo(itemID))
+								or (GetItemInfo and GetItemInfo(itemID))
+							if loadedName then
+								unknownCache[itemID] = false
+								unknownCacheCount = unknownCacheCount + 1
+							end
+						end
+					elseif cached ~= false then
+						meta = cached
+					end
 				end
 				if meta then
 					counts[itemID] = (counts[itemID] or 0) + (tonumber(stack) or 1)
@@ -300,6 +326,7 @@ function PluribusHiveConnoisseur:ScanAndSelectBest()
 			end
 		end
 	end
+	self._unknownClassifyCacheCount = unknownCacheCount
 
 	self.bagCounts = counts
 
@@ -443,7 +470,14 @@ function PluribusHiveConnoisseur:UpdateMacros(createIfMissing)
 		local body = self:BuildMacroBody(def.key)
 		local idx = GetMacroIndexByName(def.name)
 		if idx and idx > 0 then
-			pcall(EditMacro, idx, def.name, "INV_MISC_QUESTIONMARK", body)
+			local iconToUse = "INV_MISC_QUESTIONMARK"
+			if GetMacroInfo then
+				local okInfo, _, existingIcon = pcall(GetMacroInfo, idx)
+				if okInfo and existingIcon and existingIcon ~= "" then
+					iconToUse = existingIcon
+				end
+			end
+			pcall(EditMacro, idx, def.name, iconToUse, body)
 			updated = updated + 1
 		elseif createIfMissing and CreateMacro then
 			-- Per-character macro (true) when space allows, else general

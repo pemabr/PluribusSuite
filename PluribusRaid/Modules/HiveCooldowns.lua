@@ -163,7 +163,9 @@ function PluribusHiveCooldowns:RecordCooldown(playerName, classFile, spellID, du
 	if not playerName or not spellID then return end
 	local normPlayer = _G.PluribusHive and PluribusHive:NormalizeName(playerName) or playerName
 	local meta = self.SPELLS[spellID]
-	local spellKey = (meta and meta.key) or (C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(spellID)) or ("Spell #" .. spellID)
+	local resolvedSpellName = (C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(spellID))
+		or (GetSpellInfo and select(1, GetSpellInfo(spellID)))
+	local spellKey = (meta and meta.key) or resolvedSpellName or ("Spell #" .. spellID)
 	local displayName = meta and self:GetDisplayName(meta) or spellKey
 	local cat = (meta and meta.category) or "UTILITY"
 	local dur = duration or (meta and meta.cd) or 60

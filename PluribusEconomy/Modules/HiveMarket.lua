@@ -554,26 +554,12 @@ function PluribusMarket:GetDisenchantDrops(quality, itemLevel, equipLoc, itemCla
 	return nil
 end
 
--- Returns { meanCopper, netCopper, isEstimated, drops = { { id, name, prob, avg, unitPrice, ev } } }
-function PluribusMarket:CalculateMeanDisenchantValue(itemID, quality, itemLevel, equipLoc, itemClassID)
-	if itemID and (not quality or not itemLevel or not equipLoc) then
-		local _, _, q, ilvl, _, _, _, _, eq, _, _, clsID = PluribusUtils:GetItemInfo(itemID)
-		quality = quality or q
-		itemLevel = itemLevel or ilvl
-		equipLoc = equipLoc or eq
-		itemClassID = itemClassID or clsID
-	end
-	local drops = self:GetDisenchantDrops(quality, itemLevel, equipLoc, itemClassID)
+function PluribusMarket:BuildDisenchantDropDetails(drops)
 	if not drops then return nil end
-
-	local total = 0
-	local anyEstimated = false
 	local details = {}
 	for _, d in ipairs(drops) do
-		local unitPrice, isEst = self:GetReagentMarketPrice(d.id)
-		if isEst then anyEstimated = true end
+		local unitPrice = self:GetReagentMarketPrice(d.id)
 		local ev = d.prob * d.avg * unitPrice
-		total = total + ev
 		local liveName = PluribusUtils and PluribusUtils:GetItemInfo(d.id)
 		details[#details + 1] = {
 			id = d.id,
@@ -584,6 +570,42 @@ function PluribusMarket:CalculateMeanDisenchantValue(itemID, quality, itemLevel,
 			ev = math.floor(ev + 0.5),
 		}
 	end
+	return details
+end
+
+-- Returns { meanCopper, netCopper, isEstimated, drops = { ... } (when includeDetails ~= false) }
+function PluribusMarket:CalculateMeanDisenchantValue(itemID, quality, itemLevel, equipLoc, itemClassID, includeDetails)
+	if itemID and (not quality or not itemLevel or not equipLoc) then
+		local _, _, q, ilvl, _, _, _, _, eq, _, _, clsID = PluribusUtils:GetItemInfo(itemID)
+		quality = quality or q
+		itemLevel = itemLevel or ilvl
+		equipLoc = equipLoc or eq
+		itemClassID = itemClassID or clsID
+	end
+	local drops = self:GetDisenchantDrops(quality, itemLevel, equipLoc, itemClassID)
+	if not drops then return nil end
+
+	local wantDetails = (includeDetails ~= false)
+	local total = 0
+	local anyEstimated = false
+	local details = wantDetails and {} or nil
+	for _, d in ipairs(drops) do
+		local unitPrice, isEst = self:GetReagentMarketPrice(d.id)
+		if isEst then anyEstimated = true end
+		local ev = d.prob * d.avg * unitPrice
+		total = total + ev
+		if wantDetails then
+			local liveName = PluribusUtils and PluribusUtils:GetItemInfo(d.id)
+			details[#details + 1] = {
+				id = d.id,
+				name = liveName or DE_MAT_NAMES[d.id] or ("Item #" .. tostring(d.id)),
+				prob = d.prob,
+				avg = d.avg,
+				unitPrice = unitPrice,
+				ev = math.floor(ev + 0.5),
+			}
+		end
+	end
 	local meanCopper = math.floor(total + 0.5)
 	if meanCopper <= 0 then return nil end
 	local adb = EnsureDB()
@@ -593,6 +615,7 @@ function PluribusMarket:CalculateMeanDisenchantValue(itemID, quality, itemLevel,
 		netCopper = netCopper,
 		isEstimated = anyEstimated,
 		drops = details,
+		_rawDrops = drops,
 	}
 end
 
@@ -600,7 +623,8 @@ function PluribusMarket:EvaluateDisenchantDeal(itemID, buyoutCopper, opts)
 	opts = opts or {}
 	buyoutCopper = tonumber(buyoutCopper) or 0
 	if buyoutCopper <= 0 then return nil end
-	local deInfo = self:CalculateMeanDisenchantValue(itemID, opts.quality, opts.itemLevel, opts.equipLoc, opts.itemClassID)
+	-- Skip allocating per-reagent detail tables until an item actually qualifies as a deal
+	local deInfo = self:CalculateMeanDisenchantValue(itemID, opts.quality, opts.itemLevel, opts.equipLoc, opts.itemClassID, false)
 	if not deInfo or deInfo.meanCopper <= 0 then return nil end
 
 	-- Strictly priced below mean disenchant value
@@ -628,7 +652,7 @@ function PluribusMarket:EvaluateDisenchantDeal(itemID, buyoutCopper, opts)
 		profit = profit,
 		marginPct = marginPct,
 		isEstimated = deInfo.isEstimated,
-		drops = deInfo.drops,
+		drops = (opts.includeDetails ~= false) and self:BuildDisenchantDropDetails(deInfo._rawDrops) or nil,
 		auctionIndex = opts.auctionIndex,
 		seller = opts.seller,
 		source = opts.source or "live",
@@ -678,6 +702,7 @@ function PluribusMarket:ParseSearchTerm(raw)
 	else
 		filter.name = namePart
 	end
+	filter.nameLower = tostring(filter.name or ""):lower()
 
 	if parts[2] and parts[2] ~= "" then
 		local cLow = parts[2]:lower()
@@ -699,11 +724,30 @@ function PluribusMarket:ParseSearchTerm(raw)
 	return filter
 end
 
+local FILTER_CATEGORY_CLASS_ID = nil
+local function GetFilterCategoryClassID(catKey)
+	if not FILTER_CATEGORY_CLASS_ID then
+		FILTER_CATEGORY_CLASS_ID = {}
+		for _, cat in ipairs(FILTER_CATEGORIES) do
+			FILTER_CATEGORY_CLASS_ID[cat.key] = cat.classID
+		end
+	end
+	return FILTER_CATEGORY_CLASS_ID[catKey]
+end
+
 function PluribusMarket:MatchesAdvancedFilter(listing, filter)
 	if not listing or not filter then return true end
-	local nameLow = tostring(listing.name or ""):lower()
-	local qLow = tostring(filter.name or ""):lower()
+	local qLow = filter.nameLower
+	if qLow == nil then
+		qLow = tostring(filter.name or ""):lower()
+		filter.nameLower = qLow
+	end
 	if qLow ~= "" then
+		local nameLow = listing.nameLower
+		if nameLow == nil then
+			nameLow = tostring(listing.name or ""):lower()
+			listing.nameLower = nameLow
+		end
 		if filter.exact then
 			if nameLow ~= qLow then return false end
 		else
@@ -712,13 +756,7 @@ function PluribusMarket:MatchesAdvancedFilter(listing, filter)
 	end
 
 	if filter.category and filter.category ~= "ALL" then
-		local wantedClassID = nil
-		for _, cat in ipairs(FILTER_CATEGORIES) do
-			if cat.key == filter.category then
-				wantedClassID = cat.classID
-				break
-			end
-		end
+		local wantedClassID = GetFilterCategoryClassID(filter.category)
 		if wantedClassID ~= nil and listing.classID ~= nil and tonumber(listing.classID) ~= wantedClassID then
 			return false
 		end
@@ -854,6 +892,7 @@ local function ParseFullClassicAuctionRow(listType, index)
 		index = index,
 		itemID = itemID,
 		name = name,
+		nameLower = tostring(name or ""):lower(),
 		link = link,
 		icon = texture or infoIcon or "Interface\\Icons\\INV_Misc_QuestionMark",
 		count = stack,
@@ -980,7 +1019,7 @@ function PluribusMarket:ScanSellableBagItems()
 							if not rec then
 								local marketRec = _G.PluribusHiveAuction and _G.PluribusHiveAuction:GetPrice(itemID)
 								local marketCopper = marketRec and tonumber(marketRec.copper) or 0
-								local deInfo = self:CalculateMeanDisenchantValue(itemID, quality, itemLevel, equipLoc, classID)
+								local deInfo = self:CalculateMeanDisenchantValue(itemID, quality, itemLevel, equipLoc, classID, false)
 								rec = {
 									itemID = itemID,
 									name = name,

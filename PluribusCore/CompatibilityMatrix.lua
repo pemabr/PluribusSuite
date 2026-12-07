@@ -164,10 +164,30 @@ function CompatibilityMatrix:CheckNamespaceIsolation()
 	local conflicts = {}
 	local checked = 0
 
+	local dynamicAllowed = {}
+	if _G.PluribusCore then
+		if _G.PluribusCore.GetRegisteredAddons then
+			local reg = _G.PluribusCore:GetRegisteredAddons()
+			if type(reg) == "table" then
+				for addonName in pairs(reg) do
+					dynamicAllowed[addonName] = true
+				end
+			end
+		end
+		if _G.PluribusCore.GetServices then
+			local svcs = _G.PluribusCore:GetServices()
+			if type(svcs) == "table" then
+				for svcName in pairs(svcs) do
+					dynamicAllowed[svcName] = true
+				end
+			end
+		end
+	end
+
 	for k, v in pairs(_G) do
 		if type(k) == "string" and k:sub(1, 8) == "Pluribus" then
 			checked = checked + 1
-			if not self.allowedGlobals[k] and not IsWoWUIObject(v) then
+			if not self.allowedGlobals[k] and not dynamicAllowed[k] and not IsWoWUIObject(v) then
 				-- Also allow standard SlashCmdList/SLASH_ aliases and SavedVariables ending in DB if registered
 				table.insert(conflicts, {
 					namespace = k,
@@ -196,7 +216,28 @@ end
 function CompatibilityMatrix:CheckLoadedAddons()
 	local loaded = {}
 	local missing = {}
+	local seen = {}
+	local allAddons = {}
+
 	for _, addonName in ipairs(self.addons) do
+		if not seen[addonName] then
+			seen[addonName] = true
+			table.insert(allAddons, addonName)
+		end
+	end
+	if _G.PluribusCore and _G.PluribusCore.GetRegisteredAddons then
+		local reg = _G.PluribusCore:GetRegisteredAddons()
+		if type(reg) == "table" then
+			for addonName in pairs(reg) do
+				if type(addonName) == "string" and addonName ~= "" and not seen[addonName] then
+					seen[addonName] = true
+					table.insert(allAddons, addonName)
+				end
+			end
+		end
+	end
+
+	for _, addonName in ipairs(allAddons) do
 		local isLoaded = false
 		if type(IsAddOnLoaded) == "function" then
 			local ok, res = pcall(IsAddOnLoaded, addonName)
@@ -205,6 +246,9 @@ function CompatibilityMatrix:CheckLoadedAddons()
 			end
 		end
 		if not isLoaded and _G[addonName] ~= nil then
+			isLoaded = true
+		end
+		if not isLoaded and _G.PluribusCore and _G.PluribusCore.addons and _G.PluribusCore.addons[addonName] ~= nil then
 			isLoaded = true
 		end
 		if isLoaded then
@@ -217,7 +261,7 @@ function CompatibilityMatrix:CheckLoadedAddons()
 		passed = (#loaded > 0),
 		loaded = loaded,
 		missing = missing,
-		details = string.format("%d/%d suite addons loaded", #loaded, #self.addons),
+		details = string.format("%d/%d suite addons loaded", #loaded, #allAddons),
 	}
 	return self.testResults.addon_loads
 end

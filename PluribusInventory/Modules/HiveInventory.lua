@@ -155,7 +155,18 @@ function PluribusHiveInventory:SellGrayTrash(silent)
 
 	local soldStacks, soldItems, earnedCopper = 0, 0, 0
 	local maxBag = NUM_BAG_SLOTS or 4
+	local bagsToScan = {}
 	for bag = 0, maxBag do
+		bagsToScan[#bagsToScan + 1] = bag
+	end
+	if self.bankOpen then
+		bagsToScan[#bagsToScan + 1] = BANK_CONTAINER or -1
+		local maxBankBag = maxBag + (NUM_BANKBAGSLOTS or 7)
+		for bag = maxBag + 1, maxBankBag do
+			bagsToScan[#bagsToScan + 1] = bag
+		end
+	end
+	for _, bag in ipairs(bagsToScan) do
 		local slots = GetContainerSlots(bag)
 		for slot = 1, slots do
 			local itemID, count, _, quality, isLocked = GetContainerSlotItem(bag, slot)
@@ -474,6 +485,12 @@ function PluribusHiveInventory:SortPhysicalContainers(bagList, label, isBankSort
 					local dst = regularSlots[targetIdx]
 					PickupBagSlot(st.bag, st.slot)
 					PickupBagSlot(dst.bag, dst.slot)
+					if CursorHasItem and CursorHasItem() then
+						PickupBagSlot(st.bag, st.slot)
+						if CursorHasItem() and ClearCursor then
+							ClearCursor()
+						end
+					end
 					return
 				else
 					partialById[st.itemID] = i
@@ -528,6 +545,12 @@ function PluribusHiveInventory:SortPhysicalContainers(bagList, label, isBankSort
 					local src = regularSlots[srcIdx]
 					PickupBagSlot(src.bag, src.slot)
 					PickupBagSlot(cur.bag, cur.slot)
+					if CursorHasItem and CursorHasItem() then
+						PickupBagSlot(src.bag, src.slot)
+						if CursorHasItem() and ClearCursor then
+							ClearCursor()
+						end
+					end
 					return
 				end
 			end

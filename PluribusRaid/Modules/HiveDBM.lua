@@ -397,27 +397,57 @@ function PluribusHiveDBM:ToggleRangeCheck(yards, forceShow)
 	end
 end
 
+local RANGE_SCAN_CHUNK_SIZE = 8
+
 function PluribusHiveDBM:UpdateRangeFrame()
 	local rf = self.hud.rangeFrame
 	if not rf or not rf:IsShown() then return end
 	local lim = self.rangeYards or 10
-	local nearby = {}
+	local now = (GetTime and GetTime()) or 0
 
 	local isRaid = (IsInRaid and IsInRaid()) or (GetNumRaidMembers and (GetNumRaidMembers() or 0) > 0)
 	local count = isRaid and ((GetNumGroupMembers and GetNumGroupMembers()) or (GetNumRaidMembers and GetNumRaidMembers()) or 0)
 		or ((GetNumSubgroupMembers and GetNumSubgroupMembers()) or (GetNumPartyMembers and GetNumPartyMembers()) or 0)
 
-	for i = 1, count do
-		local unit = (isRaid and ("raid" .. i)) or ("party" .. i)
-		local dist = EstimateUnitDistanceYards(unit)
-		if dist and dist <= lim then
-			local nm = UnitName and UnitName(unit) or unit
-			local cls
-			if UnitClass then
-				local _, c = UnitClass(unit)
-				cls = c
+	local prefix = isRaid and "raid" or "party"
+	self._rangeUnitCache = self._rangeUnitCache or {}
+	local cache = self._rangeUnitCache
+	if self._rangeCachePrefix ~= prefix then
+		self._rangeCachePrefix = prefix
+		for k in pairs(cache) do cache[k] = nil end
+		self._rangeScanCursor = 1
+	end
+
+	-- Chunk distance checks (<= 8 units/tick) so 40-man raids never fire 40 synchronous API calls in one frame
+	if count > 0 then
+		local startIdx = self._rangeScanCursor or 1
+		if startIdx < 1 or startIdx > count then startIdx = 1 end
+		local batch = math.min(count, RANGE_SCAN_CHUNK_SIZE)
+		for step = 0, batch - 1 do
+			local idx = ((startIdx - 1 + step) % count) + 1
+			local unit = prefix .. idx
+			local dist = EstimateUnitDistanceYards(unit)
+			if dist then
+				local nm = UnitName and UnitName(unit) or unit
+				local cls
+				if UnitClass then
+					local _, c = UnitClass(unit)
+					cls = c
+				end
+				cache[idx] = { name = nm, class = cls, dist = dist, at = now }
+			else
+				cache[idx] = nil
 			end
-			table.insert(nearby, { name = nm, class = cls, dist = dist })
+		end
+		self._rangeScanCursor = ((startIdx - 1 + batch) % count) + 1
+	end
+
+	local nearby = {}
+	for idx, entry in pairs(cache) do
+		if idx > count or (now > 0 and entry.at and (now - entry.at) > 3.0) then
+			cache[idx] = nil
+		elseif entry.dist and entry.dist <= lim then
+			table.insert(nearby, entry)
 		end
 	end
 	table.sort(nearby, function(a, b) return a.dist < b.dist end)
@@ -1576,6 +1606,9 @@ function PluribusHiveDBM:Initialize()
 	if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
 		pcall(C_ChatInfo.RegisterAddonMessagePrefix, "D4")
 		pcall(C_ChatInfo.RegisterAddonMessagePrefix, "BigWigs")
+	elseif RegisterAddonMessagePrefix then
+		pcall(RegisterAddonMessagePrefix, "D4")
+		pcall(RegisterAddonMessagePrefix, "BigWigs")
 	end
 
 	-- Listen to PLBHIVE DBM messages as well

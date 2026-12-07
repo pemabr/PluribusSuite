@@ -32,24 +32,32 @@ function PluribusHiveNetworkDB:EnsureCounts(forceRefresh)
 	for _ in pairs(store.quests) do quests = quests + 1 end
 	for _ in pairs(store.npcs) do npcs = npcs + 1 end
 	for _ in pairs(self.missingQueue) do missing = missing + 1 end
-	self._counts = { items = items, quests = quests, npcs = npcs, missing = missing }
+	local c = self._counts
+	if not c then
+		c = {}
+		self._counts = c
+	end
+	c.items = items
+	c.quests = quests
+	c.npcs = npcs
+	c.missing = missing
 	self._countsInitialized = true
-	return self._counts
+	return c
 end
 
 function PluribusHiveNetworkDB:SyncCachedStats()
 	local store = self:GetStore()
-	local c = self._counts or { items = 0, quests = 0, npcs = 0, missing = 0 }
+	local c = self._counts
 	local stats = self._cachedStats
 	if not stats then
 		stats = {}
 		self._cachedStats = stats
 	end
 	stats.revision = store.revision or 1
-	stats.items = c.items or 0
-	stats.quests = c.quests or 0
-	stats.npcs = c.npcs or 0
-	stats.missing = c.missing or 0
+	stats.items = (c and c.items) or 0
+	stats.quests = (c and c.quests) or 0
+	stats.npcs = (c and c.npcs) or 0
+	stats.missing = (c and c.missing) or 0
 	stats.hasQuestieDB = _G.QuestieDB ~= nil
 	stats.hasPluribusDB = _G.PluribusDB ~= nil
 	stats.hasWowheadDB = (_G.PluribusDB ~= nil or _G.WoWHeadDB ~= nil or _G.WowHeadDB ~= nil)
@@ -60,6 +68,64 @@ end
 local VERSION_CHECK_INTERVAL = 900 -- 15 minutes periodic network update check
 local DBREQ_RESPONSE_COOLDOWN = 12 -- seconds per kind:id before re-broadcasting DBRES
 local DBVER_DELTA_COOLDOWN = 30 -- seconds between peer delta broadcasts
+local PENDING_REQUEST_TTL = 3600 -- 1 hour TTL for pendingRequests and missingQueue
+local MAX_QUEUE_ENTRIES = 500 -- hard cap to prevent unbounded memory growth
+
+function PluribusHiveNetworkDB:PruneRequestQueues(now, nowUnix)
+	now = now or (GetTime and GetTime()) or 0
+	nowUnix = nowUnix or (time and time()) or 0
+
+	local pendingCount = 0
+	for k, ts in pairs(self.pendingRequests) do
+		if type(ts) ~= "number" or (now - ts) > PENDING_REQUEST_TTL or ts > (now + 60) then
+			self.pendingRequests[k] = nil
+		else
+			pendingCount = pendingCount + 1
+		end
+	end
+	if pendingCount > MAX_QUEUE_ENTRIES then
+		local order = {}
+		for k, ts in pairs(self.pendingRequests) do
+			order[#order + 1] = { k = k, ts = ts }
+		end
+		table.sort(order, function(a, b) return a.ts < b.ts end)
+		local toDrop = #order - MAX_QUEUE_ENTRIES
+		for i = 1, toDrop do
+			self.pendingRequests[order[i].k] = nil
+		end
+	end
+
+	local missingCount = 0
+	local removedMissing = 0
+	for k, entry in pairs(self.missingQueue) do
+		local seenAt = type(entry) == "table" and tonumber(entry.seenAt) or 0
+		if seenAt > 0 and nowUnix > 0 and (nowUnix - seenAt) > PENDING_REQUEST_TTL then
+			self.missingQueue[k] = nil
+			removedMissing = removedMissing + 1
+		else
+			missingCount = missingCount + 1
+		end
+	end
+	if missingCount > MAX_QUEUE_ENTRIES then
+		local order = {}
+		for k, entry in pairs(self.missingQueue) do
+			order[#order + 1] = { k = k, ts = (type(entry) == "table" and tonumber(entry.seenAt)) or 0 }
+		end
+		table.sort(order, function(a, b) return a.ts < b.ts end)
+		local toDrop = #order - MAX_QUEUE_ENTRIES
+		for i = 1, toDrop do
+			self.missingQueue[order[i].k] = nil
+			removedMissing = removedMissing + 1
+		end
+		missingCount = MAX_QUEUE_ENTRIES
+	end
+
+	if removedMissing > 0 and self._countsInitialized and self._counts then
+		self._counts.missing = missingCount
+		self:SyncCachedStats()
+	end
+	self._lastQueuePrune = now
+end
 
 local function SafeClean(str)
 	return tostring(str or ""):gsub("[|\t\r\n]", " "):sub(1, 140)
@@ -285,7 +351,10 @@ function PluribusHiveNetworkDB:RequestEntry(kind, id)
 	if not PluribusHive:GetConfig().shareGameDB then return false end
 
 	local key = kind .. ":" .. id
-	local now = GetTime()
+	local now = (GetTime and GetTime()) or 0
+	if not self._lastQueuePrune or (now - self._lastQueuePrune) >= 300 then
+		self:PruneRequestQueues(now)
+	end
 	if self.pendingRequests[key] and (now - self.pendingRequests[key]) < 120 then
 		return false
 	end
@@ -294,7 +363,7 @@ function PluribusHiveNetworkDB:RequestEntry(kind, id)
 		self._counts.missing = (self._counts.missing or 0) + 1
 		self:SyncCachedStats()
 	end
-	self.missingQueue[key] = { kind = kind, id = id, seenAt = time() }
+	self.missingQueue[key] = { kind = kind, id = id, seenAt = (time and time()) or 0 }
 
 	PluribusHive:Send("DBREQ", string.format("%s|%d", kind, id), "GUILD")
 	return true
@@ -310,9 +379,10 @@ end
 
 -- Broadcast a version beacon so guildmates with newer Wowhead cache revisions can share updates
 function PluribusHiveNetworkDB:CheckForNetworkUpdates()
+	self:PruneRequestQueues()
 	if not PluribusHive:GetConfig().shareGameDB then return end
 	local stats = self:GetStats()
-	self.lastVersionCheck = GetTime()
+	self.lastVersionCheck = (GetTime and GetTime()) or 0
 	PluribusHive:Send("DBVER", string.format("%d|%d", stats.revision or 1, stats.items or 0), "GUILD")
 end
 

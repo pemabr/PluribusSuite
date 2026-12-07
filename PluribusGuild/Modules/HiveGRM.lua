@@ -47,11 +47,18 @@ end
 local function ParseDateToTime(dateStr)
 	if type(dateStr) ~= "string" then return nil end
 	local y, m, d = dateStr:match("^(%d%d%d%d)%-(%d%d)%-(%d%d)$")
-	if y and m and d and time then
-		local ok, t = pcall(time, { year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = 12, min = 0, sec = 0 })
-		if ok and t then return t end
-	end
-	return nil
+	if not (y and m and d) then return nil end
+	y, m, d = tonumber(y), tonumber(m), tonumber(d)
+	if not y or not m or not d or m < 1 or m > 12 or d < 1 or d > 31 then return nil end
+	-- Deterministic pure-Lua Gregorian date to Unix timestamp (12:00:00 UTC)
+	local yr = (m <= 2) and (y - 1) or y
+	local era = math.floor(yr / 400)
+	local yoe = yr - era * 400
+	local mp = (m > 2) and (m - 3) or (m + 9)
+	local doy = math.floor((153 * mp + 2) / 5) + d - 1
+	local doe = yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + doy
+	local daysSinceEpoch = era * 146097 + doe - 719468
+	return daysSinceEpoch * 86400 + 43200
 end
 
 local function DaysSinceDate(dateStr)
@@ -468,8 +475,8 @@ end
 local function GetMemberOfflineDays(index, isOnline)
 	if isOnline then return 0 end
 	if GetGuildRosterLastOnline then
-		local ok, years, months, days, hours = pcall(GetGuildRosterLastOnline, index)
-		if ok and years then
+		local years, months, days, hours = GetGuildRosterLastOnline(index)
+		if years then
 			return math.floor((years or 0) * 365 + (months or 0) * 30 + (days or 0) + ((hours or 0) / 24))
 		end
 	end

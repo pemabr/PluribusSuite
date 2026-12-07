@@ -404,7 +404,19 @@ function PluribusHealDecursive:CanPlayerDispel(dispelType)
 	return allowed and allowed[dispelType] == true or false
 end
 
+local function IsInCombat()
+	return (InCombatLockdown and InCombatLockdown())
+		or (UnitAffectingCombat and UnitAffectingCombat("player"))
+		or false
+end
+
+function PluribusHealDecursive:InvalidatePrimaryHealRangeSpell()
+	self._cachedPrimaryHealSpellValid = false
+	self._cachedPrimaryHealSpell = nil
+end
+
 function PluribusHealDecursive:SaveConfig()
+	self:InvalidatePrimaryHealRangeSpell()
 	if PluribusStorageManager and PluribusStorageManager.SetAddonSetting then
 		PluribusStorageManager:SetAddonSetting("HiveHealBot", "unifiedConfig", self.config)
 	end
@@ -446,6 +458,7 @@ function PluribusHealDecursive:LoadConfig()
 	self.config.displayMode = dm
 	self.config.enabled = (dm ~= "off")
 	self.config.showSolo = (dm == "always")
+	self:InvalidatePrimaryHealRangeSpell()
 end
 
 function PluribusHealDecursive:ResetClassDefaults()
@@ -453,6 +466,7 @@ function PluribusHealDecursive:ResetClassDefaults()
 	self.config.bindings = defaults.bindings
 	self.config.cleansePrimary = defaults.cleansePrimary
 	self.config.cleanseSecondary = defaults.cleanseSecondary
+	self:InvalidatePrimaryHealRangeSpell()
 	self:SaveConfig()
 	self:RequestRebuild()
 end
@@ -493,7 +507,7 @@ end
 
 function PluribusHealDecursive:SetTestBars(count)
 	count = tonumber(count) or 0
-	if InCombatLockdown and InCombatLockdown() then
+	if IsInCombat() then
 		self.testBarCount = 0
 		return
 	end
@@ -522,6 +536,22 @@ end
 local function SafeStr(v, fallback)
 	if v == nil or IsSecretVal(v) or type(v) ~= "string" then return fallback end
 	return v
+end
+
+local AURA_LOWER_CACHE = {}
+local AURA_LOWER_CACHE_COUNT = 0
+local function GetLowerCached(str)
+	if not str or str == "" then return "" end
+	local low = AURA_LOWER_CACHE[str]
+	if low ~= nil then return low end
+	if AURA_LOWER_CACHE_COUNT > 500 then
+		AURA_LOWER_CACHE = {}
+		AURA_LOWER_CACHE_COUNT = 0
+	end
+	low = str:lower()
+	AURA_LOWER_CACHE[str] = low
+	AURA_LOWER_CACHE_COUNT = AURA_LOWER_CACHE_COUNT + 1
+	return low
 end
 
 local function ScanUnitDebuff(unit, onlyDispellable)
@@ -554,7 +584,7 @@ local function ScanUnitDebuff(unit, onlyDispellable)
 		end
 
 		if name or dispelType then
-			local low = name and name:lower() or ""
+			local low = name and GetLowerCached(name) or ""
 			local isIgnored = (low ~= "") and (DEFAULT_IGNORED_DEBUFFS[low] or (cfg.ignoredDebuffs and cfg.ignoredDebuffs[low]))
 			if not isIgnored then
 				local isPriority = (low ~= "") and (DEFAULT_PRIORITY_DEBUFFS[low] or (cfg.customDebuffs and cfg.customDebuffs[low]))
@@ -616,7 +646,7 @@ local function ScanUnitHoTsAndMissingBuff(unit, checkMissingBuff)
 
 		if name then
 			if not hasClassBuff and buffMatches then
-				local low = name:lower()
+				local low = GetLowerCached(name)
 				for _, pat in ipairs(buffMatches) do
 					if low:find(pat, 1, true) then
 						hasClassBuff = true
@@ -659,28 +689,35 @@ local function ExtractCastableSpellName(rawAction)
 end
 
 local function GetPrimaryHealRangeSpell()
+	if PluribusHealDecursive and PluribusHealDecursive._cachedPrimaryHealSpellValid then
+		return PluribusHealDecursive._cachedPrimaryHealSpell
+	end
+	local resolved = nil
 	local cfg = PluribusHealDecursive and PluribusHealDecursive.config
 	local bindings = cfg and cfg.bindings
 	if type(bindings) == "table" then
 		for _, slotKey in ipairs(PRIMARY_RANGE_SLOTS) do
 			local spell = ExtractCastableSpellName(bindings[slotKey])
-			if spell then return spell end
+			if spell then resolved = spell; break end
 		end
 	end
-	if cfg then
-		local cleanse = ExtractCastableSpellName(cfg.cleansePrimary)
-		if cleanse then return cleanse end
+	if not resolved and cfg then
+		resolved = ExtractCastableSpellName(cfg.cleansePrimary)
 	end
-	if PluribusHealDecursive and PluribusHealDecursive.GetClassDefaults then
+	if not resolved and PluribusHealDecursive and PluribusHealDecursive.GetClassDefaults then
 		local defs = PluribusHealDecursive:GetClassDefaults()
 		if defs and type(defs.bindings) == "table" then
 			for _, slotKey in ipairs(PRIMARY_RANGE_SLOTS) do
 				local spell = ExtractCastableSpellName(defs.bindings[slotKey])
-				if spell then return spell end
+				if spell then resolved = spell; break end
 			end
 		end
 	end
-	return nil
+	if PluribusHealDecursive then
+		PluribusHealDecursive._cachedPrimaryHealSpell = resolved
+		PluribusHealDecursive._cachedPrimaryHealSpellValid = true
+	end
+	return resolved
 end
 
 local function IsUnitInHealRange(unit)
@@ -705,9 +742,7 @@ local function IsUnitInHealRange(unit)
 			end
 		end
 	end
-	local inCombat = (InCombatLockdown and InCombatLockdown())
-		or (UnitAffectingCombat and UnitAffectingCombat("player"))
-	if not inCombat and CheckInteractDistance then
+	if not IsInCombat() and CheckInteractDistance then
 		local ok, res = pcall(CheckInteractDistance, unit, 4)
 		if ok and not IsSecretVal(res) and res ~= nil then return res == true end
 	end
@@ -781,7 +816,7 @@ local function ApplyClickBind(btn, attrPrefix, btnIdx, rawAction, unit, allowSma
 end
 
 function PluribusHealDecursive:ApplyButtonSecureAttributes(tile, unit)
-	if InCombatLockdown and InCombatLockdown() then
+	if IsInCombat() then
 		self.pendingRebuild = true
 		return
 	end
@@ -1095,11 +1130,11 @@ function PluribusHealDecursive:CreateGridFrame()
 	f:SetClampedToScreen(true)
 	f:RegisterForDrag("LeftButton")
 	f:SetScript("OnDragStart", function(selfF)
-		if InCombatLockdown and InCombatLockdown() then return end
+		if IsInCombat() then return end
 		if not PluribusHealDecursive.config.locked then selfF:StartMoving() end
 	end)
 	f:SetScript("OnDragStop", function(selfF)
-		if InCombatLockdown and InCombatLockdown() then return end
+		if IsInCombat() then return end
 		selfF:StopMovingOrSizing()
 		local p, _, _, x, y = selfF:GetPoint()
 		PluribusHealDecursive.config.point = { p or "CENTER", math.floor(x or 0), math.floor(y or 0) }
@@ -1117,7 +1152,7 @@ function PluribusHealDecursive:CreateGridFrame()
 	f.hdr = hdr
 
 	local closeBtn = UI:CreateButton(f, "x", 16, 15, function()
-		if InCombatLockdown and InCombatLockdown() then return end
+		if IsInCombat() then return end
 		if PluribusHealDecursive.testBarCount > 0 then
 			PluribusHealDecursive:SetTestBars(0)
 			return
@@ -1210,7 +1245,7 @@ function PluribusHealDecursive:CreateGridFrame()
 			maxWidth = 1100,
 			maxHeight = 760,
 			onResize = function(newW, newH, isFinal)
-				if not isFinal or (InCombatLockdown and InCombatLockdown()) then return end
+				if not isFinal or IsInCombat() then return end
 				if PluribusHealDecursive.config.compactMUF then return end
 				local cols = math.max(1, math.min(10, tonumber(PluribusHealDecursive.config.columns) or 5))
 				local shownCnt = 0
@@ -1252,12 +1287,12 @@ function PluribusHealDecursive:UpdateSmartBuffButton(missingList)
 	local btn = f.buffBtn
 	local curDef = self:GetActiveClassBuffDef()
 	if not curDef then
-		if not (InCombatLockdown and InCombatLockdown()) then
+		if not IsInCombat() then
 			btn:Hide()
 		end
 		return
 	end
-	if not btn:IsShown() and not (InCombatLockdown and InCombatLockdown()) then
+	if not btn:IsShown() and not IsInCombat() then
 		btn:Show()
 	end
 	local list = missingList or {}
@@ -1281,7 +1316,7 @@ function PluribusHealDecursive:UpdateSmartBuffButton(missingList)
 	end
 
 	-- Secure attribute updates strictly outside combat lockdown!
-	if not (InCombatLockdown and InCombatLockdown()) then
+	if not IsInCombat() then
 		local targetUnit = curDef.selfOnly and "player" or ((first and first.unit) or "player")
 		local spellName = self:ResolveBuffSpellName(curDef, cnt >= 3)
 		if spellName and spellName ~= "" then
@@ -1298,7 +1333,8 @@ function PluribusHealDecursive:UpdateSmartBuffButton(missingList)
 end
 
 function PluribusHealDecursive:RequestRebuild()
-	if InCombatLockdown and InCombatLockdown() then
+	self:InvalidatePrimaryHealRangeSpell()
+	if IsInCombat() then
 		self.pendingRebuild = true
 		return
 	end
@@ -1308,7 +1344,7 @@ end
 local TEST_CLASSES = { "WARRIOR", "PALADIN", "PRIEST", "DRUID", "SHAMAN", "MAGE", "WARLOCK", "ROGUE", "HUNTER" }
 
 function PluribusHealDecursive:RebuildLayout()
-	if InCombatLockdown and InCombatLockdown() then
+	if IsInCombat() then
 		self.pendingRebuild = true
 		return
 	end
@@ -1480,7 +1516,7 @@ function PluribusHealDecursive:UpdateAllTilesVisuals()
 						tile._nameOffset = wantOff
 						tile.nameLbl:SetPoint("TOPLEFT", tile.hpBar, "TOPLEFT", wantOff, -2)
 					end
-					if tile.cleanseBtn and not (InCombatLockdown and InCombatLockdown()) then
+					if tile.cleanseBtn and not IsInCombat() then
 						if idx == 2 and cfg.highlightDebuffs then
 							tile.cleanseBtn._fillTex:SetColorTexture(0.14, 0.48, 0.64, 1)
 							tile.cleanseBtn._borderTex:SetColorTexture(0.22, 0.74, 0.98, 1)
@@ -1711,9 +1747,9 @@ function PluribusHealDecursive:UpdateAllTilesVisuals()
 							local rem = (debuff.expirationTime and debuff.expirationTime > now) and math.ceil(debuff.expirationTime - now) or 0
 							tile.cleanseBtn.txt:SetText(rem > 0 and (debuff.color.tag .. rem) or debuff.color.tag)
 							tile.cleanseBtn:SetAlpha(1.0)
-							if not (InCombatLockdown and InCombatLockdown()) then tile.cleanseBtn:Show() end
+							if not IsInCombat() then tile.cleanseBtn:Show() end
 						else
-							if not (InCombatLockdown and InCombatLockdown()) then
+							if not IsInCombat() then
 								if (cfg.cleansePrimary or "") ~= "" then
 									tile.cleanseBtn:Show()
 									tile.cleanseBtn._fillTex:SetColorTexture(0.08, 0.11, 0.16, 0.45)
@@ -1802,7 +1838,7 @@ function PluribusHealDecursive:SetAlwaysShow(val)
 end
 
 function PluribusHealDecursive:ToggleGrid()
-	if InCombatLockdown and InCombatLockdown() then
+	if IsInCombat() then
 		if _G.PluribusUIFramework then
 			_G.PluribusUIFramework:ShowNotification("Im Kampf gesperrt — nach dem Kampf umschalten.", 2.2)
 		end
@@ -1817,7 +1853,7 @@ function PluribusHealDecursive:ToggleGrid()
 end
 
 function PluribusHealDecursive:ToggleCompactMUF()
-	if InCombatLockdown and InCombatLockdown() then
+	if IsInCombat() then
 		if _G.PluribusUIFramework then
 			_G.PluribusUIFramework:ShowNotification("MUF-Modus wechselt automatisch nach dem Kampf.", 2.2)
 		end

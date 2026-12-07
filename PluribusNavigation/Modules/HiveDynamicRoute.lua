@@ -24,6 +24,22 @@ local function CanonicalZone(z)
 	return tostring(z)
 end
 
+local CANONICAL_ZONE_LOWER_CACHE = {}
+local CANONICAL_ZONE_LOWER_COUNT = 0
+local function CanonicalZoneLower(z)
+	if not z or z == "" then return "" end
+	local cached = CANONICAL_ZONE_LOWER_CACHE[z]
+	if cached ~= nil then return cached end
+	if CANONICAL_ZONE_LOWER_COUNT > 500 then
+		CANONICAL_ZONE_LOWER_CACHE = {}
+		CANONICAL_ZONE_LOWER_COUNT = 0
+	end
+	local low = CanonicalZone(z):lower()
+	CANONICAL_ZONE_LOWER_CACHE[z] = low
+	CANONICAL_ZONE_LOWER_COUNT = CANONICAL_ZONE_LOWER_COUNT + 1
+	return low
+end
+
 local function GetPlayerLocation()
 	local zone = CanonicalZone((GetRealZoneText and GetRealZoneText()) or "Azeroth")
 	local px, py = 50, 50
@@ -85,8 +101,8 @@ end
 -- DISTANCE & NEAREST-NEIGHBOR + 2-OPT STOP ORDERING
 -- ============================================================================
 local function EstimateStopDistance(z1, x1, y1, z2, x2, y2)
-	local c1 = CanonicalZone(z1):lower()
-	local c2 = CanonicalZone(z2):lower()
+	local c1 = CanonicalZoneLower(z1)
+	local c2 = CanonicalZoneLower(z2)
 	local dx = (tonumber(x2) or 50) - (tonumber(x1) or 50)
 	local dy = (tonumber(y2) or 50) - (tonumber(y1) or 50)
 	local localYds = math.sqrt(dx * dx + dy * dy) * 28
@@ -199,7 +215,7 @@ function PluribusHiveDynamicRoute:OptimizeStopOrder(stops, startZone, startX, st
 				local travelSec = dist / 7.5
 				local durSec, estXP, dropRate = EstimateStopMetrics(s)
 				local phase = s.phase or (s.isTurnIn and "turnin" or "objective")
-				local sameZone = CanonicalZone(s.zone):lower() == CanonicalZone(curZ):lower()
+				local sameZone = CanonicalZoneLower(s.zone) == CanonicalZoneLower(curZ)
 
 				-- Compute XP/h efficiency (higher XP/h reduces effective score; low-drop-rate slow quests are penalized unless clustered!)
 				local totalSec = math.max(15, travelSec + durSec)
@@ -619,6 +635,7 @@ function PluribusHiveDynamicRoute:NavigateToActiveStop(silent)
 end
 
 function PluribusHiveDynamicRoute:PublishChanged()
+	self._publishSeq = (self._publishSeq or 0) + 1
 	if _G.PluribusMessaging and _G.PluribusMessaging.Publish then
 		pcall(function() _G.PluribusMessaging:Publish("HIVE_DYNAMIC_ROUTE_CHANGED") end)
 	end
@@ -737,7 +754,9 @@ end
 
 function PluribusHiveDynamicRoute:AddManualStop(title, zone, x, y, mapID)
 	local dr = self:GetDB()
-	local id = "custom:" .. tostring(time()) .. "_" .. tostring(math.random(100, 999))
+	local prevSeq = self._publishSeq or 0
+	local ts = (time and time()) or 0
+	local id = "custom:" .. tostring(ts) .. "_" .. tostring(math.random(100, 999))
 	table.insert(dr.manualStops, {
 		id = id,
 		kind = "custom",
@@ -749,11 +768,15 @@ function PluribusHiveDynamicRoute:AddManualStop(title, zone, x, y, mapID)
 		mapID = tonumber(mapID) or 0,
 	})
 	self:SyncFromSources("manual_add", false)
+	if (self._publishSeq or 0) == prevSeq then
+		self:PublishChanged()
+	end
 	return id
 end
 
 function PluribusHiveDynamicRoute:RemoveManualStop(stopId)
 	local dr = self:GetDB()
+	local prevSeq = self._publishSeq or 0
 	for i = #dr.manualStops, 1, -1 do
 		if dr.manualStops[i].id == stopId then
 			table.remove(dr.manualStops, i)
@@ -761,6 +784,9 @@ function PluribusHiveDynamicRoute:RemoveManualStop(stopId)
 	end
 	dr.skippedIds[stopId] = nil
 	self:SyncFromSources("manual_remove", true)
+	if (self._publishSeq or 0) == prevSeq then
+		self:PublishChanged()
+	end
 end
 
 -- Temporarily skip a stop ("vorerst überspringen") and immediately advance to the next stop!
@@ -803,8 +829,12 @@ end
 
 function PluribusHiveDynamicRoute:RestoreAllSkipped()
 	local dr = self:GetDB()
+	local prevSeq = self._publishSeq or 0
 	dr.skippedIds = {}
 	self:SyncFromSources("restore_all", false)
+	if (self._publishSeq or 0) == prevSeq then
+		self:PublishChanged()
+	end
 end
 
 function PluribusHiveDynamicRoute:FocusStop(stopId)

@@ -139,10 +139,10 @@ function PluribusHiveForever:GetPlayerZoneAndCoords()
 	end
 	local x, y = 50, 50
 	if C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition then
-		local ok, mapID = pcall(C_Map.GetBestMapForUnit, "player")
-		if ok and mapID then
-			local ok2, pos = pcall(C_Map.GetPlayerMapPosition, mapID, "player")
-			if ok2 and pos and pos.GetXY then
+		local mapID = C_Map.GetBestMapForUnit("player")
+		if mapID then
+			local pos = C_Map.GetPlayerMapPosition(mapID, "player")
+			if pos and pos.GetXY then
 				local px, py = pos:GetXY()
 				if px and py and (px > 0 or py > 0) then
 					x, y = px * 100, py * 100

@@ -82,23 +82,35 @@ local GROUP_CONTEXT_WORDS = {
 	"mitkommen", "mitgehen", "mitspieler", "leute für", "leute fuer", "noch platz", "run",
 }
 
-local function ContainsWord(lowerMsg, word)
+local WORD_PADDED_CACHE = {}
+
+local function NormalizeForWords(lowerMsg)
+	return " " .. lowerMsg:gsub("[%p%c%s]+", " ") .. " "
+end
+
+local function ContainsWord(lowerMsg, paddedMsg, word)
 	if word:find(" ", 1, true) or word:find("-", 1, true) then
 		return lowerMsg:find(word, 1, true) ~= nil
 	end
-	return lowerMsg:find("%f[%a]" .. word .. "%f[%A]") ~= nil
+	local token = WORD_PADDED_CACHE[word]
+	if not token then
+		token = " " .. word .. " "
+		WORD_PADDED_CACHE[word] = token
+	end
+	return paddedMsg:find(token, 1, true) ~= nil
 end
 
 function PluribusHiveLFG:ParseGuildChat(sender, msg)
 	if not msg or msg == "" then return nil end
 	local lower = msg:lower()
+	local padded = NormalizeForWords(lower)
 
 	-- 1. Strong explicit LFG / LFM tags (e.g. "LFM BRD", "LF2M Tank SM", "LFG Deadmines")
-	local hasExplicitLFG = (lower:find("%f[%a]lf%d*m%f[%A]") ~= nil)
-		or (lower:find("%f[%a]lfg%f[%A]") ~= nil)
-		or (lower:find("%f[%a]lftank%f[%A]") ~= nil)
-		or (lower:find("%f[%a]lfheal%f[%A]") ~= nil)
-		or (lower:find("%f[%a]lfdps%f[%A]") ~= nil)
+	local hasExplicitLFG = (padded:find(" lf%d*m ") ~= nil)
+		or (padded:find(" lfg ", 1, true) ~= nil)
+		or (padded:find(" lftank ", 1, true) ~= nil)
+		or (padded:find(" lfheal ", 1, true) ~= nil)
+		or (padded:find(" lfdps ", 1, true) ~= nil)
 
 	-- 2. Reject casual conversations asking where a questgiver/NPC/vendor is or trade/crafting requests
 	--    unless the message explicitly uses an LFG/LFM tag!
@@ -112,8 +124,8 @@ function PluribusHiveLFG:ParseGuildChat(sender, msg)
 
 	-- 3. Soft German / English group-seeking triggers
 	local hasSoftTrigger = hasExplicitLFG
-		or ContainsWord(lower, "suche") or ContainsWord(lower, "suchen")
-		or ContainsWord(lower, "brauchen") or ContainsWord(lower, "brauche")
+		or ContainsWord(lower, padded, "suche") or ContainsWord(lower, padded, "suchen")
+		or ContainsWord(lower, padded, "brauchen") or ContainsWord(lower, padded, "brauche")
 		or lower:find("anyone for", 1, true) ~= nil
 		or lower:find("wer lust auf", 1, true) ~= nil
 		or lower:find("wer will mit", 1, true) ~= nil
@@ -129,7 +141,7 @@ function PluribusHiveLFG:ParseGuildChat(sender, msg)
 	local minLvl, maxLvl = 1, 60
 	for _, d in ipairs(self.DUNGEONS) do
 		for _, k in ipairs(d.keys) do
-			if ContainsWord(lower, k) then
+			if ContainsWord(lower, padded, k) then
 				activity, minLvl, maxLvl = d.name, d.min, d.max
 				matchedDungeon = true
 				break
@@ -140,15 +152,15 @@ function PluribusHiveLFG:ParseGuildChat(sender, msg)
 
 	-- 5. Detect wanted roles
 	local wantedRoles = {}
-	if ContainsWord(lower, "tank") then wantedRoles.TANK = true end
-	if ContainsWord(lower, "heal") or ContainsWord(lower, "heiler") or ContainsWord(lower, "healer") then wantedRoles.HEALER = true end
-	if ContainsWord(lower, "dps") or ContainsWord(lower, "dd") or ContainsWord(lower, "dds") or ContainsWord(lower, "damage") then wantedRoles.DPS = true end
+	if ContainsWord(lower, padded, "tank") then wantedRoles.TANK = true end
+	if ContainsWord(lower, padded, "heal") or ContainsWord(lower, padded, "heiler") or ContainsWord(lower, padded, "healer") then wantedRoles.HEALER = true end
+	if ContainsWord(lower, padded, "dps") or ContainsWord(lower, padded, "dd") or ContainsWord(lower, padded, "dds") or ContainsWord(lower, padded, "damage") then wantedRoles.DPS = true end
 	local hasRole = next(wantedRoles) ~= nil
 
 	-- 6. Detect explicit group context words (e.g. "gruppe", "instanz", "dungeon", "raid", "elitequest")
 	local hasGroupContext = false
 	for _, gw in ipairs(GROUP_CONTEXT_WORDS) do
-		if ContainsWord(lower, gw) then
+		if ContainsWord(lower, padded, gw) then
 			hasGroupContext = true
 			break
 		end
@@ -172,7 +184,7 @@ function PluribusHiveLFG:ParseGuildChat(sender, msg)
 	local wantedClasses = {}
 	for cls, words in pairs(CLASS_KEYWORDS) do
 		for _, w in ipairs(words) do
-			if ContainsWord(lower, w) then
+			if ContainsWord(lower, padded, w) then
 				wantedClasses[cls] = true
 			end
 		end

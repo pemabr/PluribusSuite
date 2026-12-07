@@ -236,6 +236,26 @@ function PluribusHiveAtlasLoot:GetWishlistListsForItem(itemID)
 	return #matched > 0 and matched or nil
 end
 
+local _wlTimestampSeq = 0
+local function SafeTimestamp()
+	if type(time) == "function" then
+		local t = time()
+		if type(t) == "number" and t > 0 then
+			return t
+		end
+	end
+	if type(date) == "function" then
+		local ok, s = pcall(date, "%s")
+		local n = ok and tonumber(s) or nil
+		if n and n > 0 then
+			return n
+		end
+	end
+	_wlTimestampSeq = _wlTimestampSeq + 1
+	local gt = (type(GetTime) == "function" and tonumber(GetTime())) or 0
+	return math.floor(gt) + _wlTimestampSeq
+end
+
 function PluribusHiveAtlasLoot:ToggleWishlistItem(itemID, listId, meta)
 	itemID = tonumber(itemID)
 	if not itemID or itemID <= 0 then return false end
@@ -255,7 +275,7 @@ function PluribusHiveAtlasLoot:ToggleWishlistItem(itemID, listId, meta)
 	else
 		list.items[itemID] = {
 			itemID = itemID,
-			addedAt = time and time() or 0,
+			addedAt = SafeTimestamp(),
 			note = (meta and meta.note) or "",
 			fallbackName = (meta and meta.fallbackName) or displayName,
 			quality = (meta and meta.quality) or select(3, GetItemDisplayData(itemID)) or 3,
@@ -284,7 +304,8 @@ function PluribusHiveAtlasLoot:CreateWishlist(name)
 	local clean = tostring(name or ""):gsub("^%s+", ""):gsub("%s+$", "")
 	if clean == "" then return nil end
 	local db = self:GetDB()
-	local id = "wl_" .. tostring(time and time() or 1) .. "_" .. tostring(math.random(100, 999))
+	_wlTimestampSeq = _wlTimestampSeq + 1
+	local id = "wl_" .. tostring(SafeTimestamp()) .. "_" .. tostring(_wlTimestampSeq) .. "_" .. tostring(math.random(100, 999))
 	db.wishlists[id] = { id = id, name = clean:sub(1, 32), items = {} }
 	table.insert(db.wishlistOrder, id)
 	db.activeWishlistId = id
@@ -359,7 +380,7 @@ function PluribusHiveAtlasLoot:ImportWishlist(rawText, listId)
 			local n, _, q = GetItemDisplayData(id)
 			list.items[id] = {
 				itemID = id,
-				addedAt = time and time() or 0,
+				addedAt = SafeTimestamp(),
 				note = "",
 				fallbackName = n,
 				quality = q or 3,
@@ -503,6 +524,9 @@ function PluribusHiveAtlasLoot:GlobalSearch(query)
 	local results = {}
 	local seen = {}
 
+	self._liveNameLowerCache = self._liveNameLowerCache or {}
+	local liveCache = self._liveNameLowerCache
+
 	for _, modKey in ipairs(data.MODULE_ORDER) do
 		local mod = data.MODULES[modKey]
 		if mod then
@@ -510,39 +534,45 @@ function PluribusHiveAtlasLoot:GlobalSearch(query)
 				local inst = mod.instances[instKey]
 				if inst then
 					local instLow = (inst.name or ""):lower()
+					local instHit = instLow:find(q, 1, true) ~= nil
 					for pIdx, page in ipairs(inst.pages or {}) do
 						local bossLow = (page.name or ""):lower()
+						local bossHit = instHit or (bossLow:find(q, 1, true) ~= nil)
 						for _, tup in ipairs(page.items or {}) do
 							local itemID = tonumber(tup[1]) or 0
-							local liveName, _, liveQ = GetItemDisplayData(itemID, tup[2], tup[3])
-							local nameLow = (liveName or ""):lower()
 							local fbLow = (tup[2] or ""):lower()
 							local slotLow = (tup[4] or ""):lower()
-							local hit = (numericId and itemID == numericId)
-								or nameLow:find(q, 1, true)
-								or fbLow:find(q, 1, true)
-								or bossLow:find(q, 1, true)
-								or instLow:find(q, 1, true)
-								or slotLow:find(q, 1, true)
-							if hit and self:PassesFilters(itemID, tup[2], liveQ or tup[3], tup[6]) then
-								local dedup = tostring(itemID) .. "_" .. instKey .. "_" .. tostring(pIdx)
-								if not seen[dedup] then
-									seen[dedup] = true
-									table.insert(results, {
-										itemID = itemID,
-										fallbackName = tup[2],
-										quality = liveQ or tup[3] or 3,
-										slot = tup[4] or "",
-										dropRate = tup[5] or "",
-										classToken = tup[6],
-										moduleKey = modKey,
-										moduleName = mod.name,
-										instKey = instKey,
-										instName = inst.name,
-										pageIdx = pIdx,
-										bossName = page.name,
-									})
-									if #results >= 80 then return results end
+							local cachedLiveLow = liveCache[itemID]
+							local hit = bossHit
+								or (numericId and itemID == numericId)
+								or (fbLow:find(q, 1, true) ~= nil)
+								or (slotLow:find(q, 1, true) ~= nil)
+								or (cachedLiveLow ~= nil and cachedLiveLow:find(q, 1, true) ~= nil)
+							if hit then
+								local liveName, _, liveQ = GetItemDisplayData(itemID, tup[2], tup[3])
+								if liveName and liveName ~= "" then
+									liveCache[itemID] = liveName:lower()
+								end
+								if self:PassesFilters(itemID, tup[2], liveQ or tup[3], tup[6]) then
+									local dedup = tostring(itemID) .. "_" .. instKey .. "_" .. tostring(pIdx)
+									if not seen[dedup] then
+										seen[dedup] = true
+										table.insert(results, {
+											itemID = itemID,
+											fallbackName = tup[2],
+											quality = liveQ or tup[3] or 3,
+											slot = tup[4] or "",
+											dropRate = tup[5] or "",
+											classToken = tup[6],
+											moduleKey = modKey,
+											moduleName = mod.name,
+											instKey = instKey,
+											instName = inst.name,
+											pageIdx = pIdx,
+											bossName = page.name,
+										})
+										if #results >= 80 then return results end
+									end
 								end
 							end
 						end

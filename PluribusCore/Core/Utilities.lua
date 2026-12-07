@@ -339,6 +339,17 @@ function PluribusUtils:SafeUnitPower(unit, powerType)
 	return curP, maxP, pctF, false
 end
 
+local function IsLegacyRankAura(a2, a3, a4)
+	if type(a2) ~= "string" then return false end
+	if a2:find("\\", 1, true) or a2:find("/", 1, true) then return false end
+	if type(a3) == "number" then return true end
+	if type(a3) == "string" and (a3:find("\\", 1, true) or a3:find("/", 1, true)) then return true end
+	if a2 == "" and type(a4) == "number" then return true end
+	local low = a2:lower()
+	if low:find("rank", 1, true) or low:find("rang", 1, true) then return true end
+	return false
+end
+
 function PluribusUtils:GetUnitAura(unit, index, filter)
 	if not unit or not index then return nil end
 	local function sanitize(name, icon, count, dispelName, duration, expirationTime, sourceUnit, isStealable, nameplateShowPersonal, spellId, canApplyAura, isBossAura, isFromPlayer, nameplateShowAll)
@@ -354,6 +365,13 @@ function PluribusUtils:GetUnitAura(unit, index, filter)
 		local sSpell = self:SafeNumber(spellId, nil)
 		return sName, sIcon, sCount, sDispel, sDur, sExp, sSrc, sSteal, nameplateShowPersonal, sSpell, canApplyAura, isBossAura, isFromPlayer, nameplateShowAll
 	end
+	local function normalizeAuraTuple(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15)
+		if a1 == nil then return nil end
+		if IsLegacyRankAura(a2, a3, a4) then
+			return sanitize(a1, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15)
+		end
+		return sanitize(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14)
+	end
 	if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
 		local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, unit, index, filter)
 		if ok and aura then
@@ -361,16 +379,16 @@ function PluribusUtils:GetUnitAura(unit, index, filter)
 		end
 		return nil
 	elseif UnitAura then
-		local ok, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14 = pcall(UnitAura, unit, index, filter)
-		if ok and a1 ~= nil then return sanitize(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14) end
+		local ok, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15 = pcall(UnitAura, unit, index, filter)
+		if ok and a1 ~= nil then return normalizeAuraTuple(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15) end
 		return nil
 	elseif filter == "HARMFUL" and UnitDebuff then
-		local ok, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10 = pcall(UnitDebuff, unit, index)
-		if ok and a1 ~= nil then return sanitize(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10) end
+		local ok, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15 = pcall(UnitDebuff, unit, index)
+		if ok and a1 ~= nil then return normalizeAuraTuple(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15) end
 		return nil
 	elseif UnitBuff then
-		local ok, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10 = pcall(UnitBuff, unit, index)
-		if ok and a1 ~= nil then return sanitize(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10) end
+		local ok, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15 = pcall(UnitBuff, unit, index)
+		if ok and a1 ~= nil then return normalizeAuraTuple(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15) end
 		return nil
 	end
 	return nil
