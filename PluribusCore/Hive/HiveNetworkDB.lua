@@ -6,6 +6,10 @@ PluribusHiveNetworkDB = {
 	initialized = false,
 	pendingRequests = {},
 	missingQueue = {},
+	recentReqResponses = {},
+	_recentReqCount = 0,
+	_pendingDeltaBroadcast = false,
+	_versionTicker = nil,
 	lastVersionCheck = 0,
 	lastPeerBroadcast = 0,
 	dataRevision = 1,
@@ -54,6 +58,8 @@ function PluribusHiveNetworkDB:SyncCachedStats()
 end
 
 local VERSION_CHECK_INTERVAL = 900 -- 15 minutes periodic network update check
+local DBREQ_RESPONSE_COOLDOWN = 12 -- seconds per kind:id before re-broadcasting DBRES
+local DBVER_DELTA_COOLDOWN = 30 -- seconds between peer delta broadcasts
 
 local function SafeClean(str)
 	return tostring(str or ""):gsub("[|\t\r\n]", " "):sub(1, 140)
@@ -348,15 +354,35 @@ function PluribusHiveNetworkDB:Initialize()
 
 	self:SeedFromWowheadCache()
 
-	-- Respond to on-demand guild item/quest/NPC lookups
+	-- Respond to on-demand guild item/quest/NPC lookups (with per-key cooldown to prevent guild spam)
 	PluribusHive:RegisterHandler("DBREQ", function(sender, body)
 		if not PluribusHive:GetConfig().shareGameDB or type(body) ~= "string" then return end
 		local kind, idStr = body:match("^([^|]+)|(%d+)$")
 		local id = tonumber(idStr)
 		if (kind ~= "item" and kind ~= "quest" and kind ~= "npc") or not id then return end
 
+		local now = GetTime and GetTime() or 0
+		local reqKey = kind .. ":" .. id
+		local lastSent = PluribusHiveNetworkDB.recentReqResponses[reqKey]
+		if lastSent and (now - lastSent) < DBREQ_RESPONSE_COOLDOWN then
+			return
+		end
+
 		local entry = PluribusHiveNetworkDB:GetEntry(kind, id)
 		if entry then
+			if PluribusHiveNetworkDB._recentReqCount >= 200 then
+				for k, ts in pairs(PluribusHiveNetworkDB.recentReqResponses) do
+					if (now - ts) >= DBREQ_RESPONSE_COOLDOWN then
+						PluribusHiveNetworkDB.recentReqResponses[k] = nil
+						PluribusHiveNetworkDB._recentReqCount = math.max(0, PluribusHiveNetworkDB._recentReqCount - 1)
+					end
+				end
+			end
+			if not PluribusHiveNetworkDB.recentReqResponses[reqKey] then
+				PluribusHiveNetworkDB._recentReqCount = (PluribusHiveNetworkDB._recentReqCount or 0) + 1
+			end
+			PluribusHiveNetworkDB.recentReqResponses[reqKey] = now
+
 			local store = PluribusHiveNetworkDB:GetStore()
 			if kind == "item" then
 				local payload = string.format("item|%d|%s|%d|%d|%s|%d",
@@ -414,6 +440,11 @@ function PluribusHiveNetworkDB:Initialize()
 		end
 
 		local mKey = kind .. ":" .. id
+		local now = GetTime and GetTime() or 0
+		if not PluribusHiveNetworkDB.recentReqResponses[mKey] then
+			PluribusHiveNetworkDB._recentReqCount = (PluribusHiveNetworkDB._recentReqCount or 0) + 1
+		end
+		PluribusHiveNetworkDB.recentReqResponses[mKey] = now
 		if PluribusHiveNetworkDB.missingQueue[mKey] ~= nil and PluribusHiveNetworkDB._countsInitialized then
 			PluribusHiveNetworkDB._counts.missing = math.max(0, (PluribusHiveNetworkDB._counts.missing or 0) - 1)
 		end
@@ -424,7 +455,7 @@ function PluribusHiveNetworkDB:Initialize()
 		end
 	end)
 
-	-- Periodic revision beacon: if we have a newer DB revision than a guildmate, push delta updates!
+	-- Periodic revision beacon: if we have a newer DB revision than a guildmate, push delta updates with jitter!
 	PluribusHive:RegisterHandler("DBVER", function(sender, body)
 		if not PluribusHive:GetConfig().shareGameDB or type(body) ~= "string" then return end
 		local peerRevStr = body:match("^(%d+)")
@@ -432,10 +463,26 @@ function PluribusHiveNetworkDB:Initialize()
 		local store = PluribusHiveNetworkDB:GetStore()
 		if (store.revision or 1) > peerRev then
 			local now = GetTime and GetTime() or 0
-			if (now - PluribusHiveNetworkDB.lastPeerBroadcast) >= 30 then
-				PluribusHiveNetworkDB.lastPeerBroadcast = now
-				PluribusHiveNetworkDB:SendRecentDelta(sender, peerRev)
-				PluribusHive:AddFeedEvent("DB", string.format("Shared DB rev %d updates with %s", tonumber(store.revision) or 1, tostring(sender or "Peer")))
+			if PluribusHiveNetworkDB._pendingDeltaBroadcast then return end
+			if (now - PluribusHiveNetworkDB.lastPeerBroadcast) >= DBVER_DELTA_COOLDOWN then
+				local function DispatchDelta()
+					PluribusHiveNetworkDB._pendingDeltaBroadcast = false
+					local ts = GetTime and GetTime() or 0
+					if (ts - PluribusHiveNetworkDB.lastPeerBroadcast) < DBVER_DELTA_COOLDOWN then return end
+					local liveStore = PluribusHiveNetworkDB:GetStore()
+					if (liveStore.revision or 1) <= peerRev then return end
+					PluribusHiveNetworkDB.lastPeerBroadcast = ts
+					PluribusHiveNetworkDB:SendRecentDelta(sender, peerRev)
+					PluribusHive:AddFeedEvent("DB", string.format("Shared DB rev %d updates with %s", tonumber(liveStore.revision) or 1, tostring(sender or "Peer")))
+				end
+
+				if C_Timer and C_Timer.After then
+					PluribusHiveNetworkDB._pendingDeltaBroadcast = true
+					local jitter = 0.5 + ((math.random and math.random() or 0.5) * 3.0)
+					C_Timer.After(jitter, DispatchDelta)
+				else
+					DispatchDelta()
+				end
 			end
 		end
 	end)
@@ -455,15 +502,21 @@ function PluribusHiveNetworkDB:Initialize()
 		end
 	end)
 
-	-- Periodic 15-minute network update check
-	local checkAccum = 0
-	f:SetScript("OnUpdate", function(_, elapsed)
-		checkAccum = checkAccum + (elapsed or 0)
-		if checkAccum >= VERSION_CHECK_INTERVAL then
-			checkAccum = 0
+	-- Periodic 15-minute network update check (prefer C_Timer.NewTicker to avoid a permanent per-frame OnUpdate)
+	if C_Timer and C_Timer.NewTicker then
+		self._versionTicker = C_Timer.NewTicker(VERSION_CHECK_INTERVAL, function()
 			PluribusHiveNetworkDB:CheckForNetworkUpdates()
-		end
-	end)
+		end)
+	else
+		local checkAccum = 0
+		f:SetScript("OnUpdate", function(_, elapsed)
+			checkAccum = checkAccum + (elapsed or 0)
+			if checkAccum >= VERSION_CHECK_INTERVAL then
+				checkAccum = 0
+				PluribusHiveNetworkDB:CheckForNetworkUpdates()
+			end
+		end)
+	end
 end
 
 return PluribusHiveNetworkDB

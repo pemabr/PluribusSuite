@@ -1688,4 +1688,361 @@ test("Issues #21 & #22: DataCollector PLAYER_TARGET_CHANGED queues mobs respecti
   assert.equal(res.out, "false|0|true|1|Elwynn Forest|0|5|4|0|5|6|1");
 });
 
+test("Issues #23 & #24: PerformanceProfiler RecordMemoryUsage initializes functionCalls and QuestieDBIntegration guards missing sub-tables", () => {
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/Modules/PerformanceProfiler.lua",
+      "PluribusCore/Modules/QuestieDBIntegration.lua",
+    ],
+    `
+      -- Issue #23: RecordMemoryUsage before TrackFunctionCall / GetFunctionStats
+      local PP = _G.PluribusPerformanceProfiler
+      PP.metrics = {}
+      PP.history = {}
+      PP:RecordMemoryUsage("TestMod", 2048)
+      local preStats = PP:GetFunctionStats("TestMod", "Tick")
+      PP:TrackFunctionCall("TestMod", "Tick", 10, 12)
+      local postStats = PP:GetFunctionStats("TestMod", "Tick")
+
+      -- Also verify nil-safety if an external caller stripped functionCalls
+      PP.metrics["LegacyMod"] = { name = "LegacyMod", memory = 512 }
+      local legacyZero = PP:GetFunctionStats("LegacyMod", "Update")
+      PP:TrackFunctionCall("LegacyMod", "Update", 5, 6)
+      local legacyOne = PP:GetFunctionStats("LegacyMod", "Update")
+
+      -- Issue #24: QuestieDBIntegration guards nil / partial _G.QuestieDB tables
+      local QI = _G.PluribusQuestieDBIntegration
+      QI:ClearCache()
+      QI.questieAvailable = true
+      _G.QuestieDB = {} -- missing .NPC, .Item, .Quest
+      local nilNpc = QI:GetNPCData(100)
+      local fallbackItem = QI:GetItemData(100)
+      local emptyQuests = QI:GetQuestStartsInZone(12)
+      local emptyNpcs = QI:GetNPCsInZone(12)
+
+      _G.QuestieDB = nil
+      local nilNpc2 = QI:GetNPCData(101)
+      local emptyQuests2 = QI:GetQuestStartsInZone(12)
+
+      -- Valid sub-tables with a malformed non-table entry still return matching IDs cleanly
+      _G.QuestieDB = {
+        Quest = { [783] = { [1] = "Threat Within", [10] = 12 }, [999] = "bad_entry" },
+        NPC = { [823] = { [1] = "Deputy Willem", [4] = { zone = 12, x = 48, y = 42 } }, [998] = "bad_npc" },
+      }
+      local foundQuests = QI:GetQuestStartsInZone(12)
+      local foundNpcs = QI:GetNPCsInZone(12)
+
+      __TEST_OUT = table.concat({
+        tostring(preStats and preStats.calls),
+        tostring(postStats and postStats.calls),
+        tostring(legacyZero and legacyZero.calls),
+        tostring(legacyOne and legacyOne.calls),
+        tostring(nilNpc),
+        tostring(fallbackItem == nil or fallbackItem.type == "unknown"),
+        tostring(#emptyQuests),
+        tostring(#emptyNpcs),
+        tostring(nilNpc2),
+        tostring(#emptyQuests2),
+        tostring(#foundQuests .. ":" .. tostring(foundQuests[1])),
+        tostring(#foundNpcs .. ":" .. tostring(foundNpcs[1])),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "0|1|0|1|nil|true|0|0|nil|0|1:783|1:823");
+});
+
+test("Issues #25 & #26: OnboardingWizard blocks HealBot mutations in combat, defers Finish test-bar clear, and scopes Step 3 cb locally", () => {
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/UI/UIFramework.lua",
+      "PluribusCore/UI/OnboardingWizard.lua",
+    ],
+    `
+      local W = _G.PluribusOnboardingWizard
+      local UI = _G.PluribusUIFramework
+      local inCombat = true
+      _G.InCombatLockdown = function() return inCombat end
+
+      local modeCalls = 0
+      local testBarCalls = {}
+      _G.PluribusHealDecursive = {
+        initialized = true,
+        testBarCount = 5,
+        GetDisplayMode = function() return "group" end,
+        SetDisplayMode = function(self, m) modeCalls = modeCalls + 1; self._mode = m end,
+        SetTestBars = function(self, n) table.insert(testBarCalls, n); self.testBarCount = n end,
+      }
+
+      -- Issue #25a: ApplyRolePreset blocked in combat
+      local presetRes = W:ApplyRolePreset("healer")
+
+      -- Issue #25b: Finish(false) in combat defers SetTestBars(0) to PLAYER_REGEN_ENABLED
+      W:Finish(false)
+      local clearedInCombat = #testBarCalls
+      local hasDeferredFrame = W._deferredTestBarClear ~= nil
+      inCombat = false
+      if W._deferredTestBarClear then
+        local onEv = W._deferredTestBarClear:GetScript("OnEvent")
+        if onEv then onEv(W._deferredTestBarClear, "PLAYER_REGEN_ENABLED") end
+      end
+      local clearedAfterCombat = #testBarCalls
+      local lastTestBarArg = testBarCalls[1]
+
+      -- Issue #26: Step 3 AddToggleCard local cb scoping when addon is unavailable
+      _G.IsAddOnLoaded = function(name) return name == "PluribusCore" end
+      _G.GetAddOnInfo = function(name)
+        if name == "PluribusCore" then return name, name, "", true, nil end
+        return nil
+      end
+      _G.GetAddOnEnableState = function(_, name) return name == "PluribusCore" and 2 or 0 end
+      _G.C_AddOns = {
+        IsAddOnLoaded = _G.IsAddOnLoaded,
+        GetAddOnInfo = _G.GetAddOnInfo,
+        GetAddOnEnableState = function(name) return _G.GetAddOnEnableState(nil, name) end,
+      }
+
+      -- Intercept CreateCheckbox to capture the callback and checkbox for the unavailable PluribusTooltips card
+      local capturedCb, capturedOnClick
+      local origCreateCb = UI.CreateCheckbox
+      UI.CreateCheckbox = function(self, parent, label, checked, onClick)
+        local cb = origCreateCb(self, parent, label, checked, onClick)
+        if not capturedCb and type(label) == "string" and string.find(label, "idTip", 1, true) then
+          capturedCb = cb
+          capturedOnClick = onClick
+        end
+        return cb
+      end
+
+      W:Open(3)
+      UI.CreateCheckbox = origCreateCb
+
+      local clickOk, clickErr = pcall(function()
+        if capturedCb then capturedCb:SetChecked(true) end
+        if capturedOnClick then capturedOnClick(true) end
+      end)
+      local stayedUnchecked = capturedCb ~= nil and (capturedCb:GetChecked() == false)
+
+      __TEST_OUT = table.concat({
+        tostring(presetRes),
+        tostring(modeCalls),
+        tostring(clearedInCombat),
+        tostring(hasDeferredFrame),
+        tostring(clearedAfterCombat),
+        tostring(lastTestBarArg),
+        tostring(clickOk),
+        tostring(stayedUnchecked),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "false|0|0|true|1|0|true|true");
+});
+
+test("Issues #27 & #29: HiveNetworkDB throttles DBREQ/DBVER with jitter and uses C_Timer.NewTicker instead of permanent OnUpdate", () => {
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/Hive/HiveComms.lua",
+      "PluribusDB/Init.lua",
+      "PluribusCore/Hive/HiveNetworkDB.lua",
+    ],
+    `
+      local Net = _G.PluribusHiveNetworkDB
+      local fakeNow = 100
+      _G.GetTime = function() return fakeNow end
+
+      local afterQueue = {}
+      local tickerIntervals = {}
+      _G.C_Timer = {
+        After = function(delay, fn)
+          table.insert(afterQueue, { delay = delay, fn = fn })
+        end,
+        NewTicker = function(interval, fn)
+          table.insert(tickerIntervals, interval)
+          return { interval = interval, fn = fn, Cancel = function() end }
+        end,
+      }
+
+      local sent = {}
+      local origSend = PluribusHive.Send
+      PluribusHive.Send = function(_, cmd, payload, dist, target)
+        table.insert(sent, { cmd = cmd, payload = payload, dist = dist, target = target })
+      end
+
+      local store = Net:GetStore()
+      store.revision = 5
+      store.items = {
+        [10] = { id = 10, name = "Peacebloom", quality = 1, ilvl = 5, source = "Herb", rev = 5 },
+      }
+      Net.initialized = false
+      Net.recentReqResponses = {}
+      Net._recentReqCount = 0
+      Net._pendingDeltaBroadcast = false
+      Net.lastPeerBroadcast = 0
+      Net:Initialize()
+
+      -- Issue #29: uses C_Timer.NewTicker(900, ...)
+      local tickerCount = #tickerIntervals
+      local tickerInt = tickerIntervals[1] or 0
+
+      -- Issue #27a: DBREQ cooldown suppresses duplicate responses within 12s
+      local dbreq = PluribusHive.handlers["DBREQ"]
+      local dbreqFn = type(dbreq) == "table" and dbreq[#dbreq] or dbreq
+      dbreqFn("GuildieA", "item|10")
+      dbreqFn("GuildieB", "item|10")
+      local sentAfterDupReq = #sent
+
+      -- After 15s cooldown, another DBREQ is answered
+      fakeNow = 115
+      dbreqFn("GuildieC", "item|10")
+      local sentAfterCooldown = #sent
+
+      -- Receiving a peer DBRES updates cooldown so immediate DBREQ is suppressed
+      local dbres = PluribusHive.handlers["DBRES"]
+      local dbresFn = type(dbres) == "table" and dbres[#dbres] or dbres
+      fakeNow = 200
+      dbresFn("GuildieD", "item|20|Silverleaf|1|5|Herb|5")
+      dbreqFn("GuildieE", "item|20")
+      local sentAfterPeerDbres = #sent
+
+      -- Issue #27b: DBVER uses randomized C_Timer.After jitter and deduplicates overlapping beacons
+      local dbver = PluribusHive.handlers["DBVER"]
+      local dbverFn = type(dbver) == "table" and dbver[#dbver] or dbver
+      afterQueue = {}
+      fakeNow = 300
+      dbverFn("Peer1", "1|0")
+      dbverFn("Peer2", "1|0")
+      local queuedAfterTwoBeacons = #afterQueue
+      local jitterValid = afterQueue[1] and afterQueue[1].delay >= 0.5 and afterQueue[1].delay <= 3.5
+      local sentBeforeTimer = #sent
+      afterQueue[1].fn()
+      local sentAfterTimer = #sent
+
+      -- Another DBVER within 30s cooldown does NOT schedule another delta
+      fakeNow = 310
+      dbverFn("Peer3", "1|0")
+      local queuedWithinCooldown = #afterQueue
+
+      PluribusHive.Send = origSend
+
+      __TEST_OUT = table.concat({
+        tostring(tickerCount),
+        tostring(tickerInt),
+        tostring(sentAfterDupReq),
+        tostring(sentAfterCooldown),
+        tostring(sentAfterPeerDbres),
+        tostring(queuedAfterTwoBeacons),
+        tostring(jitterValid),
+        tostring(sentAfterTimer > sentBeforeTimer),
+        tostring(queuedWithinCooldown),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "1|900|1|2|2|1|true|true|1");
+});
+
+test("Issues #28 & #30: datadump_importer deduplicates spawns in O(1) with 250 cap and HiveMarket scans bags when C_Container is nil", () => {
+  const pyOut = execFileSync(
+    "python3",
+    [
+      "-c",
+      `
+import sys, tempfile
+from pathlib import Path
+sys.path.insert(0, "tools")
+import datadump_importer as ddi
+
+# Self-test must pass cleanly (returns empty list of failures)
+assert ddi.run_datadump_self_test() == []
+
+# Issue #28: O(1) spawn deduplication + hard 250-spawn cap
+spawn_entries = []
+for i in range(450):
+    x = round((i % 300) * 0.3, 1)
+    y = round((i // 10) * 0.5, 1)
+    spawn_entries.append(f'{{ ["z"] = "Elwynn Forest", ["x"] = {x}, ["y"] = {y} }}')
+# Add explicit duplicates at the front
+spawn_entries = [spawn_entries[0], spawn_entries[0], spawn_entries[1], spawn_entries[1]] + spawn_entries
+lua_sv = (
+    'PluribusCoreDB = { ["DataDump"] = { ["objects"] = { '
+    '["Copper Vein"] = { ["name"] = "Copper Vein", ["kind"] = "ore", ["spawns"] = { '
+    + ", ".join(spawn_entries)
+    + ' } } } } }'
+)
+with tempfile.TemporaryDirectory() as td:
+    tmp = Path(td) / "PluribusCore.lua"
+    tmp.write_text(lua_sv, encoding="utf-8")
+    it, qu, np, ob, sp = {}, {}, {}, {}, {}
+    ddi.merge_dumps_into_db([tmp], it, qu, np, ob, sp)
+    assert len(ob) == 1
+    obj_spawns = next(iter(ob.values()))["spawns"]
+    assert len(obj_spawns) == 250, f"expected 250 cap, got {len(obj_spawns)}"
+    uniq = {(s["z"], s["x"], s["y"]) for s in obj_spawns}
+    assert len(uniq) == 250, "duplicates leaked into spawns"
+print("PY_IMPORTER_OK")
+`,
+    ],
+    { cwd: REPO_ROOT, encoding: "utf8" }
+  );
+  assert.equal(pyOut.trim(), "PY_IMPORTER_OK");
+
+  // Issue #30: HiveMarket ScanSellableBagItems works with _G.C_Container == nil (legacy Classic API)
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/UI/UIFramework.lua",
+      "PluribusEconomy/Modules/HiveMarket.lua",
+    ],
+    `
+      local M = _G.PluribusMarket
+      _G.C_Container = nil
+      _G.GetContainerNumSlots = function(bag) return bag == 0 and 4 or 0 end
+      _G.GetContainerItemInfo = function(bag, slot)
+        if bag == 0 and slot == 2 then
+          return 134210, 7, false, 1, false, false, "|cffffffff|Hitem:2447::::::::1:::::::|h[Peacebloom]|h|r", false, false, 2447
+        end
+        return nil
+      end
+      _G.GetContainerItemID = function(bag, slot)
+        return (bag == 0 and slot == 2) and 2447 or nil
+      end
+      _G.GetItemInfo = function(id)
+        if id == 2447 or (type(id) == "string" and string.find(id, "2447", 1, true)) then
+          return "Peacebloom", "|cffffffff|Hitem:2447::::::::1:::::::|h[Peacebloom]|h|r", 1, 5, 1, "Trade Goods", "Herb", 20, "", 134210, 10
+        end
+        return nil
+      end
+
+      local items = M:ScanSellableBagItems()
+      local first = items and items[1]
+
+      -- Also verify partial/empty C_Container table falls back to legacy globals cleanly
+      _G.C_Container = {}
+      local items2 = M:ScanSellableBagItems()
+      local second = items2 and items2[1]
+
+      __TEST_OUT = table.concat({
+        tostring(#items),
+        tostring(first and first.itemID),
+        tostring(first and first.totalCount),
+        tostring(first and first.slotCount),
+        tostring(#items2),
+        tostring(second and second.itemID),
+        tostring(second and second.totalCount),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "1|2447|7|7|1|2447|7");
+});
+
+
 

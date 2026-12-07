@@ -907,39 +907,66 @@ local function IsBagSlotSoulbound(bag, slot)
 	return false
 end
 
+local function CompatGetContainerNumSlots(bag)
+	if type(C_Container) == "table" and type(C_Container.GetContainerNumSlots) == "function" then
+		return tonumber(C_Container.GetContainerNumSlots(bag)) or 0
+	elseif type(_G.GetContainerNumSlots) == "function" then
+		return tonumber(_G.GetContainerNumSlots(bag)) or 0
+	end
+	return 0
+end
+
+local function CompatGetContainerItemInfo(bag, slot)
+	if type(C_Container) == "table" and type(C_Container.GetContainerItemInfo) == "function" then
+		local info = C_Container.GetContainerItemInfo(bag, slot)
+		if type(info) == "table" and info.itemID then
+			return info.itemID, info.stackCount or 1, info.hyperlink, info.iconFileID, info.quality, info.isLocked
+		end
+		return nil
+	elseif type(_G.GetContainerItemInfo) == "function" then
+		local tex, cnt, lck, q, _, _, lnk, _, _, id = _G.GetContainerItemInfo(bag, slot)
+		local itemID = id or (lnk and PluribusUtils and PluribusUtils:GetItemIDFromHyperlink(lnk))
+		if itemID then
+			return itemID, cnt or 1, lnk, tex, q, lck
+		end
+	end
+	return nil
+end
+
+local function CompatGetContainerItemID(bag, slot)
+	if type(C_Container) == "table" and type(C_Container.GetContainerItemID) == "function" then
+		return C_Container.GetContainerItemID(bag, slot)
+	elseif type(_G.GetContainerItemID) == "function" then
+		return _G.GetContainerItemID(bag, slot)
+	end
+	local itemID = CompatGetContainerItemInfo(bag, slot)
+	return itemID
+end
+
+local function CompatPickupContainerItem(bag, slot)
+	if type(C_Container) == "table" and type(C_Container.PickupContainerItem) == "function" then
+		return C_Container.PickupContainerItem(bag, slot)
+	elseif type(_G.PickupContainerItem) == "function" then
+		return _G.PickupContainerItem(bag, slot)
+	end
+	return nil
+end
+
 function PluribusMarket:ScanSellableBagItems()
 	local byKey = {}
 	local list = {}
 	local adb = EnsureDB()
 	local filterTxt = tostring(self.sellBagFilter or ""):lower():match("^%s*(.-)%s*$") or ""
 
-	local getNumSlots = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
-	local getInfo = (C_Container and C_Container.GetContainerItemInfo) or nil
-	if not getNumSlots then return list end
+	local hasModernSlots = type(C_Container) == "table" and type(C_Container.GetContainerNumSlots) == "function"
+	if not hasModernSlots and type(_G.GetContainerNumSlots) ~= "function" then
+		return list
+	end
 
 	for bag = 0, 4 do
-		local slots = tonumber(getNumSlots(bag)) or 0
+		local slots = CompatGetContainerNumSlots(bag)
 		for slot = 1, slots do
-			local itemID, count, link, icon, quality, locked
-			if getInfo then
-				local info = getInfo(bag, slot)
-				if info and info.itemID then
-					itemID = info.itemID
-					count = info.stackCount or 1
-					link = info.hyperlink
-					icon = info.iconFileID
-					quality = info.quality
-					locked = info.isLocked
-				end
-			elseif GetContainerItemInfo then
-				local tex, cnt, lck, q, _, _, lnk, _, _, id = GetContainerItemInfo(bag, slot)
-				itemID = id or (lnk and PluribusUtils and PluribusUtils:GetItemIDFromHyperlink(lnk))
-				count = cnt or 1
-				link = lnk
-				icon = tex
-				quality = q
-				locked = lck
-			end
+			local itemID, count, link, icon, quality, locked = CompatGetContainerItemInfo(bag, slot)
 
 			if itemID and not locked and not IsBagSlotSoulbound(bag, slot) then
 				local isHidden = adb.hiddenItems[itemID] == true
@@ -1011,8 +1038,7 @@ function PluribusMarket:SelectBagItemByLocation(bag, slot)
 		return false
 	end
 
-	local getID = (C_Container and C_Container.GetContainerItemID) or GetContainerItemID
-	local itemID = getID and getID(bag, slot)
+	local itemID = CompatGetContainerItemID(bag, slot)
 	if not itemID then return false end
 
 	_G.PluribusHiveAuction:OpenTab("sell")
@@ -1880,20 +1906,16 @@ function PluribusMarket:PostSelectedAuction(unitBuyoutCopper, stackSize, numStac
 
 	-- Re-locate a live bag slot containing this itemID
 	local bag, slot = item.bag, item.slot
-	local getNumSlots = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
-	local getID = (C_Container and C_Container.GetContainerItemID) or GetContainerItemID
-	if getNumSlots and getID then
-		if getID(bag, slot) ~= item.itemID then
-			bag, slot = nil, nil
-			for b = 0, 4 do
-				for s = 1, (getNumSlots(b) or 0) do
-					if getID(b, s) == item.itemID then
-						bag, slot = b, s
-						break
-					end
+	if CompatGetContainerItemID(bag, slot) ~= item.itemID then
+		bag, slot = nil, nil
+		for b = 0, 4 do
+			for s = 1, CompatGetContainerNumSlots(b) do
+				if CompatGetContainerItemID(b, s) == item.itemID then
+					bag, slot = b, s
+					break
 				end
-				if bag then break end
 			end
+			if bag then break end
 		end
 	end
 	if not bag or not slot then
@@ -1930,9 +1952,10 @@ function PluribusMarket:PostSelectedAuction(unitBuyoutCopper, stackSize, numStac
 	end
 
 	-- Classic AH Posting API (hardware click required)
-	local pickup = (C_Container and C_Container.PickupContainerItem) or PickupContainerItem
+	local hasPickup = (type(C_Container) == "table" and type(C_Container.PickupContainerItem) == "function")
+		or type(_G.PickupContainerItem) == "function"
 	local postFn = _G.PostAuction or _G.StartAuction
-	if pickup and ClickAuctionSellItemButton and postFn then
+	if hasPickup and ClickAuctionSellItemButton and postFn then
 		-- Ensure Classic AH Auctions tab (tab 3) is active so the sell slot accepts items
 		if _G.AuctionFrame and _G.AuctionFrameTab3 and _G.AuctionFrameTab_OnClick then
 			local curTab = _G.PanelTemplates_GetSelectedTab and _G.PanelTemplates_GetSelectedTab(_G.AuctionFrame) or nil
@@ -1951,7 +1974,7 @@ function PluribusMarket:PostSelectedAuction(unitBuyoutCopper, stackSize, numStac
 			end
 		end
 
-		pcall(pickup, bag, slot)
+		pcall(CompatPickupContainerItem, bag, slot)
 		pcall(ClickAuctionSellItemButton)
 		if ClearCursor then pcall(ClearCursor) end
 

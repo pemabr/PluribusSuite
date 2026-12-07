@@ -88,7 +88,20 @@ function PluribusOnboardingWizard:ShouldAutoOpen()
 	return true
 end
 
+local function NotifyCombatBlocked()
+	if InCombatLockdown and InCombatLockdown() then
+		if _G.PluribusUIFramework and _G.PluribusUIFramework.ShowNotification then
+			_G.PluribusUIFramework:ShowNotification("HealBot-Änderungen sind im Kampf gesperrt — bitte nach dem Kampf erneut versuchen.", 2.5)
+		end
+		return true
+	end
+	return false
+end
+
 function PluribusOnboardingWizard:ApplyRolePreset(roleId)
+	if NotifyCombatBlocked() then
+		return false
+	end
 	local norm = tostring(roleId or "solo"):lower()
 	if norm ~= "healer" and norm ~= "tank" and norm ~= "solo" then
 		norm = "solo"
@@ -331,7 +344,7 @@ function PluribusOnboardingWizard:RenderStep()
 
 	elseif step == 2 then
 		local hd = _G.PluribusHealDecursive
-		if hd and not hd.initialized and hd.Initialize then
+		if hd and not hd.initialized and hd.Initialize and not (InCombatLockdown and InCombatLockdown()) then
 			pcall(hd.Initialize, hd)
 		end
 
@@ -384,6 +397,7 @@ function PluribusOnboardingWizard:RenderStep()
 			if d.SetJustifyH then d:SetJustifyH("LEFT") end
 
 			local btn = UI:CreateButton(card, active and "Aktiv" or "Wählen", 104, 24, function()
+				if NotifyCombatBlocked() then return end
 				hd:SetDisplayMode(md.mode)
 				PluribusOnboardingWizard:RenderStep()
 			end, active)
@@ -403,6 +417,7 @@ function PluribusOnboardingWizard:RenderStep()
 		local sx = 12
 		for _, sk in ipairs(skins) do
 			local sb = UI:CreateButton(utilCard, sk, 78, 22, function()
+				if NotifyCombatBlocked() then return end
 				hd:ApplySkin(sk)
 				PluribusOnboardingWizard:RenderStep()
 			end, (hd.config.activeSkin or "Standard") == sk)
@@ -412,12 +427,14 @@ function PluribusOnboardingWizard:RenderStep()
 
 		local testing = (hd.testBarCount or 0) > 0
 		local testBtn = UI:CreateButton(utilCard, testing and "Test-Balken AUS" or "Position testen (5 Balken)", 186, 24, function()
+			if NotifyCombatBlocked() then return end
 			hd:SetTestBars(testing and 0 or 5)
 			PluribusOnboardingWizard:RenderStep()
 		end, testing)
 		testBtn:SetPoint("TOPLEFT", utilCard, "TOPLEFT", 12, -62)
 
 		local resetPosBtn = UI:CreateButton(utilCard, "Standard-Position (Unten links)", 204, 24, function()
+			if NotifyCombatBlocked() then return end
 			hd.config.point = { "BOTTOMLEFT", 24, 210 }
 			if hd.gridFrame then
 				hd.gridFrame:ClearAllPoints()
@@ -462,9 +479,10 @@ function PluribusOnboardingWizard:RenderStep()
 			local labelText = unavailable
 				and ("|cff64748b" .. titleText .. "|r" .. badge .. "  |cff64748b— " .. subText .. "|r")
 				or ("|cffffffff" .. titleText .. "|r  |cff94a3b8— " .. subText .. "|r")
-			local cb = UI:CreateCheckbox(card, labelText, unavailable and false or checked, function(v)
+			local cb
+			cb = UI:CreateCheckbox(card, labelText, unavailable and false or checked, function(v)
 				if unavailable then
-					if cb.SetChecked then cb:SetChecked(false) end
+					if cb and cb.SetChecked then cb:SetChecked(false) end
 					return
 				end
 				if onChange then onChange(v) end
@@ -694,9 +712,24 @@ function PluribusOnboardingWizard:Close()
 end
 
 function PluribusOnboardingWizard:Finish(skipped)
-	-- Cleanly turn off any active HealBot preview test bars when leaving the wizard
+	-- Cleanly turn off any active HealBot preview test bars when leaving the wizard (combat-safe)
 	if _G.PluribusHealDecursive and (_G.PluribusHealDecursive.testBarCount or 0) > 0 then
-		pcall(function() _G.PluribusHealDecursive:SetTestBars(0) end)
+		if InCombatLockdown and InCombatLockdown() then
+			if not self._deferredTestBarClear then
+				local waitF = CreateFrame("Frame")
+				self._deferredTestBarClear = waitF
+				waitF:RegisterEvent("PLAYER_REGEN_ENABLED")
+				waitF:SetScript("OnEvent", function(selfF)
+					selfF:UnregisterAllEvents()
+					PluribusOnboardingWizard._deferredTestBarClear = nil
+					if _G.PluribusHealDecursive and (_G.PluribusHealDecursive.testBarCount or 0) > 0 then
+						pcall(function() _G.PluribusHealDecursive:SetTestBars(0) end)
+					end
+				end)
+			end
+		else
+			pcall(function() _G.PluribusHealDecursive:SetTestBars(0) end)
+		end
 	end
 	self:MarkCompleted(skipped == true)
 	self:Close()

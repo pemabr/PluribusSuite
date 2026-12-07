@@ -515,12 +515,28 @@ def merge_dumps_into_db(
                     counts["objects"] += 1
                 spawns = existing.setdefault("spawns", [])
                 raw_spawns = v.get("spawns")
-                if isinstance(raw_spawns, list):
+                if isinstance(raw_spawns, list) and len(spawns) < 250:
+                    seen_spawns = {
+                        (
+                            str(s.get("z", "")),
+                            round(_to_float(s.get("x")), 1),
+                            round(_to_float(s.get("y")), 1),
+                        )
+                        for s in spawns
+                        if isinstance(s, dict) and s.get("z")
+                    }
                     for sp in raw_spawns:
+                        if len(spawns) >= 250:
+                            break
                         if isinstance(sp, dict) and sp.get("z"):
-                            coord = {"z": str(sp["z"]), "x": round(_to_float(sp.get("x")), 1), "y": round(_to_float(sp.get("y")), 1)}
-                            if coord not in spawns and len(spawns) < 250:
-                                spawns.append(coord)
+                            key = (
+                                str(sp["z"]),
+                                round(_to_float(sp.get("x")), 1),
+                                round(_to_float(sp.get("y")), 1),
+                            )
+                            if key not in seen_spawns:
+                                seen_spawns.add(key)
+                                spawns.append({"z": key[0], "x": key[1], "y": key[2]})
 
         # 5) Spells / Trainer Recipes
         raw_spells = payload.get("spells")

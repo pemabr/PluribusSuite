@@ -102,8 +102,8 @@ function QuestieDBIntegration:GetNPCData(npcId)
 	end
 	
 	-- Try QuestieDB
-	if self.questieAvailable and QuestieDB.NPC[npcId] then
-		local npcData = QuestieDB.NPC[npcId]
+	if self.questieAvailable and _G.QuestieDB and _G.QuestieDB.NPC and _G.QuestieDB.NPC[npcId] then
+		local npcData = _G.QuestieDB.NPC[npcId]
 		
 		local data = {
 			id = npcId,
@@ -132,8 +132,8 @@ function QuestieDBIntegration:GetItemData(itemId)
 	end
 	
 	-- Try QuestieDB
-	if self.questieAvailable and QuestieDB.Item[itemId] then
-		local itemData = QuestieDB.Item[itemId]
+	if self.questieAvailable and _G.QuestieDB and _G.QuestieDB.Item and _G.QuestieDB.Item[itemId] then
+		local itemData = _G.QuestieDB.Item[itemId]
 		
 		local data = {
 			id = itemId,
@@ -190,14 +190,14 @@ end
 
 -- Get all quest starts for zone
 function QuestieDBIntegration:GetQuestStartsInZone(zoneId)
-	if not self.questieAvailable then
+	if not self.questieAvailable or not _G.QuestieDB or not _G.QuestieDB.Quest then
 		return {}
 	end
 	
 	local quests = {}
-	for questId, questData in pairs(QuestieDB.Quest or {}) do
+	for questId, questData in pairs(_G.QuestieDB.Quest) do
 		-- Check if quest is in this zone
-		if questData[10] == zoneId then -- Quest zone ID
+		if type(questData) == "table" and questData[10] == zoneId then -- Quest zone ID
 			table.insert(quests, questId)
 		end
 	end
@@ -207,14 +207,14 @@ end
 
 -- Get all NPCs in zone
 function QuestieDBIntegration:GetNPCsInZone(zoneId)
-	if not self.questieAvailable then
+	if not self.questieAvailable or not _G.QuestieDB or not _G.QuestieDB.NPC then
 		return {}
 	end
 	
 	local npcs = {}
-	for npcId, npcData in pairs(QuestieDB.NPC or {}) do
+	for npcId, npcData in pairs(_G.QuestieDB.NPC) do
 		-- Check if NPC is in this zone
-		if npcData[4] and npcData[4].zone == zoneId then
+		if type(npcData) == "table" and npcData[4] and npcData[4].zone == zoneId then
 			table.insert(npcs, npcId)
 		end
 	end

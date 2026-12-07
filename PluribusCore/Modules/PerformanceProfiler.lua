@@ -50,9 +50,14 @@ function PerformanceProfiler:TrackFunctionCall(addonName, functionName, startTim
 	end
 	
 	local elapsed = (endTime or GetTime()) - (startTime or 0)
+	local calls = self.metrics[addonName].functionCalls
+	if not calls then
+		calls = {}
+		self.metrics[addonName].functionCalls = calls
+	end
 	
-	if not self.metrics[addonName].functionCalls[functionName] then
-		self.metrics[addonName].functionCalls[functionName] = {
+	if not calls[functionName] then
+		calls[functionName] = {
 			calls = 0,
 			totalTime = 0,
 			avgTime = 0,
@@ -61,7 +66,7 @@ function PerformanceProfiler:TrackFunctionCall(addonName, functionName, startTim
 		}
 	end
 	
-	local stats = self.metrics[addonName].functionCalls[functionName]
+	local stats = calls[functionName]
 	stats.calls = stats.calls + 1
 	stats.totalTime = stats.totalTime + elapsed
 	stats.avgTime = stats.totalTime / stats.calls
@@ -71,11 +76,13 @@ end
 
 --- Get function statistics
 function PerformanceProfiler:GetFunctionStats(addonName, functionName)
-	if not self.metrics[addonName] then
+	local m = self.metrics[addonName]
+	if not m then
 		return nil
 	end
 	
-	return self.metrics[addonName].functionCalls[functionName] or {
+	local calls = m.functionCalls
+	return (calls and calls[functionName]) or {
 		calls = 0,
 		avgTime = 0,
 		maxTime = 0,
@@ -105,8 +112,12 @@ function PerformanceProfiler:RecordMemoryUsage(addonName, bytes)
 			name = addonName,
 			memory = 0,
 			cpuPercent = 0,
-			eventCount = 0
+			eventCount = 0,
+			functionCalls = {},
+			lastUpdate = GetTime()
 		}
+	elseif not self.metrics[addonName].functionCalls then
+		self.metrics[addonName].functionCalls = {}
 	end
 	
 	if not self.history[addonName] then
