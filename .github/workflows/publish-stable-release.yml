@@ -28,6 +28,10 @@ permissions:
   issues: write
   actions: write
 
+defaults:
+  run:
+    shell: bash
+
 # Shared release-bump lock with ci-quality-gate.yml and db-update-release.yml so workflows never race on main/tags
 concurrency:
   group: pluribus-main-release-bump
@@ -35,7 +39,7 @@ concurrency:
 
 jobs:
   publish-stable:
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     timeout-minutes: 15
 
     steps:
@@ -44,6 +48,7 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+          token: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v6
@@ -91,6 +96,7 @@ jobs:
               bumpType: process.env.BUMP_TYPE || "patch",
               channel: "release",
               explicitVersion: explicit || undefined,
+              recoverUntaggedRelease: true,
             });
 
             if (info.channel !== "release" || !info.isRelease || /-(alpha|beta)/i.test(info.next)) {
@@ -132,15 +138,11 @@ jobs:
       - name: Commit stable version, tag main & trigger CurseForge Release deployment
         if: inputs.dry_run != true
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
           TAG: ${{ steps.bump.outputs.tag }}
           VERSION: ${{ steps.bump.outputs.version }}
         run: |
-          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
-            echo "::error::Tag ${TAG} already exists! Choose a higher bump_type or explicit_version."
-            exit 1
-          fi
-
           git config user.name "pluribus-release-bot[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
@@ -149,9 +151,11 @@ jobs:
             git commit -m "chore(release): publish stable ${TAG} with version broadcast enabled [skip release] [skip db-release]"
           fi
 
-          git push origin main
-          git tag -a "$TAG" -m "Official stable release ${TAG} (CurseForge release channel, PLURIBUS_IS_RELEASE=true)"
-          git push origin "$TAG"
+          node scripts/gemini-agent/push-release-tag.mjs \
+            --tag "$TAG" \
+            --branch main \
+            --message "Official stable release ${TAG} (CurseForge release channel, PLURIBUS_IS_RELEASE=true)" \
+            --fail-if-exists
 
           # Hand off packaging, GitHub Release (--latest), and CurseForge stable `release` upload to release-curseforge.yml
           gh workflow run release-curseforge.yml --ref "$TAG" -f tag="$TAG" -f upload_all=true || gh workflow run release-curseforge.yml --ref main -f tag="$TAG" -f upload_all=true

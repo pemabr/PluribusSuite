@@ -92,6 +92,29 @@ export function getModelCatalog(env = process.env) {
     }
   }
 
+  const localBaseUrl = String(env.LOCAL_AI_BASE_URL || "").trim();
+  const provider = String(env.AI_PROVIDER || "").trim().toLowerCase();
+  if (
+    provider !== "gemini" &&
+    provider !== "cloud" &&
+    localBaseUrl &&
+    !/^(false|none|off|disabled)$/i.test(localBaseUrl)
+  ) {
+    const localModelId = String(env.LOCAL_AI_MODEL || "qwen3.5").trim() || "qwen3.5";
+    catalog[localModelId] = {
+      tier: 0,
+      label: `Local AI (${localModelId} @ ${localBaseUrl})`,
+      rpd: 100000,
+      rpm: 1000,
+      tpm: 10000000,
+      tpd: 100000000,
+      supportsMinimalThinking: false,
+      supportsXHighThinking: false,
+      isGemini4: false,
+      isLocal: true,
+    };
+  }
+
   return catalog;
 }
 

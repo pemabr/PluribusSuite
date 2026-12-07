@@ -704,16 +704,11 @@ async function runVerification(repoRoot) {
     return;
   }
 
-  if (!process.env.GEMINI_API_KEY) {
-    console.log("[IssueResolution] GEMINI_API_KEY is not configured; skipping automated issue resolution check.");
-    return;
-  }
-
   const ciPassed = String(process.env.CI_PASSED || "true").toLowerCase() === "true";
   const budgetFile = process.env.BUDGET_STATE_FILE || path.resolve(".ai-state/budget.json");
 
   const { getModelCatalog, loadBudgetState, saveBudgetState, formatBudgetMarkdown } = await import("./budget.mjs");
-  const { isTransientUnavailableError } = await import("./gemini-client.mjs");
+  const { hasConfiguredAiProvider, isTransientUnavailableError } = await import("./gemini-client.mjs");
   const { createGitHubClient } = await import("./github-api.mjs");
 
   const catalog = getModelCatalog(process.env);
@@ -774,8 +769,10 @@ async function runVerification(repoRoot) {
     let actions = [...det.deterministicActions];
     let usedAiModel = "none (0 AI tokens)";
 
-    // Step 2: Only invoke Gemini for ambiguous candidates not deterministically decided
-    if (det.remainingCandidates.length > 0) {
+    // Step 2: Only invoke AI (local Qwen 3.5 or Gemini) for ambiguous candidates not deterministically decided
+    if (det.remainingCandidates.length > 0 && !hasConfiguredAiProvider(process.env)) {
+      console.log("[IssueResolution] No AI provider configured (neither LOCAL_AI_BASE_URL nor GEMINI_API_KEY); skipping ambiguous candidates.");
+    } else if (det.remainingCandidates.length > 0) {
       const { Type } = await import("@google/genai");
       const { createGeminiClient, generateWithBudget } = await import("./gemini-client.mjs");
 

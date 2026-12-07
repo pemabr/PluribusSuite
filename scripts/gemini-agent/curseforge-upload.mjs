@@ -306,7 +306,8 @@ export function buildDeterministicChangelog(versionTag, channel, rawLog) {
 async function buildChangelog(versionTag, channel, rawLog) {
   const deterministic = buildDeterministicChangelog(versionTag, channel, rawLog);
   // Zero-AI by default: structured Conventional Commit grouping needs no LLM tokens.
-  if (String(process.env.USE_AI_CHANGELOG || "false").toLowerCase() !== "true" || !process.env.GEMINI_API_KEY) {
+  const { hasConfiguredAiProvider } = await import("./gemini-client.mjs");
+  if (String(process.env.USE_AI_CHANGELOG || "false").toLowerCase() !== "true" || !hasConfiguredAiProvider(process.env)) {
     return deterministic;
   }
 
@@ -344,23 +345,37 @@ function createZipArchive(cwd, outZipPath, folders) {
       cwd,
       stdio: "inherit",
     });
+    return;
   } catch (err) {
     if (err.code !== "ENOENT") throw err;
-    const pyScript = [
-      "import os, sys, zipfile",
-      "out_zip = sys.argv[1]",
-      "roots = sys.argv[2:]",
-      "with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:",
-      "    for root in roots:",
-      "        for dirpath, dirnames, filenames in os.walk(root):",
-      "            dirnames[:] = [d for d in dirnames if d != '__pycache__' and not d.startswith('.')]",
-      "            for fn in filenames:",
-      "                if fn == '.DS_Store' or fn.endswith('.pyc'): continue",
-      "                full = os.path.join(dirpath, fn)",
-      "                zf.write(full, os.path.relpath(full, '.'))",
-    ].join("\n");
-    execFileSync("python3", ["-c", pyScript, outZipPath, ...folders], { cwd, stdio: "inherit" });
   }
+
+  const pyScript = [
+    "import os, sys, zipfile",
+    "out_zip = sys.argv[1]",
+    "roots = sys.argv[2:]",
+    "with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:",
+    "    for root in roots:",
+    "        for dirpath, dirnames, filenames in os.walk(root):",
+    "            dirnames[:] = [d for d in dirnames if d != '__pycache__' and not d.startswith('.')]",
+    "            for fn in filenames:",
+    "                if fn == '.DS_Store' or fn.endswith('.pyc'): continue",
+    "                full = os.path.join(dirpath, fn)",
+    "                zf.write(full, os.path.relpath(full, '.').replace(os.sep, '/'))",
+  ].join("\n");
+
+  for (const pyBin of ["python3", "python"]) {
+    try {
+      execFileSync(pyBin, ["-c", pyScript, outZipPath, ...folders], { cwd, stdio: "inherit" });
+      return;
+    } catch (err) {
+      if (err.code !== "ENOENT") throw err;
+    }
+  }
+
+  // Final fallback for Windows self-hosted runners without zip or python
+  const psCmd = `Compress-Archive -Path ${folders.map((f) => `'${f.replace(/'/g, "''")}'`).join(",")} -DestinationPath '${outZipPath.replace(/'/g, "''")}' -Force`;
+  execFileSync("powershell", ["-NoProfile", "-Command", psCmd], { cwd, stdio: "inherit" });
 }
 
 /**

@@ -21,6 +21,10 @@ permissions:
   issues: write
   actions: write
 
+defaults:
+  run:
+    shell: bash
+
 concurrency:
   group: pluribus-curseforge-release-${{ github.event.inputs.tag || github.ref_name }}
   cancel-in-progress: false
@@ -28,7 +32,7 @@ concurrency:
 jobs:
   # Job 1: Overlay latest DB/NavMesh from `new_db`, validate TOCs, build per-addon ZIPs, detect changed addons & channel
   prepare:
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     timeout-minutes: 25
     outputs:
       tag: ${{ steps.pkg.outputs.tag }}
@@ -44,8 +48,14 @@ jobs:
           ref: ${{ github.event.inputs.tag || github.ref }}
           fetch-depth: 0
 
-      - name: Ensure zip utility is available
-        run: command -v zip >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y zip)
+      - name: Verify archive utility is available (zip, python, or PowerShell)
+        run: |
+          if command -v zip >/dev/null 2>&1 || command -v python3 >/dev/null 2>&1 || command -v python >/dev/null 2>&1 || command -v powershell >/dev/null 2>&1; then
+            echo "Archive utility available."
+          else
+            echo "::error::No archive tool found (zip, python3, python, or powershell required on self-hosted runner)."
+            exit 1
+          fi
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v6
@@ -62,14 +72,14 @@ jobs:
         continue-on-error: true
         run: |
           set -o pipefail
-          npm run test:curseforge 2>&1 | tee /tmp/cf.log
+          npm run test:curseforge 2>&1 | tee "${{ runner.temp }}/cf.log"
 
       - name: Run Headless WoW 1.60.1 API Simulator & Combat Lockdown Stress Test
         id: wow
         continue-on-error: true
         run: |
           set -o pipefail
-          npm run test:wow 2>&1 | tee /tmp/wow.log
+          npm run test:wow 2>&1 | tee "${{ runner.temp }}/wow.log"
 
       - name: Open/update GitHub Issue & abort release if verification failed
         if: steps.cf.outcome != 'success' || steps.wow.outcome != 'success'
@@ -84,8 +94,8 @@ jobs:
           COMMIT_MESSAGE: ${{ github.event.head_commit.message || '' }}
           CF_OUTCOME: ${{ steps.cf.outcome }}
           WOW_OUTCOME: ${{ steps.wow.outcome }}
-          CF_LOG_FILE: /tmp/cf.log
-          WOW_LOG_FILE: /tmp/wow.log
+          CF_LOG_FILE: ${{ runner.temp }}/cf.log
+          WOW_LOG_FILE: ${{ runner.temp }}/wow.log
         run: |
           node scripts/gemini-agent/report-ci-failure.mjs
           exit 1
@@ -101,6 +111,10 @@ jobs:
       - name: Validate TOCs, package per-addon ZIPs, and generate changelog
         id: pkg
         env:
+          AI_PROVIDER: ${{ vars.AI_PROVIDER || 'local' }}
+          LOCAL_AI_BASE_URL: ${{ vars.LOCAL_AI_BASE_URL || 'http://localhost:1235/v1' }}
+          LOCAL_AI_MODEL: ${{ vars.LOCAL_AI_MODEL || '' }}
+          LOCAL_AI_API_KEY: ${{ secrets.LOCAL_AI_API_KEY || '' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           RELEASE_TAG: ${{ github.event.inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '' }}
           UPLOAD_ALL_ADDONS: ${{ github.event.inputs.upload_all || 'false' }}
@@ -123,6 +137,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           STATE_DIR=$(mktemp -d)
           cp .ai-state/budget.json "$STATE_DIR/budget.json"
+          git worktree prune || true
           if git ls-remote --exit-code --heads origin pluribus-ai-state >/dev/null 2>&1; then
             git fetch origin pluribus-ai-state --depth=1
             git worktree add "$STATE_DIR/wt" origin/pluribus-ai-state --detach
@@ -157,7 +172,7 @@ jobs:
   deploy-prerelease:
     needs: prepare
     if: needs.prepare.outputs.channel != 'release'
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     timeout-minutes: 10
 
     steps:
@@ -220,7 +235,7 @@ jobs:
     needs: prepare
     if: needs.prepare.outputs.channel == 'release'
     environment: curseforge-release
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     timeout-minutes: 10
 
     steps:

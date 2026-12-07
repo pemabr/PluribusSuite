@@ -14,12 +14,16 @@ permissions:
   issues: write
   actions: write
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   verify:
     concurrency:
       group: pluribus-ci-verify-${{ github.ref }}
       cancel-in-progress: false
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     timeout-minutes: 15
 
     steps:
@@ -39,21 +43,21 @@ jobs:
         continue-on-error: true
         run: |
           set -o pipefail
-          npm run test:curseforge 2>&1 | tee /tmp/cf.log
+          npm run test:curseforge 2>&1 | tee "${{ runner.temp }}/cf.log"
 
       - name: Run Headless WoW 1.60.1 API Simulator, Combat Lockdown & UI Stress Test
         id: wow
         continue-on-error: true
         run: |
           set -o pipefail
-          npm run test:wow 2>&1 | tee /tmp/wow.log
+          npm run test:wow 2>&1 | tee "${{ runner.temp }}/wow.log"
 
       - name: Run Full Unit & Integration Test Suite
         id: unit
         continue-on-error: true
         run: |
           set -o pipefail
-          npm test 2>&1 | tee /tmp/unit.log
+          npm test 2>&1 | tee "${{ runner.temp }}/unit.log"
 
       - name: Open or update GitHub Issue on test failure
         if: >-
@@ -69,9 +73,9 @@ jobs:
           CF_OUTCOME: ${{ steps.cf.outcome }}
           WOW_OUTCOME: ${{ steps.wow.outcome }}
           UNIT_OUTCOME: ${{ steps.unit.outcome }}
-          CF_LOG_FILE: /tmp/cf.log
-          WOW_LOG_FILE: /tmp/wow.log
-          UNIT_LOG_FILE: /tmp/unit.log
+          CF_LOG_FILE: ${{ runner.temp }}/cf.log
+          WOW_LOG_FILE: ${{ runner.temp }}/wow.log
+          UNIT_LOG_FILE: ${{ runner.temp }}/unit.log
         run: node scripts/gemini-agent/report-ci-failure.mjs
 
       - name: Auto-close resolved CI failure issues when all checks pass
@@ -111,7 +115,7 @@ jobs:
       !contains(github.event.head_commit.message, '[skip db-release]') &&
       !contains(github.event.head_commit.message, '[skip ci]') &&
       github.actor != 'github-actions[bot]'
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     timeout-minutes: 10
 
     steps:
@@ -119,6 +123,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
+          token: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v6
@@ -151,7 +156,8 @@ jobs:
       - name: Bump beta version, tag & trigger CurseForge deployment
         if: steps.diff.outputs.should_deploy == 'true'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
           TRIGGER_SHA: ${{ github.sha }}
         run: |
           git config user.name "pluribus-release-bot[bot]"
@@ -184,9 +190,10 @@ jobs:
             git commit -m "chore(release): bump to ${TAG} after passing CI gate [skip release] [skip db-release]"
           fi
 
-          git push origin main
-          git tag -a "$TAG" -m "Automated CI-verified release ${TAG} (beta)"
-          git push origin "$TAG"
+          node scripts/gemini-agent/push-release-tag.mjs \
+            --tag "$TAG" \
+            --branch main \
+            --message "Automated CI-verified release ${TAG} (beta)"
 
           gh workflow run release-curseforge.yml --ref "$TAG" -f tag="$TAG" || gh workflow run release-curseforge.yml --ref main -f tag="$TAG"
 
@@ -204,8 +211,8 @@ jobs:
       !contains(github.event.head_commit.message, '[skip db-release]') &&
       !contains(github.event.head_commit.message, '[skip ci]') &&
       github.actor != 'github-actions[bot]'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    runs-on: self-hosted
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository with full history
@@ -243,6 +250,11 @@ jobs:
       - name: Verify claimed issue resolutions (close if solved, comment why not if unsolved)
         if: steps.intent.outputs.has_intent == 'true'
         env:
+          AI_PROVIDER: ${{ vars.AI_PROVIDER || 'local' }}
+          LOCAL_AI_BASE_URL: ${{ vars.LOCAL_AI_BASE_URL || 'http://localhost:1235/v1' }}
+          LOCAL_AI_MODEL: ${{ vars.LOCAL_AI_MODEL || '' }}
+          LOCAL_AI_API_KEY: ${{ secrets.LOCAL_AI_API_KEY || '' }}
+          LOCAL_AI_TIMEOUT_MS: ${{ vars.LOCAL_AI_TIMEOUT_MS || '' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -264,6 +276,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           STATE_DIR=$(mktemp -d)
           cp ".ai-state/budget.json" "$STATE_DIR/budget.json"
+          git worktree prune || true
           if git ls-remote --exit-code --heads origin pluribus-ai-state >/dev/null 2>&1; then
             git fetch origin pluribus-ai-state --depth=1
             git worktree add "$STATE_DIR/wt" origin/pluribus-ai-state --detach

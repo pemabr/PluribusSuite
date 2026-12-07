@@ -161,29 +161,49 @@ export function readExistingReleaseTags(repoRoot) {
 
 /**
  * Compute the next strictly monotonic version that does not collide with any existing git tag.
+ * When `recoverUntaggedRelease` is true and `currentVerStr` is already a stable `release`
+ * version that has no matching tag yet (e.g. a previous stable release pushed `main`
+ * successfully but its tag push failed), reuses `currentVerStr` instead of skipping a version.
  */
 export function computeNextUnusedVersion(
   currentVerStr,
-  { bumpType = "patch", channel = "beta", existingTags = [] } = {}
+  { bumpType = "patch", channel = "beta", existingTags = [], recoverUntaggedRelease = false } = {}
 ) {
   const taken = new Set(
     (existingTags || [])
       .map((t) => String(t || "").trim().replace(/^v/i, ""))
       .filter(Boolean)
   );
+  let highestTag = null;
   let base = currentVerStr;
   for (const tagVer of taken) {
-    if (
-      /^\d+\.\d+\.\d+(?:-(?:alpha|beta)\.\d+)?$/i.test(tagVer) &&
-      compareSemver(tagVer, base) > 0
-    ) {
-      base = tagVer;
+    if (/^\d+\.\d+\.\d+(?:-(?:alpha|beta)\.\d+)?$/i.test(tagVer)) {
+      if (!highestTag || compareSemver(tagVer, highestTag) > 0) {
+        highestTag = tagVer;
+      }
+      if (compareSemver(tagVer, base) > 0) {
+        base = tagVer;
+      }
     }
   }
 
-  let candidate = computeNextVersion(base, { bumpType, channel });
+  const targetChannel = normalizeChannel(channel, "beta");
+  const curParsed = parseSemver(currentVerStr);
+  if (
+    recoverUntaggedRelease &&
+    bumpType === "patch" &&
+    targetChannel === "release" &&
+    curParsed.channel === "release" &&
+    highestTag !== null &&
+    !taken.has(currentVerStr) &&
+    compareSemver(currentVerStr, highestTag) > 0
+  ) {
+    return currentVerStr;
+  }
+
+  let candidate = computeNextVersion(base, { bumpType, channel: targetChannel });
   for (let i = 0; i < 500 && taken.has(candidate); i++) {
-    candidate = computeNextVersion(candidate, { bumpType: "patch", channel });
+    candidate = computeNextVersion(candidate, { bumpType: "patch", channel: targetChannel });
   }
   return candidate;
 }
@@ -304,7 +324,11 @@ export function bumpAllAddonVersions(repoRoot, options = "patch") {
         bumpType: opts.bumpType || "patch",
         channel: targetChannel,
         existingTags,
+        recoverUntaggedRelease: Boolean(opts.recoverUntaggedRelease),
       });
+  const recoveredUntaggedRelease = Boolean(
+    opts.recoverUntaggedRelease && !opts.explicitVersion && next === current
+  );
   const finalChannel = detectChannelFromTag(next);
   const updatedFiles = [];
 
@@ -353,6 +377,7 @@ export function bumpAllAddonVersions(repoRoot, options = "patch") {
     next,
     channel: finalChannel,
     isRelease: finalChannel === "release",
+    recoveredUntaggedRelease,
     tag: `v${next}`,
     updatedFiles,
   };

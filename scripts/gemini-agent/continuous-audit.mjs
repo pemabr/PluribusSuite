@@ -1307,7 +1307,20 @@ async function main() {
   const catalog = getModelCatalog(process.env);
   const now = new Date();
   const runStartMs = Date.now();
-  const MAX_RUN_MS = 52 * 60_000; // Leave clean margin before 60-min workflow timeout to persist .ai-state
+  const { isLocalAiConfigured } = await import("./gemini-client.mjs");
+  const usingLocalAi = isLocalAiConfigured(process.env);
+  const maxRunMinutes = Math.max(
+    10,
+    Number(process.env.AUDIT_MAX_RUN_MINUTES || (usingLocalAi ? 210 : 52))
+  );
+  const MAX_RUN_MS = maxRunMinutes * 60_000;
+  const maxBatchChars = Math.max(
+    20_000,
+    Number(process.env.AUDIT_MAX_BATCH_CHARS || (usingLocalAi ? 60_000 : 110_000))
+  );
+  const callTimeoutMs = usingLocalAi
+    ? Math.max(60_000, Number(process.env.LOCAL_AI_TIMEOUT_MS || 8 * 60_000))
+    : 4 * 60_000;
   const budgetState = loadBudgetState(budgetFile, now, catalog);
   let codeIndex = loadCodeIndex(codeIndexFile);
   const memoryState = loadMemoryState(memoryStateFile, now);
@@ -1467,7 +1480,7 @@ async function main() {
         break;
       }
       if (Date.now() - runStartMs >= MAX_RUN_MS) {
-        sweepStats.pausedReason = `Reached 52-min run budget after ${passIdx}/${runPlan.length} checks; remaining checks resume next push`;
+        sweepStats.pausedReason = `Reached ${maxRunMinutes}-min run budget after ${passIdx}/${runPlan.length} checks; remaining checks resume next push`;
         console.log(`[Push Audit] ${sweepStats.pausedReason}`);
         break;
       }
@@ -1494,7 +1507,7 @@ async function main() {
         focus: slotInfo.focus,
         fileCursor: currentFileCursor,
         batchSize: DEFAULT_FILES_PER_BATCH,
-        maxBatchChars: 110_000,
+        maxBatchChars,
         index: codeIndex,
         memory: memoryState,
         now,
@@ -1523,14 +1536,17 @@ async function main() {
       }
 
       if (madeApiCallPreviously) {
-        await new Promise((resolve) => setTimeout(resolve, 2500));
+        await new Promise((resolve) => setTimeout(resolve, usingLocalAi ? 250 : 2500));
         if (cancelled) {
           sweepStats.pausedReason = `Cancelled cleanly after ${passIdx}/${runPlan.length} checks`;
           break;
         }
       }
 
-      const perFileMaxChars = Math.max(24_000, Math.floor(110_000 / Math.max(1, selected.length)));
+      const perFileMaxChars = Math.max(
+        18_000,
+        Math.floor(maxBatchChars / Math.max(1, selected.length))
+      );
       const filesContent = selected
         .map((f) =>
           buildAuditFileSnippet(REPO_ROOT, f.path, {
@@ -1633,7 +1649,7 @@ async function main() {
             .filter(Boolean)
             .join("\n\n"),
           responseSchema: AUDIT_SCHEMA,
-          timeoutMs: 4 * 60_000,
+          timeoutMs: callTimeoutMs,
         });
         consecutiveTransientErrors = 0;
       } catch (slotErr) {
@@ -1645,14 +1661,17 @@ async function main() {
         if (isTransientUnavailableError(slotErr)) {
           consecutiveTransientErrors++;
           sweepStats.deferredOrErrored++;
+          const label = usingLocalAi ? "Local AI unavailable" : "API 503";
           console.warn(
-            `[Push Audit] Transient 503 on ${slotInfo.key} (${consecutiveTransientErrors}/3): ${slotErr.message}`
+            `[Push Audit] ${label} on ${slotInfo.key} (${consecutiveTransientErrors}/3): ${slotErr.message}`
           );
           compactSlotRows.push(
-            `| ${passIdx + 1}/${runPlan.length} | \`${slotInfo.target}\` | \`${slotInfo.focus}\` | Deferred (API 503) | 0 |`
+            `| ${passIdx + 1}/${runPlan.length} | \`${slotInfo.target}\` | \`${slotInfo.focus}\` | Deferred (${label}) | 0 |`
           );
           if (consecutiveTransientErrors >= 3) {
-            sweepStats.pausedReason = `Gemini API temporarily unavailable (3 consecutive 503s at check ${passIdx + 1}/${runPlan.length})`;
+            sweepStats.pausedReason = usingLocalAi
+              ? `Local AI server unreachable (3 consecutive failures at check ${passIdx + 1}/${runPlan.length})`
+              : `Gemini API temporarily unavailable (3 consecutive 503s at check ${passIdx + 1}/${runPlan.length})`;
             break;
           }
           continue;

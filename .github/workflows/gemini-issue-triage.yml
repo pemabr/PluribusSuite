@@ -10,6 +10,10 @@ permissions:
   contents: write
   issues: write
 
+defaults:
+  run:
+    shell: bash
+
 concurrency:
   group: pluribus-gemini-triage-${{ github.event.issue.number }}
   cancel-in-progress: false
@@ -25,7 +29,7 @@ jobs:
        github.event.issue.pull_request == null &&
        github.event.comment.user.type != 'Bot' &&
        !contains(github.event.comment.body, '<!-- pluribus-gemini-agent -->'))
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     timeout-minutes: 15
 
     steps:
@@ -52,8 +56,13 @@ jobs:
             done
           fi
 
-      - name: Triage issue, apply labels, and request missing info if needed (free tier only)
+      - name: Triage issue, apply labels, and request missing info if needed (local Qwen 3.5 AI)
         env:
+          AI_PROVIDER: ${{ vars.AI_PROVIDER || 'local' }}
+          LOCAL_AI_BASE_URL: ${{ vars.LOCAL_AI_BASE_URL || 'http://localhost:1235/v1' }}
+          LOCAL_AI_MODEL: ${{ vars.LOCAL_AI_MODEL || '' }}
+          LOCAL_AI_API_KEY: ${{ secrets.LOCAL_AI_API_KEY || '' }}
+          LOCAL_AI_TIMEOUT_MS: ${{ vars.LOCAL_AI_TIMEOUT_MS || '' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -80,6 +89,7 @@ jobs:
               cp ".ai-state/${state_file}" "$STATE_DIR/${state_file}"
             fi
           done
+          git worktree prune || true
           if git ls-remote --exit-code --heads origin pluribus-ai-state >/dev/null 2>&1; then
             git fetch origin pluribus-ai-state --depth=1
             git worktree add "$STATE_DIR/wt" origin/pluribus-ai-state --detach

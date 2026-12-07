@@ -782,7 +782,7 @@ test("Continuous bug & optimization scanner runs 12x3 (36/day) rotation, uncappe
   assert.match(auditWf, /push:\s*\n\s*branches:\s*\n\s*-\s*main/);
   assert.match(auditWf, /workflow_dispatch:/);
   assert.match(auditWf, /cancel-in-progress:\s*true/);
-  assert.match(auditWf, /timeout-minutes:\s*60/);
+  assert.match(auditWf, /timeout-minutes:\s*(?:60|120|180|240)/);
   assert.match(auditWf, /\[skip release\]/);
   assert.match(auditWf, /\[skip db-release\]/);
   assert.match(auditWf, /\[skip audit\]/);
@@ -1318,6 +1318,415 @@ test("Zero-AI optimizations: deterministic changelog, deterministic triage, dete
   });
   assert.deepEqual(ciPayload.affectedFiles, ["PluribusEconomy/Modules/HiveTax.lua"]);
   assert.match(ciPayload.body, /### Test & Simulator Coverage/);
+});
+
+test("Release recovery & atomic tag pusher: recovers untagged stable version, retries atomic pushes, and falls back to GitHub API", async () => {
+  const { computeNextUnusedVersion } = await import("./version.mjs");
+  const {
+    parseLsRemoteTagOutput,
+    isNonRetryableGitPushError,
+    pushBranchAndTag,
+  } = await import("./push-release-tag.mjs");
+
+  // 1. Untagged stable release recovery: main already at 2.3.2 without v2.3.2 tag -> reuses 2.3.2
+  assert.equal(
+    computeNextUnusedVersion("2.3.2", {
+      bumpType: "patch",
+      channel: "release",
+      existingTags: ["v2.3.1", "v2.3.2-beta.2"],
+      recoverUntaggedRelease: true,
+    }),
+    "2.3.2"
+  );
+  // Once v2.3.2 exists as a tag, next patch release advances normally to 2.3.3
+  assert.equal(
+    computeNextUnusedVersion("2.3.2", {
+      bumpType: "patch",
+      channel: "release",
+      existingTags: ["v2.3.1", "v2.3.2"],
+      recoverUntaggedRelease: true,
+    }),
+    "2.3.3"
+  );
+  // Explicit minor bump still advances to 2.4.0
+  assert.equal(
+    computeNextUnusedVersion("2.3.2", {
+      bumpType: "minor",
+      channel: "release",
+      existingTags: ["v2.3.1"],
+      recoverUntaggedRelease: true,
+    }),
+    "2.4.0"
+  );
+
+  // 2. ls-remote parser handles annotated & peeled SHAs
+  const parsed = parseLsRemoteTagOutput(
+    "aaaa1111\trefs/tags/v2.3.2\nbbbb2222\trefs/tags/v2.3.2^{}\n",
+    "v2.3.2"
+  );
+  assert.equal(parsed.exists, true);
+  assert.equal(parsed.refSha, "aaaa1111");
+  assert.equal(parsed.peeledSha, "bbbb2222");
+  assert.equal(isNonRetryableGitPushError("! [remote rejected] v2.3.2 -> v2.3.2 (failed)"), false);
+  assert.equal(isNonRetryableGitPushError("remote: error: GH013: Repository rule violations found"), true);
+
+  // 3. Atomic push retries transient remote rejection without mutating main separately
+  const gitCalls = [];
+  let pushAttempts = 0;
+  const atomicRes = await pushBranchAndTag({
+    repoRoot: REPO_ROOT,
+    branch: "main",
+    tag: "v2.3.3",
+    message: "Stable v2.3.3",
+    maxAttempts: 3,
+    retryDelayMs: 0,
+    log: () => {},
+    execGit: (args) => {
+      gitCalls.push(args.join(" "));
+      if (args[0] === "rev-parse" && args[1] === "HEAD") return { ok: true, stdout: "head1111\n", stderr: "" };
+      if (args[0] === "rev-parse" && args[1] === "origin/main") return { ok: true, stdout: "base0000\n", stderr: "" };
+      if (args[0] === "ls-remote") return { ok: true, stdout: "", stderr: "" };
+      if (args[0] === "rev-parse" && args[1] === "-q") return { ok: false, stdout: "", stderr: "" };
+      if (args[0] === "tag") return { ok: true, stdout: "", stderr: "" };
+      if (args[0] === "push") {
+        pushAttempts++;
+        if (pushAttempts === 1) {
+          return { ok: false, stdout: "", stderr: "! [remote rejected] v2.3.3 -> v2.3.3 (failed)" };
+        }
+        return { ok: true, stdout: "", stderr: "" };
+      }
+      return { ok: true, stdout: "", stderr: "" };
+    },
+  });
+  assert.equal(atomicRes.status, "pushed_git_atomic");
+  assert.equal(atomicRes.attempts, 2);
+  assert.ok(gitCalls.includes("push --atomic origin main refs/tags/v2.3.3"));
+
+  // 4. Recovery mode (HEAD already on origin/main) falls back to GitHub REST API when git push fails
+  const apiUrls = [];
+  const apiRes = await pushBranchAndTag({
+    repoRoot: REPO_ROOT,
+    branch: "main",
+    tag: "v2.3.2",
+    message: "Official stable release v2.3.2",
+    repo: "pemabr/PluribusSuite",
+    token: "test-token",
+    maxAttempts: 2,
+    retryDelayMs: 0,
+    log: () => {},
+    execGit: (args) => {
+      if (args[0] === "rev-parse" && args[1] === "HEAD") return { ok: true, stdout: "e72a73f0\n", stderr: "" };
+      if (args[0] === "rev-parse" && args[1] === "origin/main") return { ok: true, stdout: "e72a73f0\n", stderr: "" };
+      if (args[0] === "ls-remote") return { ok: true, stdout: "", stderr: "" };
+      if (args[0] === "rev-parse" && args[1] === "-q") return { ok: false, stdout: "", stderr: "" };
+      if (args[0] === "tag" || args[0] === "fetch") return { ok: true, stdout: "", stderr: "" };
+      if (args[0] === "push") {
+        return { ok: false, stdout: "", stderr: "! [remote rejected] v2.3.2 -> v2.3.2 (failed)" };
+      }
+      return { ok: true, stdout: "", stderr: "" };
+    },
+    fetchFn: async (url) => {
+      apiUrls.push(url);
+      if (url.endsWith("/git/tags")) {
+        return { ok: true, status: 201, text: async () => JSON.stringify({ sha: "tagobj999" }) };
+      }
+      if (url.endsWith("/git/refs")) {
+        return { ok: true, status: 201, text: async () => JSON.stringify({ ref: "refs/tags/v2.3.2" }) };
+      }
+      return { ok: false, status: 500, text: async () => "unexpected" };
+    },
+  });
+  assert.equal(apiRes.status, "pushed_api");
+  assert.equal(apiRes.tagKind, "annotated");
+  assert.equal(apiUrls.length, 2);
+
+  // 5. Ruleset rejection surfaces clear actionable diagnostic and cleans local tag
+  const deletedTags = [];
+  await assert.rejects(
+    () =>
+      pushBranchAndTag({
+        repoRoot: REPO_ROOT,
+        branch: "main",
+        tag: "v2.3.2",
+        repo: "pemabr/PluribusSuite",
+        token: "test-token",
+        maxAttempts: 1,
+        retryDelayMs: 0,
+        log: () => {},
+        execGit: (args) => {
+          if (args[0] === "rev-parse" && args[1] === "HEAD") return { ok: true, stdout: "e72a73f0\n", stderr: "" };
+          if (args[0] === "rev-parse" && args[1] === "origin/main") return { ok: true, stdout: "e72a73f0\n", stderr: "" };
+          if (args[0] === "ls-remote") return { ok: true, stdout: "", stderr: "" };
+          if (args[0] === "rev-parse" && args[1] === "-q") return { ok: false, stdout: "", stderr: "" };
+          if (args[0] === "tag" && args[1] === "-d") {
+            deletedTags.push(args[2]);
+            return { ok: true, stdout: "", stderr: "" };
+          }
+          if (args[0] === "tag") return { ok: true, stdout: "", stderr: "" };
+          if (args[0] === "push") {
+            return { ok: false, stdout: "", stderr: "! [remote rejected] v2.3.2 -> v2.3.2 (failed)" };
+          }
+          return { ok: true, stdout: "", stderr: "" };
+        },
+        fetchFn: async () => ({
+          ok: false,
+          status: 422,
+          text: async () => JSON.stringify({ message: "Repository rule violations found: Cannot create tag" }),
+        }),
+      }),
+    /RELEASE_TOKEN|Repository rule violations/
+  );
+  assert.deepEqual(deletedTags, ["v2.3.2"]);
+
+  // 6. All three release workflows delegate tag pushing to push-release-tag.mjs and support RELEASE_TOKEN
+  for (const wfName of ["publish-stable-release.yml", "ci-quality-gate.yml", "db-update-release.yml"]) {
+    const src = fs.readFileSync(path.join(REPO_ROOT, ".github", "workflows", wfName), "utf8");
+    assert.match(src, /scripts\/gemini-agent\/push-release-tag\.mjs/, `${wfName} should use push-release-tag.mjs`);
+    assert.match(src, /secrets\.RELEASE_TOKEN \|\| secrets\.GITHUB_TOKEN/, `${wfName} should support RELEASE_TOKEN`);
+  }
+});
+
+test("Local Qwen 3.5 AI client & self-hosted runner workflows: schema conversion, <think> stripping, /models discovery, and workflow wiring", async () => {
+  const {
+    DEFAULT_LOCAL_AI_BASE_URL,
+    isLocalAiConfigured,
+    hasConfiguredAiProvider,
+    stripThinkingTags,
+    convertGeminiSchemaToJsonSchema,
+    resolveLocalModelId,
+    createLocalOpenAIClient,
+    createGeminiClient,
+    generateWithBudget,
+  } = await import("./gemini-client.mjs");
+  const { getModelCatalog } = await import("./budget.mjs");
+
+  // 1. Provider detection works without GEMINI_API_KEY when local endpoint is configured
+  assert.equal(DEFAULT_LOCAL_AI_BASE_URL, "http://localhost:1235/v1");
+  assert.equal(isLocalAiConfigured({ LOCAL_AI_BASE_URL: "http://localhost:1235/v1" }), true);
+  assert.equal(isLocalAiConfigured({ AI_PROVIDER: "local" }), true);
+  assert.equal(isLocalAiConfigured({ AI_PROVIDER: "gemini", LOCAL_AI_BASE_URL: "http://localhost:1235/v1" }), false);
+  assert.equal(hasConfiguredAiProvider({ LOCAL_AI_BASE_URL: "http://localhost:1235/v1" }), true);
+  assert.equal(hasConfiguredAiProvider({}), false);
+
+  const autoClient = createGeminiClient(undefined, {
+    AI_PROVIDER: "local",
+    LOCAL_AI_BASE_URL: "http://localhost:1235/v1",
+  });
+  assert.equal(autoClient.__isLocalOpenAI, true);
+  assert.equal(autoClient.baseUrl, "http://localhost:1235/v1");
+
+  const localCatalog = getModelCatalog({
+    AI_PROVIDER: "local",
+    LOCAL_AI_BASE_URL: "http://localhost:1235/v1",
+    LOCAL_AI_MODEL: "qwen3.5",
+  });
+  assert.equal(localCatalog["qwen3.5"]?.isLocal, true);
+  assert.equal(localCatalog["qwen3.5"]?.tier, 0);
+
+  // 2. Qwen 3.5 <think> tag stripping & JSON extraction
+  const qwenRaw = `<think>\nChecking Lua 5.1 frontier pattern in HiveTax.lua...\n</think>\n\`\`\`json\n{"findings":[{"title":"Bug"}],"summary":"Found 1 bug"}\n\`\`\``;
+  assert.equal(stripThinkingTags(qwenRaw).startsWith("```json"), true);
+  assert.deepEqual(parseModelJson(qwenRaw), {
+    findings: [{ title: "Bug" }],
+    summary: "Found 1 bug",
+  });
+
+  // 3. Gemini Type.* schema converts to strict OpenAI JSON Schema
+  const converted = convertGeminiSchemaToJsonSchema({
+    type: "OBJECT",
+    properties: {
+      findings: {
+        type: "ARRAY",
+        items: {
+          type: "OBJECT",
+          properties: {
+            title: { type: "STRING", description: "Issue title" },
+            confidence: { type: "INTEGER" },
+          },
+          required: ["title", "confidence"],
+        },
+      },
+    },
+    required: ["findings"],
+  });
+  assert.equal(converted.type, "object");
+  assert.equal(converted.additionalProperties, false);
+  assert.equal(converted.properties.findings.type, "array");
+  assert.equal(converted.properties.findings.items.type, "object");
+  assert.equal(converted.properties.findings.items.additionalProperties, false);
+  assert.equal(converted.properties.findings.items.properties.confidence.type, "integer");
+
+  // 4. Auto-discovers loaded Qwen 3.5 model from /models and gracefully downgrades response_format
+  const seenRequests = [];
+  let chatCalls = 0;
+  const mockFetch = async (url, init = {}) => {
+    seenRequests.push({ url, method: init.method, body: init.body ? JSON.parse(init.body) : null });
+    if (url.endsWith("/models")) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ data: [{ id: "llama-3.2" }, { id: "qwen/qwen3.5-35b-a3b" }] }),
+      };
+    }
+    chatCalls++;
+    if (chatCalls === 1) {
+      return {
+        ok: false,
+        status: 400,
+        text: async () => '{"error":"response_format json_schema is unsupported"}',
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        choices: [
+          {
+            finish_reason: "stop",
+            message: {
+              content: '<think>verifying issue</think>{"verdicts":[{"issueNumber":12,"resolved":true}]}',
+            },
+          },
+        ],
+        usage: { prompt_tokens: 420, completion_tokens: 80, total_tokens: 500 },
+      }),
+    };
+  };
+
+  const discovered = await resolveLocalModelId({
+    baseUrl: "http://localhost:1235/v1",
+    fetchFn: mockFetch,
+    skipCache: true,
+  });
+  assert.equal(discovered, "qwen/qwen3.5-35b-a3b");
+
+  const localAi = createLocalOpenAIClient({
+    baseUrl: "http://localhost:1235/v1",
+    fetchFn: mockFetch,
+  });
+  const budgetState = createEmptyBudgetState(new Date("2026-12-07T12:00:00Z"), DEFAULT_MODEL_CATALOG);
+  const res = await generateWithBudget({
+    ai: localAi,
+    budgetState,
+    task: "verify_resolution",
+    systemInstruction: "Verify fix.",
+    contents: "Diff contents",
+    responseSchema: {
+      type: "OBJECT",
+      properties: { verdicts: { type: "ARRAY", items: { type: "OBJECT", properties: {} } } },
+      required: ["verdicts"],
+    },
+    env: { AI_PROVIDER: "local", LOCAL_AI_BASE_URL: "http://localhost:1235/v1" },
+  });
+  assert.equal(res.provider, "local");
+  assert.equal(res.model, "qwen/qwen3.5-35b-a3b");
+  assert.deepEqual(res.parsed, { verdicts: [{ issueNumber: 12, resolved: true }] });
+  assert.equal(res.usage.totalTokenCount, 500);
+  assert.equal(budgetState.models["qwen/qwen3.5-35b-a3b"].requestsToday, 1);
+
+  const chatReqs = seenRequests.filter((r) => r.url.endsWith("/chat/completions"));
+  assert.equal(chatReqs.length, 2);
+  assert.equal(chatReqs[0].body.response_format.type, "json_schema");
+  assert.equal(chatReqs[1].body.response_format.type, "json_object");
+
+  // 5. All 6 GitHub workflows target self-hosted runner, bash shell, and no ubuntu-latest or /tmp/*.log
+  const wfDir = path.join(REPO_ROOT, ".github", "workflows");
+  const allWorkflows = fs.readdirSync(wfDir).filter((f) => f.endsWith(".yml"));
+  assert.equal(allWorkflows.length, 6);
+  for (const wfName of allWorkflows) {
+    const src = fs.readFileSync(path.join(wfDir, wfName), "utf8");
+    assert.match(src, /runs-on:\s*self-hosted/, `${wfName} must run on self-hosted runner`);
+    assert.doesNotMatch(src, /runs-on:\s*ubuntu-latest/, `${wfName} must not use ubuntu-latest`);
+    assert.match(src, /shell:\s*bash/, `${wfName} must enforce bash shell for cross-platform self-hosted runner`);
+    assert.doesNotMatch(src, /\/tmp\/(?:cf|wow|unit)\.log/, `${wfName} should use runner.temp instead of /tmp/*.log`);
+    assert.doesNotMatch(src, /sudo apt-get/, `${wfName} should not require sudo apt-get on self-hosted runner`);
+  }
+
+  for (const aiWf of [
+    "gemini-continuous-audit.yml",
+    "gemini-issue-triage.yml",
+    "ci-quality-gate.yml",
+    "release-curseforge.yml",
+  ]) {
+    const src = fs.readFileSync(path.join(wfDir, aiWf), "utf8");
+    assert.match(src, /LOCAL_AI_BASE_URL:.*http:\/\/localhost:1235\/v1/, `${aiWf} must default LOCAL_AI_BASE_URL to http://localhost:1235/v1`);
+    assert.match(src, /AI_PROVIDER:.*'local'/, `${aiWf} must default AI_PROVIDER to local`);
+  }
+});
+
+test("Ollama-to-LM Studio sync script links GGUF models & projectors with hardlinks, skips non-GGUF, and is idempotent", async () => {
+  const {
+    detectLmStudioModelsDir,
+    discoverOllamaModels,
+    syncOllamaToLmStudio,
+  } = await import("../../tools/sync_ollama_to_lmstudio.mjs");
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pluribus-ollama-lms-"));
+  const fakeHome = path.join(tmp, "home");
+  const ollamaDir = path.join(fakeHome, ".ollama", "models");
+  const blobsDir = path.join(ollamaDir, "blobs");
+  const manifestsDir = path.join(ollamaDir, "manifests", "registry.ollama.ai", "library");
+  const customLmsDir = path.join(tmp, "custom-lms-models");
+
+  fs.mkdirSync(blobsDir, { recursive: true });
+  fs.mkdirSync(path.join(manifestsDir, "qwen3.5"), { recursive: true });
+  fs.mkdirSync(path.join(manifestsDir, "non-gguf-model"), { recursive: true });
+  fs.mkdirSync(path.join(fakeHome, ".lmstudio"), { recursive: true });
+  fs.writeFileSync(
+    path.join(fakeHome, ".lmstudio", "settings.json"),
+    JSON.stringify({ downloadsFolder: customLmsDir }),
+    "utf8"
+  );
+
+  // Valid GGUF model blob + valid GGUF vision projector blob + invalid non-GGUF blob
+  const ggufModelBlob = path.join(blobsDir, "sha256-aaaa1111");
+  const ggufProjBlob = path.join(blobsDir, "sha256-bbbb2222");
+  const badBlob = path.join(blobsDir, "sha256-cccc3333");
+  fs.writeFileSync(ggufModelBlob, Buffer.concat([Buffer.from("GGUF"), Buffer.from([3, 0, 0, 0, 42])]));
+  fs.writeFileSync(ggufProjBlob, Buffer.concat([Buffer.from("GGUF"), Buffer.from([3, 0, 0, 0, 99])]));
+  fs.writeFileSync(badBlob, Buffer.from("NOT_A_GGUF_PAYLOAD"));
+
+  fs.writeFileSync(
+    path.join(manifestsDir, "qwen3.5", "latest"),
+    JSON.stringify({
+      layers: [
+        { mediaType: "application/vnd.ollama.image.model", digest: "sha256:aaaa1111", size: 9 },
+        { mediaType: "application/vnd.ollama.image.projector", digest: "sha256:bbbb2222", size: 9 },
+      ],
+    }),
+    "utf8"
+  );
+  fs.writeFileSync(
+    path.join(manifestsDir, "non-gguf-model", "latest"),
+    JSON.stringify({
+      layers: [{ mediaType: "application/vnd.ollama.image.model", digest: "sha256:cccc3333", size: 18 }],
+    }),
+    "utf8"
+  );
+
+  assert.equal(detectLmStudioModelsDir({}, fakeHome), customLmsDir);
+  assert.equal(discoverOllamaModels(ollamaDir).length, 2);
+
+  // First sync: hardlinks qwen3.5 + mmproj, skips non-gguf
+  const first = syncOllamaToLmStudio({ ollamaDir, lmStudioDir: customLmsDir, log: () => {} });
+  assert.equal(first.discovered, 2);
+  assert.equal(first.linked, 1);
+  assert.equal(first.projectorsLinked, 1);
+  assert.equal(first.skippedNonGguf, 1);
+
+  const expectedModel = path.join(customLmsDir, "Ollama", "qwen3.5", "qwen3.5-latest.gguf");
+  const expectedProj = path.join(customLmsDir, "Ollama", "qwen3.5", "mmproj-qwen3.5-latest.gguf");
+  assert.equal(fs.existsSync(expectedModel), true);
+  assert.equal(fs.existsSync(expectedProj), true);
+  assert.equal(fs.statSync(expectedModel).ino, fs.statSync(ggufModelBlob).ino);
+
+  // Second sync: idempotent (unchanged)
+  const second = syncOllamaToLmStudio({ ollamaDir, lmStudioDir: customLmsDir, log: () => {} });
+  assert.equal(second.linked, 0);
+  assert.equal(second.unchanged, 1);
+  assert.equal(second.projectorsLinked, 0);
+
+  fs.rmSync(tmp, { recursive: true, force: true });
 });
 
 

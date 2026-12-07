@@ -14,6 +14,10 @@ permissions:
   issues: write
   actions: write
 
+defaults:
+  run:
+    shell: bash
+
 concurrency:
   group: pluribus-main-release-bump
   cancel-in-progress: false
@@ -24,7 +28,7 @@ jobs:
     if: >-
       !contains(github.event.head_commit.message, '[skip db-release]') &&
       !contains(github.event.head_commit.message, '[skip release]')
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     timeout-minutes: 10
 
     steps:
@@ -32,6 +36,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
+          token: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v6
@@ -46,14 +51,14 @@ jobs:
         continue-on-error: true
         run: |
           set -o pipefail
-          npm run test:curseforge 2>&1 | tee /tmp/cf.log
+          npm run test:curseforge 2>&1 | tee "${{ runner.temp }}/cf.log"
 
       - name: Run WoW 1.60.1 Runtime Simulator
         id: wow
         continue-on-error: true
         run: |
           set -o pipefail
-          npm run test:wow 2>&1 | tee /tmp/wow.log
+          npm run test:wow 2>&1 | tee "${{ runner.temp }}/wow.log"
 
       - name: Open/update GitHub Issue & abort DB release if verification failed
         if: steps.cf.outcome != 'success' || steps.wow.outcome != 'success'
@@ -68,15 +73,16 @@ jobs:
           COMMIT_MESSAGE: ${{ github.event.head_commit.message || '' }}
           CF_OUTCOME: ${{ steps.cf.outcome }}
           WOW_OUTCOME: ${{ steps.wow.outcome }}
-          CF_LOG_FILE: /tmp/cf.log
-          WOW_LOG_FILE: /tmp/wow.log
+          CF_LOG_FILE: ${{ runner.temp }}/cf.log
+          WOW_LOG_FILE: ${{ runner.temp }}/wow.log
         run: |
           node scripts/gemini-agent/report-ci-failure.mjs
           exit 1
 
       - name: Validate TOCs, smart-bump beta version, tag & trigger per-addon CurseForge upload
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
           TRIGGER_SHA: ${{ github.sha }}
         run: |
           git config user.name "pluribus-gemini-bot[bot]"
@@ -109,9 +115,10 @@ jobs:
             git commit -m "chore(db): bump to ${TAG} after local DB/NavMesh update [skip db-release] [skip release]"
           fi
 
-          git push origin main
-          git tag -a "$TAG" -m "Local DB/NavMesh update ${TAG} (beta)"
-          git push origin "$TAG"
+          node scripts/gemini-agent/push-release-tag.mjs \
+            --tag "$TAG" \
+            --branch main \
+            --message "Local DB/NavMesh update ${TAG} (beta)"
 
           # Automatically package & upload ONLY the changed addons (PluribusDB and/or PluribusNavigation) as beta
           gh workflow run release-curseforge.yml --ref "$TAG" -f tag="$TAG" || gh workflow run release-curseforge.yml --ref main -f tag="$TAG"

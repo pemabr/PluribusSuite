@@ -7,6 +7,9 @@ import {
 } from "./budget.mjs";
 import { selectModelRoute } from "./router.mjs";
 
+export const DEFAULT_LOCAL_AI_BASE_URL = "http://localhost:1235/v1";
+export const DEFAULT_LOCAL_AI_MODEL = "qwen3.5";
+
 const THINKING_ENUM_MAP = {
   MINIMAL: ThinkingLevel.MINIMAL,
   LOW: ThinkingLevel.LOW,
@@ -15,11 +18,13 @@ const THINKING_ENUM_MAP = {
   XHIGH: ThinkingLevel.XHIGH ?? "XHIGH",
 };
 
+const cachedDiscoveredModels = new Map();
+
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function withCallTimeout(promise, timeoutMs, label = "Gemini API call") {
+function withCallTimeout(promise, timeoutMs, label = "AI API call") {
   if (!timeoutMs || timeoutMs <= 0) return promise;
   let timer = null;
   const timeoutPromise = new Promise((_, reject) => {
@@ -43,27 +48,66 @@ function parseRetryAfterSec(err) {
   return null;
 }
 
+export function normalizeLocalBaseUrl(rawUrl) {
+  const trimmed = String(rawUrl || "").trim().replace(/\/+$/, "");
+  if (!trimmed || /^(false|none|off|disabled)$/i.test(trimmed)) return "";
+  return trimmed;
+}
+
 /**
- * Classifies transient Gemini API availability / high-demand errors (503/500/502/504)
- * so workflows can defer cleanly without failing with a red error.
+ * Returns true when the local OpenAI-compatible AI endpoint (e.g. Qwen 3.5 at
+ * http://localhost:1235/v1) is enabled for this run.
+ */
+export function isLocalAiConfigured(env = process.env) {
+  const provider = String(env.AI_PROVIDER || "").trim().toLowerCase();
+  if (provider === "gemini" || provider === "cloud") return false;
+  const baseUrl = normalizeLocalBaseUrl(env.LOCAL_AI_BASE_URL);
+  if (provider === "local" || provider === "openai" || provider === "qwen") {
+    return Boolean(baseUrl || DEFAULT_LOCAL_AI_BASE_URL);
+  }
+  return Boolean(baseUrl);
+}
+
+/**
+ * Returns true if either a local AI endpoint or GEMINI_API_KEY is configured.
+ */
+export function hasConfiguredAiProvider(env = process.env) {
+  return isLocalAiConfigured(env) || Boolean(String(env.GEMINI_API_KEY || "").trim());
+}
+
+/**
+ * Classifies transient AI availability / high-demand / local-server-offline errors
+ * so workflows can defer cleanly without failing with a hard red error.
  */
 export function isTransientUnavailableError(err) {
   if (!err) return false;
-  if (err.code === "TRANSIENT_API_UNAVAILABLE") return true;
+  if (err.code === "TRANSIENT_API_UNAVAILABLE" || err.code === "LOCAL_AI_UNREACHABLE") return true;
   const status = Number(err.status || err.code || 0);
   if (status === 503 || status === 502 || status === 504 || status === 500) return true;
   const msg = String(err.message || err || "").toLowerCase();
+  const causeCode = String(err.cause?.code || "").toUpperCase();
+  if (
+    causeCode === "ECONNREFUSED" ||
+    causeCode === "ECONNRESET" ||
+    causeCode === "EHOSTUNREACH" ||
+    causeCode === "ETIMEDOUT"
+  ) {
+    return true;
+  }
   return (
     msg.includes("503") ||
     msg.includes("unavailable") ||
     msg.includes("high demand") ||
     msg.includes("overloaded") ||
-    msg.includes("service temporarily")
+    msg.includes("service temporarily") ||
+    msg.includes("econnrefused") ||
+    msg.includes("econnreset") ||
+    msg.includes("fetch failed")
   );
 }
 
 /**
- * Returns conservative output token caps per free-tier task so structured responses
+ * Returns conservative output token caps per task so structured responses
  * never trigger runaway generation loops.
  */
 export function getMaxOutputTokensForTask(task = "triage") {
@@ -84,12 +128,72 @@ export function getMaxOutputTokensForTask(task = "triage") {
 }
 
 /**
- * Parses structured JSON returned by Gemini (handling optional Markdown code fences)
- * and tags malformed or MAX_TOKENS-truncated JSON with `INVALID_MODEL_JSON`.
+ * Strips `<think>...</think>` chain-of-thought blocks emitted by Qwen 3 / Qwen 3.5 models.
+ */
+export function stripThinkingTags(rawText) {
+  let text = String(rawText ?? "");
+  text = text.replace(/<think>[\s\S]*?<\/think>/gi, "");
+  // If a reasoning block ended with </think> without an opening tag, keep content after it
+  if (/<\/think>/i.test(text)) {
+    text = text.slice(text.toLowerCase().lastIndexOf("</think>") + "</think>".length);
+  }
+  return text.trim();
+}
+
+function extractOutermostJsonSlice(text) {
+  const startObj = text.indexOf("{");
+  const startArr = text.indexOf("[");
+  let start = -1;
+  let openChar = "";
+  let closeChar = "";
+  if (startObj !== -1 && (startArr === -1 || startObj < startArr)) {
+    start = startObj;
+    openChar = "{";
+    closeChar = "}";
+  } else if (startArr !== -1) {
+    start = startArr;
+    openChar = "[";
+    closeChar = "]";
+  }
+  if (start === -1) return null;
+
+  let depth = 0;
+  let inString = false;
+  let escape = false;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (escape) {
+      escape = false;
+      continue;
+    }
+    if (ch === "\\" && inString) {
+      escape = true;
+      continue;
+    }
+    if (ch === '"') {
+      inString = !inString;
+      continue;
+    }
+    if (inString) continue;
+    if (ch === openChar) depth++;
+    else if (ch === closeChar) {
+      depth--;
+      if (depth === 0) {
+        return text.slice(start, i + 1);
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Parses structured JSON returned by Gemini or local Qwen 3.5 (handling `<think>` tags,
+ * optional Markdown code fences, and surrounding prose) and tags malformed or
+ * MAX_TOKENS-truncated JSON with `INVALID_MODEL_JSON`.
  */
 export function parseModelJson(rawText, { finishReason = "" } = {}) {
-  let cleaned = String(rawText ?? "").trim();
-  const fenceMatch = cleaned.match(/^```(?:json)?\s*\n?([\s\S]*?)\n?```$/i);
+  let cleaned = stripThinkingTags(rawText);
+  const fenceMatch = cleaned.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/i);
   if (fenceMatch) {
     cleaned = fenceMatch[1].trim();
   }
@@ -103,6 +207,14 @@ export function parseModelJson(rawText, { finishReason = "" } = {}) {
   try {
     return JSON.parse(cleaned);
   } catch (parseErr) {
+    const extracted = extractOutermostJsonSlice(cleaned);
+    if (extracted && extracted !== cleaned) {
+      try {
+        return JSON.parse(extracted);
+      } catch {
+        // Fall through to structured SyntaxError below
+      }
+    }
     const suffix = finishReason ? ` (finishReason=${finishReason})` : "";
     const err = new SyntaxError(`${parseErr.message}${suffix}`);
     err.code = "INVALID_MODEL_JSON";
@@ -110,9 +222,109 @@ export function parseModelJson(rawText, { finishReason = "" } = {}) {
   }
 }
 
-export function createGeminiClient(apiKey = process.env.GEMINI_API_KEY) {
+/**
+ * Converts a `@google/genai` uppercase `Type.*` response schema into a standard
+ * OpenAI-compatible JSON Schema object for `response_format: { type: "json_schema" }`.
+ */
+export function convertGeminiSchemaToJsonSchema(schema) {
+  if (!schema || typeof schema !== "object") return schema;
+  const out = {};
+  if (schema.type) {
+    out.type = String(schema.type).toLowerCase();
+  }
+  if (schema.description) out.description = schema.description;
+  if (Array.isArray(schema.enum)) out.enum = [...schema.enum];
+  if (schema.properties && typeof schema.properties === "object") {
+    out.properties = {};
+    for (const [key, val] of Object.entries(schema.properties)) {
+      out.properties[key] = convertGeminiSchemaToJsonSchema(val);
+    }
+  }
+  if (Array.isArray(schema.required)) {
+    out.required = [...schema.required];
+  }
+  if (schema.items) {
+    out.items = convertGeminiSchemaToJsonSchema(schema.items);
+  }
+  if (out.type === "object" && out.additionalProperties === undefined) {
+    out.additionalProperties = false;
+  }
+  return out;
+}
+
+/**
+ * Auto-discovers the loaded model ID from `GET ${baseUrl}/models` on the local
+ * OpenAI-compatible server (e.g. LM Studio, llama.cpp, vLLM, Ollama) when
+ * `LOCAL_AI_MODEL` is not explicitly pinned.
+ */
+export async function resolveLocalModelId({
+  baseUrl = DEFAULT_LOCAL_AI_BASE_URL,
+  apiKey = "local-ai",
+  preferredModel = "",
+  fetchFn = fetch,
+  timeoutMs = 15_000,
+  skipCache = false,
+} = {}) {
+  const explicit = String(preferredModel || "").trim();
+  if (explicit) return explicit;
+
+  const cleanBase = normalizeLocalBaseUrl(baseUrl) || DEFAULT_LOCAL_AI_BASE_URL;
+  if (!skipCache && cachedDiscoveredModels.has(cleanBase)) {
+    return cachedDiscoveredModels.get(cleanBase);
+  }
+
+  try {
+    const headers = { Accept: "application/json" };
+    if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+    const res = await withCallTimeout(
+      fetchFn(`${cleanBase}/models`, { method: "GET", headers }),
+      timeoutMs,
+      `GET ${cleanBase}/models`
+    );
+    if (res.ok) {
+      const data = await res.json();
+      const models = Array.isArray(data?.data) ? data.data : [];
+      const ids = models.map((m) => String(m?.id || "").trim()).filter(Boolean);
+      const qwenMatch = ids.find((id) => /qwen/i.test(id));
+      const picked = qwenMatch || ids[0];
+      if (picked) {
+        if (!skipCache) cachedDiscoveredModels.set(cleanBase, picked);
+        return picked;
+      }
+    }
+  } catch {
+    // Fall back to default model identifier if /models is disabled or slow
+  }
+
+  return DEFAULT_LOCAL_AI_MODEL;
+}
+
+export function createLocalOpenAIClient({
+  baseUrl = process.env.LOCAL_AI_BASE_URL || DEFAULT_LOCAL_AI_BASE_URL,
+  model = process.env.LOCAL_AI_MODEL || "",
+  apiKey = process.env.LOCAL_AI_API_KEY || "local-ai",
+  fetchFn = fetch,
+} = {}) {
+  const cleanBase = normalizeLocalBaseUrl(baseUrl) || DEFAULT_LOCAL_AI_BASE_URL;
+  return {
+    __isLocalOpenAI: true,
+    baseUrl: cleanBase,
+    model: String(model || "").trim(),
+    apiKey: String(apiKey || "local-ai"),
+    fetchFn,
+  };
+}
+
+export function createGeminiClient(apiKey = process.env.GEMINI_API_KEY, env = process.env) {
+  if (isLocalAiConfigured(env)) {
+    return createLocalOpenAIClient({
+      baseUrl: env.LOCAL_AI_BASE_URL || DEFAULT_LOCAL_AI_BASE_URL,
+      model: env.LOCAL_AI_MODEL || "",
+      apiKey: env.LOCAL_AI_API_KEY || "local-ai",
+    });
+  }
   if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is not set in environment.");
+    throw new Error("Neither LOCAL_AI_BASE_URL nor GEMINI_API_KEY is configured in environment.");
   }
   return new GoogleGenAI({
     apiKey,
@@ -124,13 +336,208 @@ export function createGeminiClient(apiKey = process.env.GEMINI_API_KEY) {
   });
 }
 
+function buildLocalMessages({ systemInstruction, contents, jsonSchemaText = "" }) {
+  const messages = [];
+  const sysParts = [];
+  if (systemInstruction) sysParts.push(String(systemInstruction));
+  if (jsonSchemaText) {
+    sysParts.push(
+      `OUTPUT FORMAT: Return ONLY valid JSON (no markdown fences, no commentary outside JSON) conforming strictly to this JSON Schema:\n${jsonSchemaText}`
+    );
+  }
+  if (sysParts.length > 0) {
+    messages.push({ role: "system", content: sysParts.join("\n\n") });
+  }
+  const userText = typeof contents === "string" ? contents : JSON.stringify(contents);
+  messages.push({ role: "user", content: userText });
+  return messages;
+}
+
+async function callLocalOpenAIChat({
+  ai,
+  budgetState,
+  catalog,
+  task,
+  systemInstruction,
+  contents,
+  responseSchema,
+  timeoutMs,
+  env,
+}) {
+  const fetchFn = ai.fetchFn || fetch;
+  const baseUrl = normalizeLocalBaseUrl(ai.baseUrl || env.LOCAL_AI_BASE_URL) || DEFAULT_LOCAL_AI_BASE_URL;
+  const apiKey = ai.apiKey || env.LOCAL_AI_API_KEY || "local-ai";
+  const modelId = await resolveLocalModelId({
+    baseUrl,
+    apiKey,
+    preferredModel: ai.model || env.LOCAL_AI_MODEL || "",
+    fetchFn,
+    skipCache: Boolean(ai.fetchFn && ai.fetchFn !== fetch),
+  });
+
+  const localTimeoutMs = Math.max(
+    30_000,
+    Number(env.LOCAL_AI_TIMEOUT_MS || 0) || Math.max(timeoutMs || 0, 8 * 60_000)
+  );
+  const maxTokens = getMaxOutputTokensForTask(task);
+  const jsonSchema = responseSchema ? convertGeminiSchemaToJsonSchema(responseSchema) : null;
+  const jsonSchemaText = jsonSchema ? JSON.stringify(jsonSchema) : "";
+
+  console.log(
+    `[Local AI] Calling ${modelId} at ${baseUrl} (task=${task}, max_tokens=${maxTokens}${jsonSchema ? ", structured=json_schema" : ""})`
+  );
+
+  let formatMode = jsonSchema ? "json_schema" : "none";
+  let jsonRetries = 0;
+  let transientRetries = 0;
+  let activeContents = contents;
+
+  while (true) {
+    const body = {
+      model: modelId,
+      messages: buildLocalMessages({
+        systemInstruction,
+        contents: activeContents,
+        jsonSchemaText: jsonSchema ? jsonSchemaText : "",
+      }),
+      max_tokens: maxTokens,
+      temperature: 0.2,
+      stream: false,
+    };
+
+    if (formatMode === "json_schema" && jsonSchema) {
+      body.response_format = {
+        type: "json_schema",
+        json_schema: {
+          name: `${String(task || "response").replace(/[^a-z0-9_-]/gi, "_")}_schema`,
+          strict: true,
+          schema: jsonSchema,
+        },
+      };
+    } else if (formatMode === "json_object") {
+      body.response_format = { type: "json_object" };
+    }
+
+    try {
+      const res = await withCallTimeout(
+        fetchFn(`${baseUrl}/chat/completions`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            Authorization: `Bearer ${apiKey}`,
+          },
+          body: JSON.stringify(body),
+        }),
+        localTimeoutMs,
+        `localChat(${modelId})`
+      );
+
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => "");
+        const err = new Error(`Local AI HTTP ${res.status} from ${baseUrl}: ${errBody.slice(0, 400)}`);
+        err.status = res.status;
+
+        // Graceful downgrade if the local server doesn't support `response_format: json_schema` or `json_object`
+        if (
+          (res.status === 400 || res.status === 422) &&
+          formatMode !== "none" &&
+          /response_format|json_schema|json_object|unsupported|grammar/i.test(errBody)
+        ) {
+          const nextMode = formatMode === "json_schema" ? "json_object" : "none";
+          console.warn(
+            `[Local AI] Server rejected response_format=${formatMode}; retrying with formatMode=${nextMode}.`
+          );
+          formatMode = nextMode;
+          continue;
+        }
+        throw err;
+      }
+
+      const data = await res.json();
+      const choice = data?.choices?.[0];
+      const rawContent = choice?.message?.content ?? choice?.text ?? "";
+      const finishReason = String(choice?.finish_reason || "");
+      const text = stripThinkingTags(rawContent);
+
+      const promptTokens = Number(data?.usage?.prompt_tokens || 0);
+      const completionTokens = Number(data?.usage?.completion_tokens || Math.ceil(String(rawContent).length / 4));
+      const totalTokens = Number(data?.usage?.total_tokens || promptTokens + completionTokens);
+      const usage = {
+        promptTokenCount: promptTokens,
+        candidatesTokenCount: completionTokens,
+        totalTokenCount: totalTokens,
+      };
+      if (budgetState) {
+        recordUsage(budgetState, modelId, usage, new Date(), catalog);
+      }
+
+      let parsed = null;
+      if (responseSchema) {
+        parsed = parseModelJson(rawContent, { finishReason });
+      }
+
+      return {
+        model: modelId,
+        provider: "local",
+        tier: 0,
+        thinkingLevel: "LOCAL",
+        text,
+        parsed,
+        usage,
+      };
+    } catch (err) {
+      const msg = String(err?.message || err || "");
+      const status = Number(err?.status || 0);
+
+      if (err?.code === "CALL_TIMEOUT") {
+        throw err;
+      }
+
+      if (err instanceof SyntaxError || err?.code === "INVALID_MODEL_JSON") {
+        err.code = "INVALID_MODEL_JSON";
+        if (jsonRetries === 0) {
+          jsonRetries++;
+          if (typeof activeContents === "string") {
+            activeContents =
+              activeContents +
+              "\n\nCRITICAL FORMAT REMINDER: Return ONLY a single valid JSON object matching the requested schema. Do not include commentary or markdown outside JSON.";
+          }
+          console.warn(`[Local AI] Malformed JSON from ${modelId} (${msg.slice(0, 160)}), retrying once...`);
+          continue;
+        }
+        throw err;
+      }
+
+      if (isTransientUnavailableError(err) || status === 429) {
+        if (transientRetries < 2) {
+          const waitSec = transientRetries === 0 ? 3 : 8;
+          transientRetries++;
+          console.warn(
+            `[Local AI] Transient error talking to ${baseUrl} (${msg.slice(0, 160)}); retrying in ${waitSec}s (${transientRetries}/2)...`
+          );
+          await sleep(waitSec * 1000);
+          continue;
+        }
+        const unreachable = new Error(
+          `Local AI server at ${baseUrl} is unreachable or overloaded (${msg.slice(0, 200)}). Ensure Qwen 3.5 is running on ${baseUrl}.`
+        );
+        unreachable.code = "LOCAL_AI_UNREACHABLE";
+        unreachable.cause = err;
+        throw unreachable;
+      }
+
+      throw err;
+    }
+  }
+}
+
 /**
- * Execute a free-tier structured JSON or text generation call with:
- * - Pre-flight `ai.models.countTokens` estimation
- * - Automatic task-based model selection (`router.mjs`)
+ * Execute a structured JSON or text generation call with:
+ * - Local OpenAI-compatible Qwen 3.5 support (`http://localhost:1235/v1`) when configured
+ * - Automatic task-based Gemini free-tier routing (`router.mjs`) when using cloud Gemini
  * - Exact token accounting (`budget.mjs`)
- * - Graceful 429 cooldown wait or automatic cascade to next free-tier model
- * - Optional per-call timeout guard so a stalled request never burns the whole runner clock
+ * - Graceful retries & optional per-call timeout guard
  */
 export async function generateWithBudget({
   ai,
@@ -146,6 +553,21 @@ export async function generateWithBudget({
   env = process.env,
 }) {
   const catalog = getModelCatalog(env);
+
+  if (ai?.__isLocalOpenAI) {
+    return callLocalOpenAIChat({
+      ai,
+      budgetState,
+      catalog,
+      task,
+      systemInstruction,
+      contents,
+      responseSchema,
+      timeoutMs,
+      env,
+    });
+  }
+
   const roughChars =
     (typeof contents === "string" ? contents.length : JSON.stringify(contents).length) +
     (systemInstruction ? systemInstruction.length : 0);
@@ -258,6 +680,7 @@ export async function generateWithBudget({
 
         return {
           model: modelId,
+          provider: "gemini",
           tier: choice.tier,
           thinkingLevel: choice.thinkingLevel,
           text,
