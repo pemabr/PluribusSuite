@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-07T00:33:35.582Z",
+  "updatedAt": "2026-12-07T00:57:56.321Z",
   "lessons": [
     {
       "id": "inv-lua51",
@@ -182,8 +182,29 @@
       "hash": "0caa91209bd65b0ef0f97561400a38748640638ec963b683fa561c12afc8ccc9",
       "lastAuditedAt": "2026-12-07T00:33:35.576Z",
       "status": "findings_opened"
+    },
+    "PluribusCore/CompatibilityMatrix.lua::pluribuscore:bugs": {
+      "hash": "e3c6619d1c9fa74d49e3558c5a98c33d4bb783fdbacad5501d114829d7011bf0",
+      "lastAuditedAt": "2026-12-07T00:56:55.265Z",
+      "status": "clean"
+    },
+    "PluribusCore/Core/CharacterManager.lua::pluribuscore:bugs": {
+      "hash": "0ddab1c00f749fe7c62ae0a573e303e1c1b9b8968b335140390bd4084ccf7045",
+      "lastAuditedAt": "2026-12-07T00:56:55.265Z",
+      "status": "clean"
+    },
+    "PluribusCore/Core/CommandRegistry.lua::pluribuscore:bugs": {
+      "hash": "ff0d030e18fffe09808390e6369dc51b044f9e466432147a8568e8c709ae1728",
+      "lastAuditedAt": "2026-12-07T00:56:55.265Z",
+      "status": "clean"
+    },
+    "PluribusCore/Core/Constants.lua::pluribuscore:bugs": {
+      "hash": "cdd2d11a55d8c50830aead304f1c3ea42266161e6c0f6aac8373d343ac264cbc",
+      "lastAuditedAt": "2026-12-07T00:56:55.265Z",
+      "status": "clean"
     }
   },
+  "reportedFindings": [],
   "stats": {
     "totalTokensSavedEstimate": 102174,
     "fileLocateCallsSkipped": 0,

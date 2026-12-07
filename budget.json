@@ -1,15 +1,20 @@
 {
   "version": 1,
   "pacificDay": "2026-12-06",
-  "updatedAt": "2026-12-07T00:33:35.580Z",
+  "updatedAt": "2026-12-07T00:57:56.317Z",
   "models": {
     "gemini-3.1-flash-lite": {
-      "requestsToday": 7,
-      "promptTokensToday": 8375,
-      "outputTokensToday": 794,
-      "thoughtTokensToday": 1641,
-      "totalTokensToday": 10810,
-      "recentCalls": [],
+      "requestsToday": 8,
+      "promptTokensToday": 24915,
+      "outputTokensToday": 1113,
+      "thoughtTokensToday": 6754,
+      "totalTokensToday": 32782,
+      "recentCalls": [
+        {
+          "ts": 1796605076309,
+          "tokens": 21972
+        }
+      ],
       "cooldownUntil": 0,
       "dailyExhausted": false,
       "observedDailyCap": null,
@@ -21,12 +26,7 @@
       "outputTokensToday": 3662,
       "thoughtTokensToday": 15453,
       "totalTokensToday": 92895,
-      "recentCalls": [
-        {
-          "ts": 1796603611983,
-          "tokens": 21096
-        }
-      ],
+      "recentCalls": [],
       "cooldownUntil": 0,
       "dailyExhausted": false,
       "observedDailyCap": null,
@@ -51,7 +51,11 @@
       }
     }
   ],
-  "runsToday": 7,
-  "auditRunsToday": 5,
-  "auditCursor": 21
+  "runsToday": 8,
+  "auditRunsToday": 6,
+  "auditCursor": 21,
+  "auditSlotCursor": 1,
+  "auditFileCursors": {
+    "PluribusCore:bugs": 4
+  }
 }
