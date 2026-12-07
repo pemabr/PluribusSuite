@@ -8,6 +8,12 @@ import { fileURLToPath } from "node:url";
 import fengari from "fengari";
 import { runWowSimulation } from "./run_wow_sim.mjs";
 import { runCurseForgeComplianceAudit } from "../curseforge-compliance/check_curseforge_compliance.mjs";
+import { auditLuaSource, runStaticLuaAudit, STATIC_AUDIT_RULES } from "./static_audit.mjs";
+import {
+  analyzeFindingTestCoverage,
+  analyzeSuiteTestCoverage,
+  formatTestCoverageGapMarkdown,
+} from "./test_coverage_analyzer.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "../..");
@@ -2629,6 +2635,130 @@ test("Issues #39-#40, #51-#53, #66-#69: Raid & Tooltips regressions", () => {
   );
   assert.equal(res.ok, true, res.error);
   assert.equal(res.out, "true|true|true|true|true|true");
+});
+
+test("Zero-AI Static Audit: passes with 0 violations on suite and catches every recurring Lua 5.1 / 1.60.1 / taint / perf bug class (#1-#71)", () => {
+  // 1. Live suite must have 0 violations across all 20 deterministic rules
+  const live = runStaticLuaAudit(REPO_ROOT);
+  assert.ok(live.filesScanned >= 70, `Expected >=70 runtime Lua files scanned, got ${live.filesScanned}`);
+  assert.ok(STATIC_AUDIT_RULES.length >= 20, `Expected >=20 static rules, got ${STATIC_AUDIT_RULES.length}`);
+  assert.equal(
+    live.findings.length,
+    0,
+    `Unexpected static audit violations:\n${live.findings.map((f) => `${f.ruleId} ${f.file}:${f.line} ${f.snippet}`).join("\n")}`
+  );
+
+  // 2. Negative detection tests: every rule must catch its target regression class
+  const cases = [
+    ["lua51_frontier_pattern", "PluribusEconomy/Modules/HiveTax.lua", `local g = s:match("(%d+)g%f[%A]")`],
+    ["lua51_goto_syntax", "PluribusCore/Core/Test.lua", `local function f()\n  goto done\n  ::done::\nend`],
+    ["worldmap_scrollchild_hook", "PluribusNavigation/Modules/HiveNavigation.lua", `WorldMapFrame.ScrollContainer.Child:HookScript("OnMouseDown", fn)`],
+    ["forbidden_set_raid_target", "PluribusRaid/Modules/HiveRaidTools.lua", `SetRaidTarget("target", 8)`],
+    ["backdrop_on_secure_button", "PluribusHealer/Modules/HiveHealBot.lua", `CreateFrame("Button", "Btn", UIParent, "SecureActionButtonTemplate, BackdropTemplate")`],
+    ["full_gc_pause", "PluribusCore/PerformanceOptimizer.lua", `collectgarbage("collect")`],
+    ["unguarded_wipe", "PluribusGuild/Modules/HiveGRM.lua", `local function clear(t)\n  wipe(t)\nend`],
+    ["pcall_time_date_parse", "PluribusGuild/Modules/HiveGRM.lua", `local ok, ts = pcall(time, { year = 2026, month = 1, day = 1 })`],
+    ["pcall_safe_getter_overhead", "PluribusNavigation/Modules/HiveForever.lua", `local ok, z = pcall(C_Map.GetBestMapForUnit, "player")`],
+    ["bogus_cleu_spellid_fallback", "PluribusRaid/Modules/HiveCombatMeter.lua", `local spellId = tonumber(a12) or tonumber(a1)`],
+    ["clear_container_in_refresh", "PluribusRaid/Modules/HiveCombatMeter.lua", `function PluribusCombatMeter:Refresh()\n  PluribusUIFramework:ClearContainer(self.box)\nend`],
+    ["nonexistent_mail_api", "PluribusCore/Hive/HiveNativeTabs.lua", `local msgs = mail:GetInboxMessages()`],
+    ["unguarded_c_timer", "PluribusCore/IntegrationTest.lua", `local function go()\n  C_Timer.After(1, cb)\nend`],
+    ["unguarded_c_chatinfo", "PluribusRaid/Modules/HiveDBM.lua", `local function init()\n  C_ChatInfo.RegisterAddonMessagePrefix("PLB")\nend`],
+    ["unguarded_c_spell", "PluribusRaid/Modules/HiveCooldowns.lua", `local function get(id)\n  return C_Spell.GetSpellInfo(id)\nend`],
+    ["unguarded_c_container", "PluribusEconomy/Modules/HiveMarket.lua", `local function scan(b)\n  return C_Container.GetContainerNumSlots(b)\nend`],
+    ["unguarded_combatlog_globals", "PluribusRaid/Modules/HiveCombatMeter.lua", `local mask = bit.band(flags, COMBATLOG_OBJECT_AFFILIATION_MINE)`],
+    ["unscoped_common_temp_global", "PluribusCore/UI/MainFrame.lua", `local function draw()\n  sBox = CreateFrame("Frame")\nend`],
+    ["healbot_raw_incombat_check", "PluribusHealer/Modules/HiveHealBot.lua", `local function upd()\n  if InCombatLockdown() then return end\nend`],
+  ];
+
+  for (const [expectedRule, relPath, snippet] of cases) {
+    const res = auditLuaSource(snippet, relPath);
+    assert.ok(
+      res.findings.some((f) => f.ruleId === expectedRule),
+      `Expected static rule '${expectedRule}' to flag snippet in ${relPath}, got: ${res.findings.map((f) => f.ruleId).join(", ") || "none"}`
+    );
+  }
+});
+
+test("Simulator strict Lua 5.1 guard catches %f[ frontier patterns and verifies newly fixed latent bugs (HiveTax, HiveNativeTabs, QuestieDBIntegration, IntegrationTest)", () => {
+  // 1. Strict Lua 5.1 guard in wow_env.lua rejects Lua 5.2+ %f[...] frontier patterns
+  const frontierRes = runInWowEnv(`
+    local ok, err = pcall(function() return ("12g"):match("(%d+)g%f[%A]") end)
+    __TEST_OUT = tostring(ok) .. "|" .. (tostring(err):find("Lua 5.1 pattern error", 1, true) and "caught" or "missed")
+  `);
+  assert.equal(frontierRes.ok, true, frontierRes.error);
+  assert.equal(frontierRes.out, "false|caught");
+
+  // 2. Verify HiveTax:ParseLootCopper and HiveNativeTabs Guild Mail page work cleanly
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/UI/UIFramework.lua",
+      "PluribusCore/Hive/HiveComms.lua",
+      "PluribusInventory/Modules/HiveMail.lua",
+      "PluribusCore/Hive/HiveNativeTabs.lua",
+      "PluribusEconomy/Modules/HiveTax.lua",
+    ],
+    `
+      local c1 = _G.PluribusHiveTax:ParseLootCopper("12g 34s 56c")
+      local c2 = _G.PluribusHiveTax:ParseLootCopper("5g")
+      local c3 = _G.PluribusHiveTax:ParseLootCopper("invalid")
+
+      -- Ensure Guild Mail tab renders cleanly using HiveMail:GetInbox() (never calls nonexistent GetInboxMessages)
+      local host = CreateFrame("Frame", "CommunitiesFrame", UIParent)
+      host:SetSize(700, 480)
+      host:Show()
+      _G.PluribusHiveMail:SendAddonMessage("Testpaladin", "Raid Prep", "Bring flasks")
+      _G.PluribusHiveNativeTabs:AttachToGuildWindow(host, "CommunitiesFrame")
+      local pager = _G.PluribusUIFramework:GetOrCreateHostPager(host, "CommunitiesFrame", { insetTop = 58 })
+      local mailOk = false
+      if pager and pager.pages then
+        for _, p in ipairs(pager.pages) do
+          if tostring(p.title or ""):find("Gildenpost", 1, true) then
+            mailOk = pcall(function() pager:ShowPage(p.id) end)
+            break
+          end
+        end
+      end
+
+      __TEST_OUT = table.concat({ tostring(c1), tostring(c2), tostring(c3), tostring(mailOk) }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "123456|50000|0|true");
+});
+
+test("Test Coverage Analyzer: verifies 100% suite runtime coverage and reports uncovered bug/perf test gaps clearly", () => {
+  // 1. Suite-wide coverage must now reach 100% of runtime Lua modules
+  const suiteCov = analyzeSuiteTestCoverage(REPO_ROOT);
+  assert.equal(
+    suiteCov.uncoveredFiles.length,
+    0,
+    `Expected 100% runtime Lua coverage, uncovered: ${suiteCov.uncoveredFiles.join(", ")}`
+  );
+  assert.equal(suiteCov.coveragePct, 100);
+
+  // 2. Analyzer detects uncovered synthetic file/bug class and formats explicit Test & Simulator Coverage Gap Markdown
+  const syntheticFile = ["PluribusCore", "Modules", `SyntheticGap${"Probe"}.lua`].join("/");
+  const gap = analyzeFindingTestCoverage(
+    {
+      file: syntheticFile,
+      type: "performance",
+      title: "Unbounded OnUpdate allocation spike",
+      description: "Allocates new tables on every frame inside OnUpdate causing GC stutter.",
+      evidence: "function SyntheticObj:OnUpdate(dt) local tmp = {} end",
+    },
+    { repoRoot: REPO_ROOT }
+  );
+  assert.equal(gap.isCoveredByTests, false);
+  assert.ok(gap.gaps.length >= 2);
+  assert.ok(gap.recommendations.length >= 2);
+
+  const md = formatTestCoverageGapMarkdown(gap);
+  assert.match(md, /### Test & Simulator Coverage Gap/);
+  assert.match(md, /NOT YET COVERED/);
+  assert.match(md, /Close gap:/);
 });
 
 

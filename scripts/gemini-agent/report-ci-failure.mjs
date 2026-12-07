@@ -16,8 +16,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createGitHubClient } from "./github-api.mjs";
 import { ADDON_DIRS } from "./lua-validator.mjs";
+import {
+  analyzeFindingTestCoverage,
+  formatTestCoverageGapMarkdown,
+} from "../../tools/wow-simulator/test_coverage_analyzer.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
+const REPO_ROOT = path.resolve(path.dirname(__filename), "../..");
 export const CI_ISSUE_MARKER = "<!-- pluribus-ci-failure -->";
 
 export function detectAffectedAddonsFromLogs(logText) {
@@ -31,6 +36,16 @@ export function detectAffectedAddonsFromLogs(logText) {
   return found;
 }
 
+export function detectAffectedFilesFromLogs(logText) {
+  const files = new Set();
+  const re = /\b(Pluribus[A-Za-z0-9_]+\/[A-Za-z0-9_./-]+\.lua)\b/g;
+  let m;
+  while ((m = re.exec(String(logText || ""))) !== null) {
+    files.add(m[1]);
+  }
+  return [...files];
+}
+
 export function buildFailureIssuePayload({
   failedChecks = [],
   logExcerpts = {},
@@ -38,10 +53,12 @@ export function buildFailureIssuePayload({
   refName = "main",
   workflowName = "CI Quality Gate",
   runUrl = "",
+  repoRoot = REPO_ROOT,
 } = {}) {
   const checksLabel = failedChecks.join(", ") || "Automated Tests";
   const combinedLogs = Object.values(logExcerpts).join("\n");
   const affectedAddons = detectAffectedAddonsFromLogs(combinedLogs);
+  const affectedFiles = detectAffectedFilesFromLogs(combinedLogs);
 
   const shortSha = sha ? sha.slice(0, 7) : "unknown";
   const title = `[CI Failure] ${checksLabel} failed on ${refName} (${shortSha})`;
@@ -52,6 +69,7 @@ export function buildFailureIssuePayload({
     runUrl ? `- **Workflow Run:** ${runUrl}` : null,
     `- **Failed Check(s):** ${failedChecks.map((c) => `\`${c}\``).join(", ")}`,
     affectedAddons.length ? `- **Detected Addon(s):** ${affectedAddons.map((a) => `\`${a}\``).join(", ")}` : null,
+    affectedFiles.length ? `- **Detected File(s):** ${affectedFiles.slice(0, 5).map((f) => `\`${f}\``).join(", ")}` : null,
     "",
     "### Failure Output",
   ].filter((line) => line !== null);
@@ -60,6 +78,25 @@ export function buildFailureIssuePayload({
     const trimmed = String(content || "").trim().slice(-3200);
     if (!trimmed) continue;
     sections.push(`#### ${name}`, "```text", trimmed, "```", "");
+  }
+
+  let coverageAnalysis = null;
+  if (affectedFiles.length > 0) {
+    try {
+      coverageAnalysis = analyzeFindingTestCoverage(
+        {
+          file: affectedFiles[0],
+          type: "bug",
+          title,
+          description: combinedLogs.slice(0, 1200),
+          evidence: combinedLogs.slice(0, 800),
+        },
+        { repoRoot }
+      );
+      sections.push(formatTestCoverageGapMarkdown(coverageAnalysis), "");
+    } catch {
+      // Non-fatal
+    }
   }
 
   sections.push(
@@ -76,7 +113,7 @@ export function buildFailureIssuePayload({
     ...affectedAddons.map((a) => `addon:${a}`),
   ];
 
-  return { title, body: sections.join("\n"), labels, affectedAddons };
+  return { title, body: sections.join("\n"), labels, affectedAddons, affectedFiles, coverageAnalysis };
 }
 
 function readLogIfExists(filePath) {

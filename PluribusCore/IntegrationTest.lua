@@ -24,9 +24,15 @@ function IntegrationTest:Initialize()
 	PluribusUtils:Info("Integration Test Suite initialized", "Core")
 	
 	if self.config.enableAutoTest then
-		C_Timer.After(10, function()
-			IntegrationTest:RunFullSuite()
-		end)
+		if C_Timer and C_Timer.After then
+			C_Timer.After(10, function()
+				IntegrationTest:RunFullSuite()
+			end)
+		elseif _G.PluribusCore and _G.PluribusCore.After then
+			_G.PluribusCore:After(10, function()
+				IntegrationTest:RunFullSuite()
+			end)
+		end
 	end
 end
 

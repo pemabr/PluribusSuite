@@ -264,16 +264,57 @@ function getRecentGitLog(releaseTag = "") {
   }
 }
 
+export function buildDeterministicChangelog(versionTag, channel, rawLog) {
+  const channelBadge =
+    channel === "release"
+      ? "Stable Release"
+      : `${String(channel || "beta").toUpperCase()} Pre-Release *(in-game version broadcasting disabled)*`;
+
+  const lines = String(rawLog || "")
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^\s*[-*]\s*/, "").trim())
+    .filter(Boolean)
+    .filter((l) => !/^chore\(release\):|^merge (pull request|branch)|^bump version/i.test(l));
+
+  const fixes = [];
+  const perfAndCompat = [];
+  const improvements = [];
+
+  for (const line of lines) {
+    if (fixes.length + perfAndCompat.length + improvements.length >= 12) break;
+    const cleaned = line.replace(/^[a-z]+(?:\([^)]+\))?:\s*/i, "").trim();
+    const bullet = `- ${cleaned.charAt(0).toUpperCase()}${cleaned.slice(1)}`;
+    if (/^(fix|bugfix)(\(|:)/i.test(line) || /\b(fix(ed|es)?|crash|nil|taint|lockdown)\b/i.test(line)) {
+      fixes.push(bullet);
+    } else if (/^(perf|compat)(\(|:)/i.test(line) || /\b(perf|optimiz|fps|memory|1\.60\.1|lua 5\.1|classic|cache|pool)\b/i.test(line)) {
+      perfAndCompat.push(bullet);
+    } else {
+      improvements.push(bullet);
+    }
+  }
+
+  const sections = [`## Pluribus Suite ${versionTag} — ${channelBadge}`];
+  if (fixes.length) sections.push("", "### Fixes", ...fixes);
+  if (perfAndCompat.length) sections.push("", "### Performance & Classic 1.60.1 Compatibility", ...perfAndCompat);
+  if (improvements.length) sections.push("", "### Improvements", ...improvements);
+  if (fixes.length === 0 && perfAndCompat.length === 0 && improvements.length === 0) {
+    sections.push("", "- Automated Pluribus Suite maintenance release.");
+  }
+  return sections.join("\n");
+}
+
 async function buildChangelog(versionTag, channel, rawLog) {
+  const deterministic = buildDeterministicChangelog(versionTag, channel, rawLog);
+  // Zero-AI by default: structured Conventional Commit grouping needs no LLM tokens.
+  if (String(process.env.USE_AI_CHANGELOG || "false").toLowerCase() !== "true" || !process.env.GEMINI_API_KEY) {
+    return deterministic;
+  }
+
   const budgetFile = process.env.BUDGET_STATE_FILE || path.resolve(".ai-state/budget.json");
   const channelBadge =
     channel === "release"
       ? "Stable Release"
       : `${channel.toUpperCase()} Pre-Release *(in-game version broadcasting disabled)*`;
-
-  if (!process.env.GEMINI_API_KEY) {
-    return `## Pluribus Suite ${versionTag} — ${channelBadge}\n\n${rawLog}`;
-  }
   const catalog = getModelCatalog(process.env);
   const budgetState = loadBudgetState(budgetFile, new Date(), catalog);
   try {
@@ -292,9 +333,9 @@ async function buildChangelog(versionTag, channel, rawLog) {
     saveBudgetState(budgetFile, budgetState, new Date());
     if (res.text) return `## Pluribus Suite ${versionTag} — ${channelBadge}\n\n${res.text}`;
   } catch (err) {
-    console.warn(`[Changelog] AI summary skipped (${err.message}); using git log fallback.`);
+    console.warn(`[Changelog] AI summary skipped (${err.message}); using deterministic changelog.`);
   }
-  return `## Pluribus Suite ${versionTag} — ${channelBadge}\n\n${rawLog}`;
+  return deterministic;
 }
 
 function createZipArchive(cwd, outZipPath, folders) {

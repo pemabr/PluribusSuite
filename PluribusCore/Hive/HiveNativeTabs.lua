@@ -151,7 +151,7 @@ local function RenderGuildMailPage(c, w, _, onRefresh)
 	local rw = math.max(220, (w or 304) - 6)
 	local y = -4
 
-	local msgs = (mail and mail.GetInboxMessages) and mail:GetInboxMessages() or {}
+	local msgs = (mail and mail.GetInbox) and mail:GetInbox() or {}
 	local unread = (mail and mail.GetUnreadCount) and mail:GetUnreadCount() or 0
 	local hdr = UI:CreateLabel(c, string.format("|cffffd100Gilden-Postfach (%d Nachrichten · %d ungelesen):|r", #msgs, unread))
 	hdr:SetPoint("TOPLEFT", c, "TOPLEFT", 4, y)
@@ -169,8 +169,8 @@ local function RenderGuildMailPage(c, w, _, onRefresh)
 	bodyBox:SetPoint("TOPLEFT", c, "TOPLEFT", 4, y)
 	bodyBox:SetText("Nachricht...")
 	local sendBtn = UI:CreateButton(c, "Senden", 64, 22, function()
-		if mail and mail.SendGuildMail then
-			mail:SendGuildMail(toBox:GetText(), subjBox:GetText(), bodyBox:GetText())
+		if mail and mail.SendAddonMessage then
+			mail:SendAddonMessage(toBox:GetText(), subjBox:GetText(), bodyBox:GetText())
 			if onRefresh then onRefresh() end
 		end
 	end, true)
@@ -185,7 +185,7 @@ local function RenderGuildMailPage(c, w, _, onRefresh)
 		end)
 		row:SetPoint("TOPLEFT", c, "TOPLEFT", 2, y)
 		local tag = m.read and "|cff94a3b8" or "|cff4ade80[NEU] |cffffffff"
-		local l1 = UI:CreateLabel(row, tag .. tostring(m.sender or "?") .. ": " .. tostring(m.subject or "(Kein Betreff)"):sub(1, 24) .. "|r")
+		local l1 = UI:CreateLabel(row, tag .. tostring(m.from or m.sender or "?") .. ": " .. tostring(m.subject or "(Kein Betreff)"):sub(1, 24) .. "|r")
 		l1:SetPoint("TOPLEFT", row, "TOPLEFT", 6, -3)
 		local l2 = UI:CreateLabel(row, tostring(m.body or ""):sub(1, 46), 0.72, 0.80, 0.90, "GameFontHighlightSmall")
 		l2:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 6, 3)

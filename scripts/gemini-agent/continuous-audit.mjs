@@ -42,6 +42,12 @@ import {
   saveMemoryState,
 } from "./memory-index.mjs";
 import { runWowSimulation } from "../../tools/wow-simulator/run_wow_sim.mjs";
+import { runStaticLuaAudit, STATIC_AUDIT_RULES } from "../../tools/wow-simulator/static_audit.mjs";
+import {
+  analyzeFindingTestCoverage,
+  formatTestCoverageGapMarkdown,
+  loadTestCorpus,
+} from "../../tools/wow-simulator/test_coverage_analyzer.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const REPO_ROOT = path.resolve(process.env.REPO_ROOT || process.cwd());
@@ -1072,10 +1078,12 @@ export function buildExistingIssuesPromptContext({
   return lines.length > 1 ? lines.join("\n") : "";
 }
 
-export function buildAuditIssuePayload(finding, slotInfo = null) {
+export function buildAuditIssuePayload(finding, slotInfo = null, { coverageAnalysis = null, repoRoot = REPO_ROOT, corpus = null } = {}) {
+  const isStatic = finding.source === "deterministic-static" || Boolean(finding.ruleId);
   const title = `[Auto-Audit] ${finding.title}`;
   const labels = [
     "source:auto-audit",
+    ...(isStatic ? ["source:static-audit"] : []),
     "status:triaged",
     `type:${finding.type}`,
     `priority:${finding.priority}`,
@@ -1083,17 +1091,33 @@ export function buildAuditIssuePayload(finding, slotInfo = null) {
   ];
   if (finding.addon) labels.push(`addon:${finding.addon}`);
 
+  let coverage = coverageAnalysis;
+  if (!coverage) {
+    try {
+      coverage = analyzeFindingTestCoverage(finding, { repoRoot, corpus });
+    } catch {
+      coverage = null;
+    }
+  }
+  if (coverage && !coverage.isCoveredByTests && (finding.type === "bug" || finding.type === "performance" || finding.type === "compat")) {
+    labels.push("test-gap");
+  }
+
   const codeLang = finding.file.endsWith(".py") ? "python" : "lua";
   const slotLine = slotInfo
     ? `- **Scan Slot:** \`${slotInfo.slotNumber}/${slotInfo.totalSlots}\` · **Target:** \`${slotInfo.target}\` · **Focus:** \`${slotInfo.focus}\``
     : null;
+  const discoveryLine = isStatic
+    ? `Automatically discovered by the **Zero-AI deterministic checker** (\`static_audit.mjs\`, rule \`${finding.ruleId || "static"}\`, confidence: **${finding.confidence}%**, 0 AI tokens spent).`
+    : `Automatically discovered during periodic codebase health & optimization scanning (confidence: **${finding.confidence}%**).`;
 
   const body = [
     AUTO_AUDIT_MARKER,
     `<!-- pluribus-auto-audit:fp=${finding.fingerprint} -->`,
     finding.fileHash ? `<!-- pluribus-auto-audit:hash=${finding.fileHash} -->` : null,
+    finding.ruleId ? `<!-- pluribus-static-rule:${finding.ruleId} -->` : null,
     slotInfo ? `<!-- pluribus-auto-audit:slot=${slotInfo.slotNumber}/${slotInfo.totalSlots}:${slotInfo.target}:${slotInfo.focus} -->` : null,
-    `Automatically discovered during periodic codebase health & optimization scanning (confidence: **${finding.confidence}%**).`,
+    discoveryLine,
     "",
     `- **Target File:** \`${finding.file}\``,
     finding.addon ? `- **Addon:** \`${finding.addon}\`` : null,
@@ -1105,14 +1129,16 @@ export function buildAuditIssuePayload(finding, slotInfo = null) {
     "",
     finding.evidence ? `### Code Evidence\n\`\`\`${codeLang}\n${finding.evidence.slice(0, 1200)}\n\`\`\`\n` : null,
     finding.suggestedFix ? `### Suggested Fix\n${finding.suggestedFix}\n` : null,
+    coverage ? `${formatTestCoverageGapMarkdown(coverage)}\n` : null,
     "### Acceptance Criteria",
     "- Apply a minimal, clean Lua 5.1 / Warcraft Forever 1.60.1 (Interface 16001) fix.",
+    "- Add or extend a deterministic regression check in `tools/wow-simulator/` (`run_wow_sim.mjs`, `sim_and_compliance.test.mjs`, or `static_audit.mjs`) so this bug/performance class cannot slip through tests again.",
     "- Ensure `npm run test:curseforge`, `npm run test:wow`, and `npm test` all pass with zero combat-lockdown violations, nil errors, or UI taint.",
   ]
     .filter((line) => line !== null)
     .join("\n");
 
-  return { title, body, labels };
+  return { title, body, labels, coverageAnalysis: coverage };
 }
 
 export function listAuditableFiles(repoRoot) {
@@ -1245,6 +1271,8 @@ function appendSummary(md) {
 async function ensureAuditLabels(gh, labels) {
   const palette = {
     "source:auto-audit": ["006b75", "Automatically discovered by periodic bug & optimization scanner"],
+    "source:static-audit": ["0e8a16", "Automatically discovered with 0 AI tokens by static_audit.mjs"],
+    "test-gap": ["e99695", "Bug or performance issue not yet covered by simulator/unit tests"],
     "status:triaged": ["1d76db", "Triaged with labels and ready for maintainer review"],
     "type:bug": ["d73a4a", "Bug or runtime error"],
     "type:performance": ["d93f0b", "CPU, memory, or frame-rate optimization"],
@@ -1262,36 +1290,6 @@ async function ensureAuditLabels(gh, labels) {
 }
 
 async function main() {
-  const { Type } = await import("@google/genai");
-  const { createGeminiClient, generateWithBudget } = await import("./gemini-client.mjs");
-
-  const AUDIT_SCHEMA = {
-    type: Type.OBJECT,
-    properties: {
-      findings: {
-        type: Type.ARRAY,
-        items: {
-          type: Type.OBJECT,
-          properties: {
-            title: { type: Type.STRING, description: "Concise, specific issue title (10-80 chars)." },
-            file: { type: Type.STRING, description: "Exact repository-relative editable file path from the provided batch." },
-            addon: { type: Type.STRING, description: "Owning Pluribus* addon folder name (or empty for tools/)." },
-            type: { type: Type.STRING, description: "One of: bug, performance, enhancement, compat" },
-            priority: { type: Type.STRING, description: "One of: critical, high, medium, low" },
-            complexity: { type: Type.INTEGER, description: "Estimated complexity 1 (trivial) to 5 (complex)" },
-            confidence: { type: Type.INTEGER, description: "Confidence 0-100 that this is a real, high-value fix." },
-            description: { type: Type.STRING, description: "Clear explanation of the bug or optimization and its in-game impact." },
-            evidence: { type: Type.STRING, description: "Short exact code snippet (3-12 lines) demonstrating the issue." },
-            suggestedFix: { type: Type.STRING, description: "Concrete, Lua 5.1 & WoW 1.60.1 safe fix strategy." },
-          },
-          required: ["title", "file", "type", "priority", "complexity", "confidence", "description", "suggestedFix"],
-        },
-      },
-      summary: { type: Type.STRING, description: "1-2 sentence audit summary of the scanned target and focus." },
-    },
-    required: ["findings", "summary"],
-  };
-
   const budgetFile = process.env.BUDGET_STATE_FILE || path.resolve(".ai-state/budget.json");
   const codeIndexFile = process.env.CODE_INDEX_FILE || path.resolve(".ai-state/code-index.json");
   const memoryStateFile = process.env.MEMORY_STATE_FILE || path.resolve(".ai-state/memory.json");
@@ -1300,6 +1298,7 @@ async function main() {
   const focusAddon = String(process.env.AUDIT_FOCUS_ADDON || "").trim();
   const focusMode = String(process.env.AUDIT_FOCUS_MODE || "auto").trim().toLowerCase();
   const forceRescan = String(process.env.AUDIT_FORCE_RESCAN || "false").trim().toLowerCase() === "true";
+  const staticOnly = String(process.env.AUDIT_STATIC_ONLY || "false").trim().toLowerCase() === "true";
   const maxOpenAudit = parseOptionalLimit(process.env.AUDIT_MAX_OPEN_ISSUES, DEFAULT_MAX_OPEN_AUDIT_ISSUES);
   const maxOpenReady = parseOptionalLimit(process.env.AUDIT_MAX_OPEN_READY, DEFAULT_MAX_OPEN_READY_QUEUE);
   const maxNewPerRun = parseOptionalLimit(process.env.AUDIT_MAX_NEW_PER_RUN, DEFAULT_MAX_NEW_ISSUES_PER_RUN);
@@ -1365,14 +1364,85 @@ async function main() {
       if (meta?.hash) currentFileHashes[rel] = meta.hash;
     }
 
-    // Gather live WoW 1.60.1 simulator performance telemetry once as grounding context
+    // Gather live WoW 1.60.1 simulator performance telemetry & Zero-AI static audit once before any AI call
+    const testCorpus = loadTestCorpus(REPO_ROOT);
     let simTelemetry = "";
+    let staticAuditResult = null;
+    try {
+      staticAuditResult = runStaticLuaAudit(REPO_ROOT);
+      console.log(
+        `[Zero-AI Static Audit] Scanned ${staticAuditResult.filesScanned} Lua files across ${staticAuditResult.rulesEnforced} rules -> ${staticAuditResult.findings.length} violation(s).`
+      );
+      if (staticAuditResult.findings.length > 0) {
+        const rawStaticFindings = staticAuditResult.findings.map((f) => ({
+          title: `${f.title} in ${path.basename(f.file)}`,
+          file: f.file,
+          addon: f.addon,
+          type: f.type,
+          priority: f.priority,
+          complexity: 2,
+          confidence: 100,
+          description: f.detail,
+          evidence: f.evidence || `L${f.line}: ${f.snippet || ""}`,
+          suggestedFix: f.suggestedFix,
+          ruleId: f.ruleId,
+          source: "deterministic-static",
+        }));
+        const curatedStatic = filterAndRankAuditFindings(rawStaticFindings, {
+          openIssues,
+          closedIssues,
+          reportedFindings: memoryState.reportedFindings || [],
+          currentFileHashes,
+          minConfidence: 90,
+          maxResults: maxNewPerRun > 0 ? maxNewPerRun : 0,
+          nowMs: now.getTime(),
+        });
+        for (const sf of curatedStatic) {
+          const payload = buildAuditIssuePayload(sf, null, { repoRoot: REPO_ROOT, corpus: testCorpus });
+          await ensureAuditLabels(gh, payload.labels);
+          const created = await gh.createIssue(payload.title, payload.body, payload.labels);
+          sweepStats.issuesCreated++;
+          openIssues.push({
+            number: created.number,
+            title: payload.title,
+            body: payload.body,
+            labels: payload.labels.map((name) => ({ name })),
+          });
+          recordReportedAuditFinding(
+            memoryState,
+            {
+              fp: sf.fingerprint,
+              file: sf.file,
+              hash: sf.fileHash || currentFileHashes[sf.file] || "",
+              title: sf.title,
+              addon: sf.addon,
+              type: sf.type,
+              symbols: sf.symbols || [],
+              evidenceLines: sf.evidenceLines || [],
+              issueNumber: created.number,
+            },
+            now
+          );
+          console.log(`[Zero-AI Static Audit] Created issue #${created.number} (0 AI tokens): ${payload.title}`);
+        }
+      }
+    } catch (err) {
+      console.warn(`[Zero-AI Static Audit] Warning: ${err.message}`);
+    }
+
+    if (staticOnly) {
+      console.log("[Push Audit] AUDIT_STATIC_ONLY=true — completed zero-AI static audit pass without Gemini calls.");
+      return;
+    }
+
     try {
       const sim = runWowSimulation(REPO_ROOT, { quiet: true });
       const m = sim.metrics || {};
       simTelemetry = [
         `WoW 1.60.1 Simulator Telemetry:`,
         `- Modules booted: ${m.loadedModules || 0}/14`,
+        `- Regression checks: ${m.regressionPassed || 0} passed, ${m.regressionFailed || 0} failed`,
+        `- Static audit: ${m.staticAuditFiles || 0} files (${m.staticAuditViolations || 0} violations)`,
         `- Frame count: ${m.totalFrames || 0} (3-cycle leak delta: +${m.frameLeakDelta || 0})`,
         `- Max OnUpdate tick: ${Number(m.maxOnUpdateMs || 0).toFixed(2)}ms @ ${m.slowestOnUpdateSrc || "n/a"}`,
         `- HiveMind comms peak: ${m.commsPeakPerSec || 0}/s`,
@@ -1382,7 +1452,10 @@ async function main() {
       // Non-fatal
     }
 
+    const staticRuleIdsDigest = STATIC_AUDIT_RULES.map((r) => r.id).join(", ");
     let aiClient = null;
+    let generateWithBudgetFn = null;
+    let AUDIT_SCHEMA = null;
     let madeApiCallPreviously = false;
     let consecutiveTransientErrors = 0;
 
@@ -1495,11 +1568,42 @@ async function main() {
         maxChars: 3600,
       });
 
-      if (!aiClient) aiClient = createGeminiClient();
+      if (!aiClient) {
+        const { Type } = await import("@google/genai");
+        const geminiMod = await import("./gemini-client.mjs");
+        aiClient = geminiMod.createGeminiClient();
+        generateWithBudgetFn = geminiMod.generateWithBudget;
+        AUDIT_SCHEMA = {
+          type: Type.OBJECT,
+          properties: {
+            findings: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  title: { type: Type.STRING, description: "Concise, specific issue title (10-80 chars)." },
+                  file: { type: Type.STRING, description: "Exact repository-relative editable file path from the provided batch." },
+                  addon: { type: Type.STRING, description: "Owning Pluribus* addon folder name (or empty for tools/)." },
+                  type: { type: Type.STRING, description: "One of: bug, performance, enhancement, compat" },
+                  priority: { type: Type.STRING, description: "One of: critical, high, medium, low" },
+                  complexity: { type: Type.INTEGER, description: "Estimated complexity 1 (trivial) to 5 (complex)" },
+                  confidence: { type: Type.INTEGER, description: "Confidence 0-100 that this is a real, high-value fix." },
+                  description: { type: Type.STRING, description: "Clear explanation of the bug or optimization and its in-game impact." },
+                  evidence: { type: Type.STRING, description: "Short exact code snippet (3-12 lines) demonstrating the issue." },
+                  suggestedFix: { type: Type.STRING, description: "Concrete, Lua 5.1 & WoW 1.60.1 safe fix strategy." },
+                },
+                required: ["title", "file", "type", "priority", "complexity", "confidence", "description", "suggestedFix"],
+              },
+            },
+            summary: { type: Type.STRING, description: "1-2 sentence audit summary of the scanned target and focus." },
+          },
+          required: ["findings", "summary"],
+        };
+      }
       let res;
       try {
         madeApiCallPreviously = true;
-        res = await generateWithBudget({
+        res = await generateWithBudgetFn({
           ai: aiClient,
           budgetState,
           task: "continuous_audit",
@@ -1508,6 +1612,7 @@ async function main() {
           systemInstruction: [
             "You are an autonomous principal engineer auditing the Pluribus WoW Addon Suite (Warcraft Forever 1.60.1, Interface 16001, Lua 5.1).",
             buildFocusInstruction(slotInfo.target, slotInfo.focus),
+            `NOTE: Deterministic zero-AI rules already passed across the codebase (${staticRuleIdsDigest}). Do not waste output repeating clean checks for those patterns; focus on deeper logic, semantic, state-machine, or architectural bugs/bottlenecks.`,
             "STRICT QUALITY & ANTI-DUPLICATE BAR:",
             "1. Only emit findings with confidence >= 75 that represent genuine, verifiable bugs or meaningful optimizations/improvements.",
             "2. NEVER emit cosmetic style nits, variable renames, comment-only changes, or speculative rewrites.",
@@ -1591,7 +1696,7 @@ async function main() {
 
       const createdIssues = [];
       for (const finding of curated) {
-        const payload = buildAuditIssuePayload(finding, slotInfo);
+        const payload = buildAuditIssuePayload(finding, slotInfo, { repoRoot: REPO_ROOT, corpus: testCorpus });
         await ensureAuditLabels(gh, payload.labels);
         const created = await gh.createIssue(payload.title, payload.body, payload.labels);
         createdIssues.push({ number: created.number, title: payload.title, priority: finding.priority });

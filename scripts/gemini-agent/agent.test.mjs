@@ -43,6 +43,7 @@ import {
   detectResolutionIntent,
   selectCandidateIssues,
   decideIssueActions,
+  evaluateDeterministicResolution,
   formatResolutionMarker,
   isRecentlyClosed,
   parseGitLogRecords,
@@ -1154,6 +1155,169 @@ test("Suite Release workflow & TOCs: all 11 addons default-enabled, Classic Era 
   const dbWf = fs.readFileSync(path.join(REPO_ROOT, ".github", "workflows", "db-update-release.yml"), "utf8");
   assert.match(ciWf, /git config versionsort\.suffix -/);
   assert.match(dbWf, /git config versionsort\.suffix -/);
+});
+
+test("Zero-AI optimizations: deterministic changelog, deterministic triage, deterministic resolution verifier, and test-gap issue payloads", async () => {
+  const { buildDeterministicChangelog } = await import("./curseforge-upload.mjs");
+  const { deterministicTriageIssue } = await import("./triage.mjs");
+  const { buildAuditIssuePayload } = await import("./continuous-audit.mjs");
+  const { buildFailureIssuePayload } = await import("./report-ci-failure.mjs");
+
+  // 1. Deterministic CurseForge changelog groups fixes, perf/compat, and improvements & filters release-bump noise
+  const log = [
+    "- chore(release): bump to v2.2.5-beta.1 [skip release] (aaa1111)",
+    "- fix(economy): remove Lua 5.2 frontier pattern in HiveTax (bbb2222)",
+    "- perf(tooltips): cache active quest log for 500ms (ccc3333)",
+    "- feat(nav): add waypoint export button (ddd4444)",
+  ].join("\n");
+  const changelog = buildDeterministicChangelog("v2.2.5", "release", log);
+  assert.match(changelog, /### Fixes/);
+  assert.match(changelog, /### Performance & Classic 1\.60\.1 Compatibility/);
+  assert.match(changelog, /### Improvements/);
+  assert.equal(changelog.includes("chore(release)"), false);
+
+  // 2. Deterministic issue triage classifies clear bug/perf/compat/needs-info (DE & EN) with 0 AI calls, defers questions
+  const compatTriage = deterministicTriageIssue({
+    title: "Lua error in HiveTax on 1.60.1",
+    body: "PluribusEconomy/Modules/HiveTax.lua:1106: invalid pattern capture %f[%A] attempt to call nil",
+  });
+  assert.equal(compatTriage.confident, true);
+  assert.equal(compatTriage.type, "compat");
+  assert.equal(compatTriage.needsMoreInfo, false);
+  assert.ok(compatTriage.addons.includes("PluribusEconomy"));
+
+  const perfTriage = deterministicTriageIssue({
+    title: "FPS drops in 40-man raid OnUpdate",
+    body: "PluribusRaid CombatMeter causes severe FPS lag and memory allocation stutter during boss fights.",
+  });
+  assert.equal(perfTriage.confident, true);
+  assert.equal(perfTriage.type, "performance");
+  assert.ok(perfTriage.addons.includes("PluribusRaid"));
+
+  const vagueDeBug = deterministicTriageIssue({
+    title: "Fehler im Addon",
+    body: "Funktioniert nicht.",
+  });
+  assert.equal(vagueDeBug.confident, true);
+  assert.equal(vagueDeBug.needsMoreInfo, true);
+  assert.match(vagueDeBug.responseMessage, /\/plberrors/);
+
+  const pureQuestion = deterministicTriageIssue({
+    title: "How do I configure custom raid cooldown groups?",
+    body: "I want to group my healers separately.",
+  });
+  assert.equal(pureQuestion.confident, false);
+
+  // 3. Deterministic push issue-resolution verifier handles failed CI and verified auto-audit fixes with 0 AI tokens
+  const staticIssue = {
+    number: 88,
+    state: "open",
+    title: "[Auto-Audit] Lua 5.2+ frontier pattern in HiveTax.lua",
+    body: [
+      "<!-- pluribus-auto-audit -->",
+      "<!-- pluribus-static-rule:lua51_frontier_pattern -->",
+      "- **Target File:** `PluribusEconomy/Modules/HiveTax.lua`",
+      "### Code Evidence",
+      "```lua",
+      `local g = s:match("(%d+)g%f[%A]")`,
+      "```",
+    ].join("\n"),
+  };
+  const ambiguousIssue = {
+    number: 89,
+    state: "open",
+    title: "Improve guild calendar UX",
+    body: "Would be nice to sort events differently.",
+  };
+
+  const ciFailEval = evaluateDeterministicResolution([staticIssue], {
+    changedFiles: ["PluribusEconomy/Modules/HiveTax.lua"],
+    diffText: "",
+    ciPassed: false,
+    explicitIssueNumbers: [88],
+    commitSha: "deadbeef1234",
+    repoRoot: REPO_ROOT,
+  });
+  assert.equal(ciFailEval.remainingCandidates.length, 0);
+  assert.equal(ciFailEval.deterministicActions.length, 1);
+  assert.equal(ciFailEval.deterministicActions[0].action, "comment_unresolved");
+
+  const passEval = evaluateDeterministicResolution([staticIssue, ambiguousIssue], {
+    changedFiles: ["PluribusEconomy/Modules/HiveTax.lua"],
+    diffText: [
+      "diff --git a/PluribusEconomy/Modules/HiveTax.lua b/PluribusEconomy/Modules/HiveTax.lua",
+      "--- a/PluribusEconomy/Modules/HiveTax.lua",
+      "+++ b/PluribusEconomy/Modules/HiveTax.lua",
+      '- local g = s:match("(%d+)g%f[%A]")',
+      '+ local g = padded:match("(%d+)%s*[gG][^%a]")',
+    ].join("\n"),
+    ciPassed: true,
+    explicitIssueNumbers: [88, 89],
+    commitSha: "cafebabe5678",
+    repoRoot: REPO_ROOT,
+  });
+  assert.equal(passEval.deterministicActions.length, 1);
+  assert.equal(passEval.deterministicActions[0].action, "close");
+  assert.equal(passEval.deterministicActions[0].issueNumber, 88);
+  assert.deepEqual(passEval.remainingCandidates.map((c) => c.number), [89]);
+
+  // 4. Auto-audit issue payload explicitly highlights uncovered test gaps and zero-AI static discoveries
+  const syntheticModFile = ["PluribusCore", "Modules", `Uncovered${"Synthetic"}.lua`].join("/");
+  const gapPayload = buildAuditIssuePayload(
+    {
+      title: "Per-frame table allocation in synthetic module",
+      file: syntheticModFile,
+      addon: "PluribusCore",
+      type: "performance",
+      priority: "high",
+      complexity: 2,
+      confidence: 95,
+      fingerprint: "fp1234567890",
+      description: "Allocates tables every OnUpdate frame.",
+      evidence: "function SynthMod:OnUpdate() local t = {} end",
+      suggestedFix: "Reuse module-level table.",
+    },
+    null,
+    { repoRoot: REPO_ROOT }
+  );
+  assert.match(gapPayload.body, /### Test & Simulator Coverage Gap/);
+  assert.match(gapPayload.body, /NOT YET COVERED/);
+  assert.ok(gapPayload.labels.includes("test-gap"));
+
+  const staticPayload = buildAuditIssuePayload(
+    {
+      title: "Lua 5.2+ frontier pattern in HiveTax.lua",
+      file: "PluribusEconomy/Modules/HiveTax.lua",
+      addon: "PluribusEconomy",
+      type: "compat",
+      priority: "high",
+      complexity: 2,
+      confidence: 100,
+      fingerprint: "fp9999999999",
+      ruleId: "lua51_frontier_pattern",
+      source: "deterministic-static",
+      description: "Uses Lua 5.2+ %f[] frontier pattern.",
+      evidence: 's:match("(%d+)g%f[%A]")',
+      suggestedFix: "Use Lua 5.1-compatible pattern.",
+    },
+    null,
+    { repoRoot: REPO_ROOT }
+  );
+  assert.match(staticPayload.body, /Zero-AI deterministic checker/);
+  assert.match(staticPayload.body, /<!-- pluribus-static-rule:lua51_frontier_pattern -->/);
+  assert.ok(staticPayload.labels.includes("source:static-audit"));
+
+  // 5. CI failure payload includes detected Lua files and coverage analysis
+  const ciPayload = buildFailureIssuePayload({
+    failedChecks: ["WoW 1.60.1 API Simulator"],
+    logExcerpts: {
+      "WoW 1.60.1 API Simulator": "[LUA ERROR] PluribusEconomy/Modules/HiveTax.lua:1106: malformed pattern",
+    },
+    sha: "1234567890abcdef",
+    repoRoot: REPO_ROOT,
+  });
+  assert.deepEqual(ciPayload.affectedFiles, ["PluribusEconomy/Modules/HiveTax.lua"]);
+  assert.match(ciPayload.body, /### Test & Simulator Coverage/);
 });
 
 

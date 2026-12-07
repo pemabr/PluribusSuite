@@ -20,14 +20,17 @@ local SIM = {
 	commsWindowCount = 0,
 	commsPeakPerSec = 0,
 	totalFramesCreated = 0,
+	totalWidgetsCreated = 0,
 	onUpdateTicksRun = 0,
 	onUpdateSlowTicks = 0,
 	maxOnUpdateMs = 0,
 	hookedBlizzMapChildMouse = false,
 	blizzFrameSetScriptViolations = {},
 	strictCombat = true,
+	affectingCombatOnly = false,
 	activeAddon = "",
 	chatLog = {},
+	apiCalls = { GetItemInfo = 0, GetNumQuestLogEntries = 0, EditMacro = 0, UseContainerItem = 0 },
 }
 _G.__WOW_SIM = SIM
 
@@ -37,6 +40,9 @@ _G.__WOW_SIM = SIM
 unpack = unpack or table.unpack
 loadstring = loadstring or load
 math.mod = math.mod or math.fmod
+math.atan2 = math.atan2 or math.atan
+math.pow = math.pow or function(a, b) return a ^ b end
+math.log10 = math.log10 or function(x) return math.log(x, 10) end
 table.getn = table.getn or function(t) return type(t) == "table" and #t or 0 end
 string.gfind = string.gfind or string.gmatch
 
@@ -126,6 +132,39 @@ Mixin = function(object, ...)
 	return object
 end
 CreateFromMixins = function(...) return Mixin({}, ...) end
+
+-- Enforce strict Lua 5.1 pattern rules inside Fengari (Lua 5.3 VM):
+-- '%f[...]' frontier patterns are Lua 5.2+ only and throw runtime errors in WoW 1.60.1 Lua 5.1!
+local _raw_str_find = string.find
+local _raw_str_match = string.match
+local _raw_str_gmatch = string.gmatch
+local _raw_str_gsub = string.gsub
+
+local function _check_lua51_pattern(pat, fnName)
+	if type(pat) == "string" and _raw_str_find(pat, "%f[", 1, true) then
+		local msg = "Lua 5.1 pattern error in " .. fnName .. ": frontier pattern '%f[...]' is unsupported in WoW 1.60.1"
+		SIM:RecordError("lua51_pattern", msg)
+		error(msg, 3)
+	end
+end
+
+string.find = function(s, pat, init, plain)
+	if not plain then _check_lua51_pattern(pat, "string.find") end
+	return _raw_str_find(s, pat, init, plain)
+end
+string.match = function(s, pat, init)
+	_check_lua51_pattern(pat, "string.match")
+	return _raw_str_match(s, pat, init)
+end
+string.gmatch = function(s, pat)
+	_check_lua51_pattern(pat, "string.gmatch")
+	return _raw_str_gmatch(s, pat)
+end
+string.gsub = function(s, pat, repl, n)
+	_check_lua51_pattern(pat, "string.gsub")
+	return _raw_str_gsub(s, pat, repl, n)
+end
+string.gfind = string.gmatch
 
 strfind = string.find
 strmatch = string.match
@@ -682,11 +721,13 @@ local function NewWidget(objType, name, parent, template, opts)
 end
 
 function WidgetMT:CreateTexture(name, layer)
+	SIM.totalWidgetsCreated = SIM.totalWidgetsCreated + 1
 	local t = NewWidget("Texture", name, self)
 	table.insert(self._regions, t)
 	return t
 end
 function WidgetMT:CreateFontString(name, layer, inherits)
+	SIM.totalWidgetsCreated = SIM.totalWidgetsCreated + 1
 	local fs = NewWidget("FontString", name, self)
 	table.insert(self._regions, fs)
 	return fs
@@ -696,6 +737,10 @@ function WidgetMT:CreateLine(name) return self:CreateTexture(name) end
 
 function CreateFrame(frameType, name, parent, template)
 	SIM.totalFramesCreated = SIM.totalFramesCreated + 1
+	SIM.totalWidgetsCreated = SIM.totalWidgetsCreated + 1
+	if type(template) == "string" and IsTemplateProtected(template) and _raw_str_find(template, "BackdropTemplate", 1, true) then
+		SIM:RecordCombatViolation(name or frameType or "SecureFrame", "CreateFrame(BackdropTemplate)", "ADDON_ACTION_FORBIDDEN")
+	end
 	return NewWidget(frameType or "Frame", name, parent or _G.UIParent, template)
 end
 function CreateFont(name)
@@ -829,7 +874,7 @@ InterfaceOptionsFrame_OpenToCategory = function() end
 -- 4. WoW Game World & Warcraft Forever 1.60.1 API Mocks
 -- ----------------------------------------------------------------------------
 InCombatLockdown = function() return SIM.inCombat end
-UnitAffectingCombat = function(u) return SIM.inCombat end
+UnitAffectingCombat = function(u) return SIM.inCombat or (SIM.affectingCombatOnly and u == "player") end
 GetLocale = function() return "deDE" end
 GetBuildInfo = function() return "1.60.1", "71139", "Dec 01 2026", 16001 end
 GetRealmName = function() return "ForeverEU" end
@@ -1026,6 +1071,7 @@ local MOCK_ITEMS = {
 	[12808] = { "Essence of Undeath", "|cff1eff00|Hitem:12808::::::::60:::::::|h[Essence of Undeath]|h|r", 2, 55, 0, "Trade Goods", "Elemental", 10, "", "Interface\\Icons\\Spell_Shadow_ShadeTrueSight", 2000, 7, 10 },
 }
 GetItemInfo = function(idOrLink)
+	SIM.apiCalls.GetItemInfo = (SIM.apiCalls.GetItemInfo or 0) + 1
 	local id = tonumber(idOrLink) or (type(idOrLink) == "string" and tonumber(idOrLink:match("item:(%d+)")))
 	local row = id and MOCK_ITEMS[id]
 	if row then return table.unpack(row) end
@@ -1141,7 +1187,10 @@ ClickAuctionSellItemButton = function() end
 SortAuctionItems = function() end
 
 -- Quests, Mail, Merchant, Loot, CombatLog
-GetNumQuestLogEntries = function() return 1, 1 end
+GetNumQuestLogEntries = function()
+	SIM.apiCalls.GetNumQuestLogEntries = (SIM.apiCalls.GetNumQuestLogEntries or 0) + 1
+	return 1, 1
+end
 GetQuestLogTitle = function(i) return "A Threat Within", 1, nil, false, false, false, false, 783 end
 GetQuestLogSelection = function() return 1 end
 GetNumQuestLeaderBoards = function() return 1 end
@@ -1341,4 +1390,62 @@ function SIM:SetCombat(state)
 		SIM.inCombat = false
 		SIM:FireEvent("PLAYER_REGEN_ENABLED")
 	end
+end
+
+function SIM:SetAffectingCombatOnly(state)
+	SIM.affectingCombatOnly = state and true or false
+end
+
+-- Temporarily simulates strict Classic 1.60.1 environment without modern C_* namespaces,
+-- with legacy rank-prefixed UnitAura and legacy 8-prefix CombatLogGetCurrentEventInfo.
+function SIM:WithClassicLegacyEnv(fn)
+	local saved = {
+		C_Timer = _G.C_Timer,
+		C_Container = _G.C_Container,
+		C_ChatInfo = _G.C_ChatInfo,
+		C_Spell = _G.C_Spell,
+		C_UnitAuras = _G.C_UnitAuras,
+		GetNumGroupMembers = _G.GetNumGroupMembers,
+		GetNumSubgroupMembers = _G.GetNumSubgroupMembers,
+		GetNumRaidMembers = _G.GetNumRaidMembers,
+		GetNumPartyMembers = _G.GetNumPartyMembers,
+		UnitAura = _G.UnitAura,
+		CombatLogGetCurrentEventInfo = _G.CombatLogGetCurrentEventInfo,
+		COMBATLOG_OBJECT_AFFILIATION_MINE = _G.COMBATLOG_OBJECT_AFFILIATION_MINE,
+		COMBATLOG_OBJECT_AFFILIATION_PARTY = _G.COMBATLOG_OBJECT_AFFILIATION_PARTY,
+		COMBATLOG_OBJECT_AFFILIATION_RAID = _G.COMBATLOG_OBJECT_AFFILIATION_RAID,
+		COMBATLOG_OBJECT_REACTION_FRIENDLY = _G.COMBATLOG_OBJECT_REACTION_FRIENDLY,
+	}
+	_G.C_Timer = nil
+	_G.C_Container = nil
+	_G.C_ChatInfo = nil
+	_G.C_Spell = nil
+	_G.C_UnitAuras = nil
+	_G.GetNumGroupMembers = nil
+	_G.GetNumSubgroupMembers = nil
+	_G.GetNumRaidMembers = function() return 3 end
+	_G.GetNumPartyMembers = function() return 2 end
+	_G.COMBATLOG_OBJECT_AFFILIATION_MINE = nil
+	_G.COMBATLOG_OBJECT_AFFILIATION_PARTY = nil
+	_G.COMBATLOG_OBJECT_AFFILIATION_RAID = nil
+	_G.COMBATLOG_OBJECT_REACTION_FRIENDLY = nil
+	_G.UnitAura = function(u, idx, filter)
+		if idx == 1 and filter == "HARMFUL" and u == "raid1" then
+			return "Living Bomb", "Rank 1", "Interface\\Icons\\INV_Enchant_EssenceAstralSmall", 1, "Magic", 8, SIM.now + 6, "target", false, false, 20475
+		elseif idx == 1 and u == "player" then
+			return "Legacy Renew", "Rank 9", "Interface\\Icons\\Spell_Holy_Renew", 1, nil, 15, SIM.now + 12, "player", false, false, 25315
+		end
+		return nil
+	end
+	_G.CombatLogGetCurrentEventInfo = function()
+		return SIM.now, "SPELL_DAMAGE", "Player-1001-00000001", "Testpaladin", 0x511,
+			"Creature-0-1001-409-1-11502-00000001", "Ragnaros", 0x10a48,
+			20473, "Holy Shock", 2, 1450, 0, 2, 0, 0, 0, true
+	end
+	local ok, err = pcall(fn)
+	for k, v in pairs(saved) do _G[k] = v end
+	if not ok then
+		SIM:RecordError("ClassicLegacyEnv", err)
+	end
+	return ok, err
 end

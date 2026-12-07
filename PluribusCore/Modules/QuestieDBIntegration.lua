@@ -19,10 +19,18 @@ _G.PluribusQuestieDBIntegration = QuestieDBIntegration
 function QuestieDBIntegration:Initialize()
 	PluribusUtils:Info("QuestieDB integration initialized", "Core")
 	
-	-- Check if Questie is loaded
-	C_Timer.After(1, function()
+	-- Check if Questie is loaded (Classic 1.60.1 safe when C_Timer is nil)
+	if C_Timer and C_Timer.After then
+		C_Timer.After(1, function()
+			QuestieDBIntegration:CheckQuestieAvailability()
+		end)
+	elseif _G.PluribusCore and _G.PluribusCore.After then
+		_G.PluribusCore:After(1, function()
+			QuestieDBIntegration:CheckQuestieAvailability()
+		end)
+	else
 		QuestieDBIntegration:CheckQuestieAvailability()
-	end)
+	end
 	
 	-- Subscribe to data requests
 	PluribusMessaging:Subscribe("request_quest_data", function(questId)

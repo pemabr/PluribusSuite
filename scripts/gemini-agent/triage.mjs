@@ -1,13 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
-import { Type } from "@google/genai";
+import { fileURLToPath } from "node:url";
 import {
   getModelCatalog,
   loadBudgetState,
   saveBudgetState,
   formatBudgetMarkdown,
 } from "./budget.mjs";
-import { createGeminiClient, generateWithBudget, isTransientUnavailableError } from "./gemini-client.mjs";
+import { isTransientUnavailableError } from "./gemini-client.mjs";
 import { createGitHubClient } from "./github-api.mjs";
 import { ADDON_DIRS } from "./lua-validator.mjs";
 import {
@@ -21,6 +21,7 @@ import {
   saveMemoryState,
 } from "./memory-index.mjs";
 
+const __filename = fileURLToPath(import.meta.url);
 const AGENT_MARKER = "<!-- pluribus-gemini-agent -->";
 const REPO_ROOT = path.resolve(process.env.REPO_ROOT || process.cwd());
 
@@ -39,46 +40,163 @@ const LABEL_STYLES = {
   "status:triaged": { color: "1d76db", desc: "Triaged with labels and ready for maintainer review" },
 };
 
-const TRIAGE_SCHEMA = {
-  type: Type.OBJECT,
-  properties: {
-    type: {
-      type: Type.STRING,
-      description: "One of: bug, enhancement, performance, compat, question, docs",
-    },
-    priority: {
-      type: Type.STRING,
-      description: "One of: critical, high, medium, low",
-    },
-    complexity: {
-      type: Type.INTEGER,
-      description: "Estimated engineering complexity from 1 (trivial single-line) to 5 (complex multi-file/navmesh/architecture)",
-    },
-    addons: {
-      type: Type.ARRAY,
-      items: { type: Type.STRING },
-      description: "Affected Pluribus addon names from the 11 suite folders (e.g. PluribusNavigation, PluribusCore)",
-    },
-    needsMoreInfo: {
-      type: Type.BOOLEAN,
-      description: "True ONLY if the issue genuinely cannot be diagnosed or implemented without missing info (e.g. missing Lua stack trace/error log for a vague crash report, or totally unclear feature request). Do NOT ask for info if the problem or requested feature is already actionable!",
-    },
-    missingItems: {
-      type: Type.ARRAY,
-      items: { type: Type.STRING },
-      description: "List of missing details if needsMoreInfo is true (e.g., '/plberrors Lua stack trace', 'Affected zone/window')",
-    },
-    responseMessage: {
-      type: Type.STRING,
-      description: "If needsMoreInfo is true or type is question: a concise, friendly reply in the SAME language as the user (German or English) asking for the exact missing info (mentioning /plberrors for Lua errors) or answering the question. Empty string otherwise.",
-    },
-    rationale: {
-      type: Type.STRING,
-      description: "1-sentence internal triage rationale.",
-    },
-  },
-  required: ["type", "priority", "complexity", "addons", "needsMoreInfo", "missingItems", "responseMessage", "rationale"],
-};
+/**
+ * Zero-AI deterministic issue triage classifier.
+ * Classifies clear bug/performance/compat/enhancement/docs/needs-info reports in DE or EN
+ * without spending any Gemini tokens, falling back to AI only for questions or ambiguous text.
+ */
+export function deterministicTriageIssue({ title = "", body = "", threadText = "", indexQuery = null } = {}) {
+  const fullText = `${title}\n${body}\n${threadText}`.trim();
+  const titleBody = `${title}\n${body}`.trim();
+  const lower = fullText.toLowerCase();
+  const isGerman = /\b(fehler|absturz|funktioniert nicht|bitte|hilfe|wie kann|warum|ruckelt|leistung|vorschlag|wunsch|frage|beim|mit dem)\b/i.test(titleBody);
+
+  // Detect affected addons from explicit mentions + zero-token code index matches
+  const addonSet = new Set();
+  for (const addon of ADDON_DIRS) {
+    if (new RegExp(`\\b${addon}\\b`, "i").test(fullText)) {
+      addonSet.add(addon);
+    }
+  }
+  const keywordAddons = [
+    [/\b(healbot|decursive|healer|dispel)\b/i, "PluribusHealer"],
+    [/\b(auction|market|finanzamt|tax|steuern|craft|profession|recipe)\b/i, "PluribusEconomy"],
+    [/\b(gearjudge|gearadvisor|bis|upgrade arrow|stat weight)\b/i, "PluribusGear"],
+    [/\b(grm|lfg|guild roster|guild bank|gilde)\b/i, "PluribusGuild"],
+    [/\b(bags?|bank|mail|restocker|connoisseur|inventory|tasche)\b/i, "PluribusInventory"],
+    [/\b(atlasloot|codex|loot table|drop rate)\b/i, "PluribusLoot"],
+    [/\b(navmesh|pathfinder|waypoint|compass|route|transit|forever|worldmap)\b/i, "PluribusNavigation"],
+    [/\b(dbm|combatmeter|dps|raid|cooldown|distress|boss mod|cleu)\b/i, "PluribusRaid"],
+    [/\b(tooltip|idtip|quest tooltip)\b/i, "PluribusTooltips"],
+  ];
+  for (const [re, addon] of keywordAddons) {
+    if (re.test(fullText)) addonSet.add(addon);
+  }
+  for (const f of indexQuery?.topFiles || []) {
+    if (f.addon && ADDON_DIRS.includes(f.addon) && (f.score || 0) >= 6) {
+      addonSet.add(f.addon);
+    }
+  }
+  const addons = [...addonSet].slice(0, 3);
+
+  // Pure questions should be answered by Gemini so users get a helpful custom answer
+  const looksLikeQuestion =
+    /^\s*(how|why|can i|is there|where|does|what|wie|warum|kann ich|wo|gibt es)\b/i.test(title.trim()) &&
+    /\?/.test(title) &&
+    !/\b(error|bug|crash|nil|taint|broken|fehler|absturz|stack|traceback|attempt to)\b/i.test(lower);
+  if (looksLikeQuestion) {
+    return { confident: false, reason: "question_needs_ai_answer" };
+  }
+
+  // Classify type deterministically
+  let type = null;
+  const hasStackOrCode =
+    /(\.lua:\d+|attempt to |stack traceback|ADDON_ACTION_(BLOCKED|FORBIDDEN)|Message:\s|Locals:|```|pluribus[a-z]+\/)/i.test(
+      fullText
+    );
+  const hasCompatSignal =
+    /\b(1\.60\.1|16001|lua\s*5\.1|warcraft forever|c_timer|c_container|c_chatinfo|c_spell|unitaura|frontier pattern|%f\[|combatloggetcurrenteventinfo|legacy api)\b/i.test(
+      lower
+    );
+  const hasPerfSignal =
+    /\b(fps|lag|stutter|freeze|ruckel|slow|cpu|memory|ram|garbage|collectgarbage|leak|onupdate|throttle|o\(n\^2\)|allocation|frame rate|performance|perf|leistung)\b/i.test(
+      lower
+    );
+  const hasBugSignal =
+    hasStackOrCode ||
+    /\b(bug|error|crash|nil|taint|lockdown|broken|fails?|failing|exception|doesn'?t work|not working|fehler|absturz|kaputt|funktioniert nicht)\b/i.test(
+      lower
+    );
+  const hasDocsSignal =
+    /\b(readme|documentation|docs|typo|translation|localization|übersetzung|anleitung)\b/i.test(lower) && !hasBugSignal;
+  const hasEnhancementSignal =
+    /\b(feature|enhancement|suggestion|request|add support|add option|would be nice|improve|improvement|vorschlag|wunsch|verbesserung)\b/i.test(
+      lower
+    ) && !hasBugSignal;
+
+  if (hasCompatSignal && (hasBugSignal || hasStackOrCode)) {
+    type = "compat";
+  } else if (hasPerfSignal && !hasStackOrCode) {
+    type = "performance";
+  } else if (hasBugSignal) {
+    type = "bug";
+  } else if (hasDocsSignal) {
+    type = "docs";
+  } else if (hasEnhancementSignal) {
+    type = "enhancement";
+  } else if (hasCompatSignal) {
+    type = "compat";
+  }
+
+  if (!type) {
+    return { confident: false, reason: "ambiguous_type" };
+  }
+
+  // Determine priority
+  let priority = "medium";
+  if (
+    /\b(crash|freeze|taint|addon_action_blocked|addon_action_forbidden|combat lockdown|in combat|data loss|corrupt|unusable|absturz)\b/i.test(
+      lower
+    )
+  ) {
+    priority = "critical";
+  } else if (
+    hasStackOrCode ||
+    type === "compat" ||
+    /\b(broken|fails? to load|cannot open|does not load|high cpu|memory leak|frame leak)\b/i.test(lower)
+  ) {
+    priority = "high";
+  } else if (type === "docs" || /\b(typo|minor|cosmetic|polish|nice to have)\b/i.test(lower)) {
+    priority = "low";
+  }
+
+  // Estimate complexity (1-5)
+  let complexity = 2;
+  if (type === "docs") complexity = 1;
+  else if (addons.length >= 2 || /\b(navmesh|pathfinder|architecture|sync protocol|refactor)\b/i.test(lower)) complexity = 4;
+  else if (type === "performance" || /\b(combat lockdown|secure|taint)\b/i.test(lower)) complexity = 3;
+
+  // Check if a bug report is genuinely missing error logs / repro details
+  const cleanBodyLen = String(body || "").replace(/<!--[\s\S]*?-->/g, "").trim().length;
+  const vagueBug =
+    (type === "bug" || type === "compat") &&
+    !hasStackOrCode &&
+    cleanBodyLen < 65 &&
+    !/\b(steps|repro|when i|click|open|zone|command|\/[a-z]+)\b/i.test(titleBody) &&
+    !threadText.trim();
+
+  if (vagueBug) {
+    return {
+      confident: true,
+      type,
+      priority: priority === "critical" ? "high" : "medium",
+      complexity,
+      addons,
+      needsMoreInfo: true,
+      missingItems: isGerman
+        ? ["Lua-Fehlermeldung über `/plberrors` im Spiel", "Kurze Schritte zum Reproduzieren (Fenster, Zone oder Befehl)"]
+        : ["Lua error log via `/plberrors` in-game", "Short reproduction steps (affected window, zone, or slash command)"],
+      responseMessage: isGerman
+        ? "Danke für die Meldung! Damit wir das Problem gezielt beheben können, poste bitte die genaue Lua-Fehlermeldung (im Spiel `/plberrors` eingeben) und kurz, wobei der Fehler auftritt."
+        : "Thanks for reporting this! To help us diagnose and fix it quickly, please run `/plberrors` in-game and paste the Lua error log along with short reproduction steps.",
+      rationale: "Deterministic triage: vague bug report lacks stack trace and reproduction steps.",
+      model: "deterministic-triage",
+    };
+  }
+
+  return {
+    confident: true,
+    type,
+    priority,
+    complexity,
+    addons,
+    needsMoreInfo: false,
+    missingItems: [],
+    responseMessage: "",
+    rationale: `Deterministic zero-AI triage classified as type:${type}, priority:${priority}.`,
+    model: "deterministic-triage",
+  };
+}
 
 function appendSummary(md) {
   if (process.env.GITHUB_STEP_SUMMARY) {
@@ -110,7 +228,6 @@ async function main() {
   let codeIndex = loadCodeIndex(codeIndexFile);
   const memoryState = loadMemoryState(memoryStateFile, new Date());
   const gh = createGitHubClient();
-  const ai = createGeminiClient();
 
   try {
     const issue = await gh.getIssue(issueNumber);
@@ -139,19 +256,6 @@ async function main() {
       threadText,
       maxFiles: 5,
     });
-    const matchedHintLines = indexQuery.topFiles.map(
-      (f) =>
-        `- ${f.path} (addon=${f.addon || "tools"}, score=${f.score}${
-          f.matchedSymbols?.length ? `, symbols=${f.matchedSymbols.slice(0, 4).map((s) => s.name).join(",")}` : ""
-        })`
-    );
-    const memoryCtx = retrieveRelevantMemory(memoryState, {
-      addons: indexQuery.topFiles.map((f) => f.addon).filter(Boolean),
-      files: indexQuery.topFiles.map((f) => f.path),
-      queryText: `${issue.title}\n${(issue.body || "").slice(0, 1500)}`,
-      maxLessons: 3,
-      maxChars: 900,
-    });
 
     const alreadyAskedInfo = comments.some(
       (c) => c.body?.includes(AGENT_MARKER) && c.body?.includes("<!-- needs-info -->")
@@ -165,42 +269,92 @@ async function main() {
       return comments.slice(lastAskIdx + 1).some((c) => !c.body?.includes(AGENT_MARKER));
     })();
 
-    const prompt = [
-      `Issue #${issue.number}: ${issue.title}`,
-      "",
-      "Issue Body:",
-      (issue.body || "(empty)").slice(0, 6000),
-      "",
-      threadText ? `Comment Thread:\n${threadText}` : "Comment Thread: (none)",
-      "",
-      matchedHintLines.length > 0 ? `Zero-Token Code Index Matches:\n${matchedHintLines.join("\n")}` : "",
-      memoryCtx.markdown || "",
-      `Valid Pluribus Addon Directories: ${ADDON_DIRS.join(", ")}`,
-    ]
-      .filter(Boolean)
-      .join("\n");
-
-    const systemInstruction = [
-      "You are the triage assistant for the Pluribus WoW Addon Suite (Warcraft Forever 1.60.1, Interface 16001, Lua 5.1).",
-      "Classify the GitHub issue accurately by type, importance/priority, complexity (1-5), and affected Pluribus* addon folder(s).",
-      "Only set needsMoreInfo=true if a bug report lacks error logs/stack trace or reproduction steps needed for maintainers to diagnose what broke, OR a feature request is genuinely unclear.",
-      "If the reporter reported a Lua error without pasting the stack trace, ask them to run `/plberrors` in-game and paste the error log.",
-      "Do NOT claim that an automated bot will write code or push a fix; maintainers review and fix triaged issues.",
-      "Always write responseMessage in the same language the reporter used (German or English).",
-    ].join(" ");
-
-    const res = await generateWithBudget({
-      ai,
-      budgetState,
-      task: "triage",
-      priority: "medium",
-      complexity: 1,
-      systemInstruction,
-      contents: prompt,
-      responseSchema: TRIAGE_SCHEMA,
+    // Zero-AI deterministic triage first (only falls back to Gemini for questions or ambiguous issues)
+    const det = deterministicTriageIssue({
+      title: issue.title,
+      body: issue.body,
+      threadText,
+      indexQuery,
     });
 
-    const data = res.parsed || {};
+    let data = null;
+    let usedModel = "deterministic-triage";
+
+    if (det.confident) {
+      data = det;
+      console.log(`[Triage] Issue #${issueNumber} classified deterministically (0 AI tokens): type=${det.type}, priority=${det.priority}.`);
+    } else {
+      const { Type } = await import("@google/genai");
+      const { createGeminiClient, generateWithBudget } = await import("./gemini-client.mjs");
+
+      const TRIAGE_SCHEMA = {
+        type: Type.OBJECT,
+        properties: {
+          type: { type: Type.STRING, description: "One of: bug, enhancement, performance, compat, question, docs" },
+          priority: { type: Type.STRING, description: "One of: critical, high, medium, low" },
+          complexity: { type: Type.INTEGER, description: "Estimated engineering complexity from 1 to 5" },
+          addons: { type: Type.ARRAY, items: { type: Type.STRING }, description: "Affected Pluribus addon names" },
+          needsMoreInfo: { type: Type.BOOLEAN, description: "True ONLY if missing critical info to diagnose or implement." },
+          missingItems: { type: Type.ARRAY, items: { type: Type.STRING }, description: "List of missing details if needsMoreInfo is true" },
+          responseMessage: { type: Type.STRING, description: "Concise reply in reporter's language (DE/EN) if needsMoreInfo or question." },
+          rationale: { type: Type.STRING, description: "1-sentence internal triage rationale." },
+        },
+        required: ["type", "priority", "complexity", "addons", "needsMoreInfo", "missingItems", "responseMessage", "rationale"],
+      };
+
+      const matchedHintLines = indexQuery.topFiles.map(
+        (f) =>
+          `- ${f.path} (addon=${f.addon || "tools"}, score=${f.score}${
+            f.matchedSymbols?.length ? `, symbols=${f.matchedSymbols.slice(0, 4).map((s) => s.name).join(",")}` : ""
+          })`
+      );
+      const memoryCtx = retrieveRelevantMemory(memoryState, {
+        addons: indexQuery.topFiles.map((f) => f.addon).filter(Boolean),
+        files: indexQuery.topFiles.map((f) => f.path),
+        queryText: `${issue.title}\n${(issue.body || "").slice(0, 1500)}`,
+        maxLessons: 3,
+        maxChars: 900,
+      });
+
+      const prompt = [
+        `Issue #${issue.number}: ${issue.title}`,
+        "",
+        "Issue Body:",
+        (issue.body || "(empty)").slice(0, 6000),
+        "",
+        threadText ? `Comment Thread:\n${threadText}` : "Comment Thread: (none)",
+        "",
+        matchedHintLines.length > 0 ? `Zero-Token Code Index Matches:\n${matchedHintLines.join("\n")}` : "",
+        memoryCtx.markdown || "",
+        `Valid Pluribus Addon Directories: ${ADDON_DIRS.join(", ")}`,
+      ]
+        .filter(Boolean)
+        .join("\n");
+
+      const systemInstruction = [
+        "You are the triage assistant for the Pluribus WoW Addon Suite (Warcraft Forever 1.60.1, Interface 16001, Lua 5.1).",
+        "Classify the GitHub issue accurately by type, importance/priority, complexity (1-5), and affected Pluribus* addon folder(s).",
+        "Only set needsMoreInfo=true if a bug report lacks error logs/stack trace or reproduction steps needed for maintainers to diagnose what broke, OR a feature request is genuinely unclear.",
+        "If the reporter reported a Lua error without pasting the stack trace, ask them to run `/plberrors` in-game and paste the error log.",
+        "Do NOT claim that an automated bot will write code or push a fix; maintainers review and fix triaged issues.",
+        "Always write responseMessage in the same language the reporter used (German or English).",
+      ].join(" ");
+
+      const ai = createGeminiClient();
+      const res = await generateWithBudget({
+        ai,
+        budgetState,
+        task: "triage",
+        priority: "medium",
+        complexity: 1,
+        systemInstruction,
+        contents: prompt,
+        responseSchema: TRIAGE_SCHEMA,
+      });
+      data = res.parsed || {};
+      usedModel = res.model;
+    }
+
     const validTypes = new Set(["bug", "enhancement", "performance", "compat", "question", "docs"]);
     const validPriorities = new Set(["critical", "high", "medium", "low"]);
     const typeVal = validTypes.has(String(data.type).toLowerCase()) ? String(data.type).toLowerCase() : "bug";
@@ -215,7 +369,6 @@ async function main() {
       ...addons.map((a) => `addon:${a}`),
     ];
 
-    // Ensure labels exist with proper colors
     for (const lbl of labelsToAdd) {
       const style = LABEL_STYLES[lbl] || { color: "0e8a16", desc: "Pluribus automation label" };
       if (lbl.startsWith("addon:")) {
@@ -227,7 +380,6 @@ async function main() {
       }
     }
 
-    // Remove outdated priority/type/complexity labels if re-triaging
     for (const existing of existingLabels) {
       if (
         (existing.startsWith("priority:") && existing !== `priority:${prioVal}`) ||
@@ -238,13 +390,12 @@ async function main() {
       }
     }
 
-    // Pure Q&A question: answer immediately without triggering code changes
     if (typeVal === "question" && data.responseMessage) {
       await gh.addLabels(issueNumber, labelsToAdd);
       await gh.removeLabel(issueNumber, "status:needs-info");
       await gh.addComment(
         issueNumber,
-        `${AGENT_MARKER}\n${data.responseMessage}\n\n<sub>Triaged via \`${res.model}\` · ${labelsToAdd.map((l) => `\`${l}\``).join(" ")}</sub>`
+        `${AGENT_MARKER}\n${data.responseMessage}\n\n<sub>Triaged via \`${usedModel}\` · ${labelsToAdd.map((l) => `\`${l}\``).join(" ")}</sub>`
       );
       appendSummary(
         `### Triage #${issueNumber}: Answered Question\n${formatBudgetMarkdown(budgetState, new Date(), catalog)}\n\n${formatMemoryIndexMarkdown(codeIndex, memoryState)}`
@@ -252,7 +403,6 @@ async function main() {
       return;
     }
 
-    // Missing critical info (e.g., error log / stack trace) -> ask reporter once
     if (data.needsMoreInfo && (!alreadyAskedInfo || userRepliedAfterLastAsk)) {
       await gh.ensureLabel("status:needs-info", LABEL_STYLES["status:needs-info"].color, LABEL_STYLES["status:needs-info"].desc);
       labelsToAdd.push("status:needs-info");
@@ -270,24 +420,23 @@ async function main() {
 
       await gh.addComment(
         issueNumber,
-        `${AGENT_MARKER}\n<!-- needs-info -->\n${askBody}${checklist}\n\n<sub>Once you reply with these details, this issue will be re-triaged automatically for maintainer review. (\`${res.model}\`)</sub>`
+        `${AGENT_MARKER}\n<!-- needs-info -->\n${askBody}${checklist}\n\n<sub>Once you reply with these details, this issue will be re-triaged automatically for maintainer review. (\`${usedModel}\`)</sub>`
       );
       appendSummary(
-        `### Triage #${issueNumber}: Requested More Info\n${formatBudgetMarkdown(budgetState, new Date(), catalog)}\n\n${formatMemoryIndexMarkdown(codeIndex, memoryState)}`
+        `### Triage #${issueNumber}: Requested More Info (${usedModel})\n${formatBudgetMarkdown(budgetState, new Date(), catalog)}\n\n${formatMemoryIndexMarkdown(codeIndex, memoryState)}`
       );
       return;
     }
 
-    // Actionable -> mark triaged for maintainer review (no automated code patching)
     await gh.ensureLabel("status:triaged", LABEL_STYLES["status:triaged"].color, LABEL_STYLES["status:triaged"].desc);
     labelsToAdd.push("status:triaged");
     await gh.addLabels(issueNumber, labelsToAdd);
     await gh.removeLabel(issueNumber, "status:needs-info");
 
-    console.log(`Issue #${issueNumber} triaged (${labelsToAdd.join(", ")}).`);
+    console.log(`Issue #${issueNumber} triaged (${labelsToAdd.join(", ")}) via ${usedModel}.`);
 
     appendSummary(
-      `### Triage #${issueNumber}: Labeled & Triaged\nLabels: ${labelsToAdd.map((l) => `\`${l}\``).join(", ")}\n\n${formatBudgetMarkdown(budgetState, new Date(), catalog)}\n\n${formatMemoryIndexMarkdown(codeIndex, memoryState)}`
+      `### Triage #${issueNumber}: Labeled & Triaged (\`${usedModel}\`)\nLabels: ${labelsToAdd.map((l) => `\`${l}\``).join(", ")}\n\n${formatBudgetMarkdown(budgetState, new Date(), catalog)}\n\n${formatMemoryIndexMarkdown(codeIndex, memoryState)}`
     );
   } catch (err) {
     if (err?.code === "BUDGET_EXHAUSTED") {
@@ -309,7 +458,9 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error("[Triage Fatal]", err);
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+  main().catch((err) => {
+    console.error("[Triage Fatal]", err);
+    process.exit(1);
+  });
+}

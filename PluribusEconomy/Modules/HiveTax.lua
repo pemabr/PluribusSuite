@@ -1103,11 +1103,15 @@ local function ParseLootCopper(msg)
 		return (g * 10000) + (s * 100) + c
 	end
 
-	-- 3. Compact shorthand (e.g. "12g 34s 56c" or "12g 34s 56k")
-	local cg = tonumber(clean:match("(%d+)%s*[gG]%f[%A]")) or 0
-	local cs = tonumber(clean:match("(%d+)%s*[sS]%f[%A]")) or 0
-	local cc = tonumber(clean:match("(%d+)%s*[cCkK]%f[%A]")) or 0
+	-- 3. Compact shorthand (e.g. "12g 34s 56c" or "12g 34s 56k") — strict Lua 5.1 safe (no %f frontier pattern)
+	local padded = " " .. clean .. " "
+	local cg = tonumber(padded:match("(%d+)%s*[gG][^%a]")) or 0
+	local cs = tonumber(padded:match("(%d+)%s*[sS][^%a]")) or 0
+	local cc = tonumber(padded:match("(%d+)%s*[cCkK][^%a]")) or 0
 	return (cg * 10000) + (cs * 100) + cc
+end
+function PluribusHiveTax:ParseLootCopper(msg)
+	return ParseLootCopper(msg)
 end
 
 -- Identify whether an inbox mail is an Auction House SALE payout (never outbid/expired/cancelled refund!)
