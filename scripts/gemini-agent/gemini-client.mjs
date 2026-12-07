@@ -1,3 +1,5 @@
+import http from "node:http";
+import https from "node:https";
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import {
   canSpend,
@@ -19,6 +21,28 @@ const THINKING_ENUM_MAP = {
 };
 
 const cachedDiscoveredModels = new Map();
+const cachedLocalServerCaps = new Map();
+
+function getLocalServerCaps(baseUrl) {
+  let caps = cachedLocalServerCaps.get(baseUrl);
+  if (!caps) {
+    caps = {
+      supportsJsonSchema: true,
+      supportsJsonObject: true,
+      supportsChatTemplateKwargs: true,
+    };
+    cachedLocalServerCaps.set(baseUrl, caps);
+  }
+  return caps;
+}
+
+function formatErrorWithCause(err) {
+  const msg = String(err?.message || err || "");
+  const code = err?.code || err?.cause?.code || "";
+  const causeMsg = err?.cause?.message ? String(err.cause.message) : "";
+  const extra = [code, causeMsg && causeMsg !== msg ? causeMsg : ""].filter(Boolean).join(": ");
+  return extra ? `${msg} (${extra})` : msg;
+}
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -81,11 +105,15 @@ export function hasConfiguredAiProvider(env = process.env) {
  */
 export function isTransientUnavailableError(err) {
   if (!err) return false;
+  if (err.code === "CALL_TIMEOUT") return false;
   if (err.code === "TRANSIENT_API_UNAVAILABLE" || err.code === "LOCAL_AI_UNREACHABLE") return true;
   const status = Number(err.status || err.code || 0);
   if (status === 503 || status === 502 || status === 504 || status === 500) return true;
   const msg = String(err.message || err || "").toLowerCase();
-  const causeCode = String(err.cause?.code || "").toUpperCase();
+  const causeCode = String(err.cause?.code || err.code || "").toUpperCase();
+  if (causeCode === "UND_ERR_HEADERS_TIMEOUT" || causeCode === "UND_ERR_BODY_TIMEOUT") {
+    return false;
+  }
   if (
     causeCode === "ECONNREFUSED" ||
     causeCode === "ECONNRESET" ||
@@ -124,6 +152,31 @@ export function getMaxOutputTokensForTask(task = "triage") {
       return 8192;
     default:
       return 8192;
+  }
+}
+
+/**
+ * Tighter output token caps for local OpenAI-compatible servers (e.g. Qwen 3.5)
+ * so structured JSON calls finish in seconds instead of minutes.
+ */
+export function getLocalMaxOutputTokensForTask(task = "triage", env = process.env) {
+  const override = Number(env?.LOCAL_AI_MAX_TOKENS || 0);
+  if (Number.isFinite(override) && override >= 256) {
+    return Math.min(16384, Math.floor(override));
+  }
+  switch (String(task || "").toLowerCase()) {
+    case "triage":
+    case "classify":
+    case "info_check":
+    case "changelog":
+    case "verify_resolution":
+      return 1024;
+    case "file_locate":
+    case "proactive_scan":
+    case "continuous_audit":
+      return 2048;
+    default:
+      return 2048;
   }
 }
 
@@ -353,6 +406,243 @@ function buildLocalMessages({ systemInstruction, contents, jsonSchemaText = "" }
   return messages;
 }
 
+/**
+ * Parses an OpenAI-compatible SSE (`text/event-stream`) or plain JSON chat completion payload.
+ */
+export function parseOpenAIChatPayload(rawBody, contentType = "") {
+  const ct = String(contentType || "").toLowerCase();
+  const trimmed = String(rawBody || "").trim();
+  const looksLikeSse = ct.includes("text/event-stream") || /^data:\s*/m.test(trimmed);
+
+  if (!looksLikeSse) {
+    const data = JSON.parse(trimmed || "{}");
+    const choice = data?.choices?.[0];
+    return {
+      rawContent: choice?.message?.content ?? choice?.text ?? "",
+      reasoningContent: choice?.message?.reasoning_content ?? choice?.message?.reasoning ?? "",
+      finishReason: String(choice?.finish_reason || ""),
+      usage: data?.usage || null,
+    };
+  }
+
+  let rawContent = "";
+  let reasoningContent = "";
+  let finishReason = "";
+  let usage = null;
+
+  for (const rawLine of trimmed.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || !line.startsWith("data:")) continue;
+    const payload = line.slice(5).trim();
+    if (!payload || payload === "[DONE]") continue;
+    try {
+      const evt = JSON.parse(payload);
+      if (evt?.usage) usage = evt.usage;
+      const choice = evt?.choices?.[0];
+      if (!choice) continue;
+      if (choice.finish_reason) finishReason = String(choice.finish_reason);
+      const delta = choice.delta || choice.message || {};
+      if (typeof delta.content === "string") rawContent += delta.content;
+      else if (typeof choice.text === "string") rawContent += choice.text;
+      if (typeof delta.reasoning_content === "string") reasoningContent += delta.reasoning_content;
+      else if (typeof delta.reasoning === "string") reasoningContent += delta.reasoning;
+    } catch {
+      // Ignore partial/keep-alive comment frames
+    }
+  }
+
+  return { rawContent, reasoningContent, finishReason, usage };
+}
+
+/**
+ * Sends a POST request to a local OpenAI-compatible `/chat/completions` endpoint using
+ * Node's native `http`/`https` module (no undici 300s `headersTimeout`), supporting SSE
+ * streaming, live progress logging, and hard socket abort on timeout so the local GPU
+ * immediately stops working on stale requests.
+ */
+function postLocalOpenAIChatNative({
+  url,
+  apiKey,
+  body,
+  timeoutMs,
+  modelId,
+}) {
+  return new Promise((resolve, reject) => {
+    const parsedUrl = new URL(url);
+    const transport = parsedUrl.protocol === "https:" ? https : http;
+    const payloadStr = JSON.stringify(body);
+    const startMs = Date.now();
+
+    let settled = false;
+    let contentChars = 0;
+    let reasoningChars = 0;
+    let sseBuffer = "";
+    let fullRawBody = "";
+    let isSse = false;
+    let finishReason = "";
+    let usage = null;
+    let contentAcc = "";
+    let reasoningAcc = "";
+    let gotFirstByte = false;
+
+    const cleanup = () => {
+      if (timeoutTimer) clearTimeout(timeoutTimer);
+      if (heartbeatTimer) clearInterval(heartbeatTimer);
+    };
+
+    const fail = (err) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(err);
+    };
+
+    const succeed = (result) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(result);
+    };
+
+    const req = transport.request(
+      {
+        protocol: parsedUrl.protocol,
+        hostname: parsedUrl.hostname,
+        port: parsedUrl.port || (parsedUrl.protocol === "https:" ? 443 : 80),
+        path: `${parsedUrl.pathname}${parsedUrl.search}`,
+        method: "POST",
+        autoSelectFamily: true,
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Length": Buffer.byteLength(payloadStr),
+          Accept: body.stream ? "text/event-stream, application/json" : "application/json",
+          Authorization: `Bearer ${apiKey}`,
+          Connection: "keep-alive",
+        },
+      },
+      (res) => {
+        const status = Number(res.statusCode || 0);
+        const contentType = String(res.headers?.["content-type"] || "");
+        isSse = Boolean(body.stream) && contentType.toLowerCase().includes("text/event-stream");
+        res.setEncoding("utf8");
+
+        res.on("data", (chunk) => {
+          gotFirstByte = true;
+          if (status < 200 || status >= 300 || !isSse) {
+            fullRawBody += chunk;
+            return;
+          }
+          sseBuffer += chunk;
+          let nlIdx;
+          while ((nlIdx = sseBuffer.indexOf("\n")) !== -1) {
+            const line = sseBuffer.slice(0, nlIdx).trim();
+            sseBuffer = sseBuffer.slice(nlIdx + 1);
+            if (!line || !line.startsWith("data:")) continue;
+            const dataStr = line.slice(5).trim();
+            if (!dataStr || dataStr === "[DONE]") continue;
+            try {
+              const evt = JSON.parse(dataStr);
+              if (evt?.usage) usage = evt.usage;
+              const choice = evt?.choices?.[0];
+              if (!choice) continue;
+              if (choice.finish_reason) finishReason = String(choice.finish_reason);
+              const delta = choice.delta || choice.message || {};
+              if (typeof delta.content === "string") {
+                contentAcc += delta.content;
+                contentChars += delta.content.length;
+              } else if (typeof choice.text === "string") {
+                contentAcc += choice.text;
+                contentChars += choice.text.length;
+              }
+              if (typeof delta.reasoning_content === "string") {
+                reasoningAcc += delta.reasoning_content;
+                reasoningChars += delta.reasoning_content.length;
+              } else if (typeof delta.reasoning === "string") {
+                reasoningAcc += delta.reasoning;
+                reasoningChars += delta.reasoning.length;
+              }
+            } catch {
+              // Ignore keep-alive / partial JSON comments
+            }
+          }
+        });
+
+        res.on("end", () => {
+          if (status < 200 || status >= 300) {
+            succeed({ ok: false, status, errBody: fullRawBody, elapsedMs: Date.now() - startMs });
+            return;
+          }
+          try {
+            if (isSse) {
+              // Drain any trailing line without newline
+              if (sseBuffer.trim().startsWith("data:")) {
+                const tail = parseOpenAIChatPayload(sseBuffer, "text/event-stream");
+                contentAcc += tail.rawContent;
+                reasoningAcc += tail.reasoningContent;
+                if (tail.finishReason) finishReason = tail.finishReason;
+                if (tail.usage) usage = tail.usage;
+              }
+              succeed({
+                ok: true,
+                status,
+                rawContent: contentAcc,
+                reasoningContent: reasoningAcc,
+                finishReason,
+                usage,
+                elapsedMs: Date.now() - startMs,
+              });
+            } else {
+              const parsedPayload = parseOpenAIChatPayload(fullRawBody, contentType);
+              succeed({
+                ok: true,
+                status,
+                ...parsedPayload,
+                elapsedMs: Date.now() - startMs,
+              });
+            }
+          } catch (parseErr) {
+            fail(parseErr);
+          }
+        });
+
+        res.on("error", (err) => fail(err));
+      }
+    );
+
+    const timeoutTimer =
+      timeoutMs > 0
+        ? setTimeout(() => {
+            const err = new Error(
+              `localChat(${modelId}) timed out after ${Math.round(timeoutMs / 1000)}s (${
+                gotFirstByte ? `streamed ~${Math.ceil((contentChars + reasoningChars) / 4)} tok` : "still in prompt prefill"
+              })`
+            );
+            err.code = "CALL_TIMEOUT";
+            req.destroy(err);
+            fail(err);
+          }, timeoutMs)
+        : null;
+
+    const heartbeatTimer = setInterval(() => {
+      const elapsedSec = Math.round((Date.now() - startMs) / 1000);
+      if (!gotFirstByte) {
+        console.log(`[Local AI] ${modelId} prefilling prompt (${elapsedSec}s elapsed)...`);
+      } else {
+        const cTok = Math.ceil(contentChars / 4);
+        const rTok = Math.ceil(reasoningChars / 4);
+        console.log(
+          `[Local AI] ${modelId} streaming (${elapsedSec}s elapsed, ~${cTok} output tok${rTok ? `, ~${rTok} thinking tok` : ""})...`
+        );
+      }
+    }, 20_000);
+    if (typeof heartbeatTimer.unref === "function") heartbeatTimer.unref();
+
+    req.on("error", (err) => fail(err));
+    req.write(payloadStr);
+    req.end();
+  });
+}
+
 async function callLocalOpenAIChat({
   ai,
   budgetState,
@@ -365,14 +655,19 @@ async function callLocalOpenAIChat({
   env,
 }) {
   const fetchFn = ai.fetchFn || fetch;
+  const isCustomFetch = Boolean(ai.fetchFn && ai.fetchFn !== fetch);
   const baseUrl = normalizeLocalBaseUrl(ai.baseUrl || env.LOCAL_AI_BASE_URL) || DEFAULT_LOCAL_AI_BASE_URL;
   const apiKey = ai.apiKey || env.LOCAL_AI_API_KEY || "local-ai";
+  const caps = isCustomFetch
+    ? { supportsJsonSchema: true, supportsJsonObject: true, supportsChatTemplateKwargs: true }
+    : getLocalServerCaps(baseUrl);
+
   let modelId = await resolveLocalModelId({
     baseUrl,
     apiKey,
     preferredModel: ai.model || env.LOCAL_AI_MODEL || "",
     fetchFn,
-    skipCache: Boolean(ai.fetchFn && ai.fetchFn !== fetch),
+    skipCache: isCustomFetch,
   });
   let triedModelAutodiscovery = !String(ai.model || env.LOCAL_AI_MODEL || "").trim();
 
@@ -380,15 +675,30 @@ async function callLocalOpenAIChat({
     30_000,
     Number(env.LOCAL_AI_TIMEOUT_MS || 0) || Math.max(timeoutMs || 0, 8 * 60_000)
   );
-  const maxTokens = getMaxOutputTokensForTask(task);
+  const maxTokens = getLocalMaxOutputTokensForTask(task, env);
+  const enableThinking = String(env.LOCAL_AI_ENABLE_THINKING || "false").trim().toLowerCase() === "true";
+  const useStream = !isCustomFetch && String(env.LOCAL_AI_STREAM || "true").trim().toLowerCase() !== "false";
   const jsonSchema = responseSchema ? convertGeminiSchemaToJsonSchema(responseSchema) : null;
   const jsonSchemaText = jsonSchema ? JSON.stringify(jsonSchema) : "";
 
+  let formatMode = !jsonSchema
+    ? "none"
+    : caps.supportsJsonSchema
+    ? "json_schema"
+    : caps.supportsJsonObject
+    ? "json_object"
+    : "none";
+  let sendChatTemplateKwargs = !enableThinking && caps.supportsChatTemplateKwargs;
+
+  const estPromptChars =
+    (typeof contents === "string" ? contents.length : JSON.stringify(contents).length) +
+    (systemInstruction ? String(systemInstruction).length : 0);
   console.log(
-    `[Local AI] Calling ${modelId} at ${baseUrl} (task=${task}, max_tokens=${maxTokens}${jsonSchema ? ", structured=json_schema" : ""})`
+    `[Local AI] Calling ${modelId} at ${baseUrl} (task=${task}, ~${Math.ceil(estPromptChars / 4)} in-tok, max_tokens=${maxTokens}, stream=${useStream}${
+      formatMode !== "none" ? `, structured=${formatMode}` : ""
+    }${enableThinking ? ", thinking=on" : ", thinking=off"})`
   );
 
-  let formatMode = jsonSchema ? "json_schema" : "none";
   let jsonRetries = 0;
   let transientRetries = 0;
   let activeContents = contents;
@@ -403,8 +713,12 @@ async function callLocalOpenAIChat({
       }),
       max_tokens: maxTokens,
       temperature: 0.2,
-      stream: false,
+      stream: useStream,
     };
+
+    if (sendChatTemplateKwargs) {
+      body.chat_template_kwargs = { enable_thinking: false };
+    }
 
     if (formatMode === "json_schema" && jsonSchema) {
       body.response_format = {
@@ -420,29 +734,74 @@ async function callLocalOpenAIChat({
     }
 
     try {
-      const res = await withCallTimeout(
-        fetchFn(`${baseUrl}/chat/completions`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "application/json",
-            Authorization: `Bearer ${apiKey}`,
-          },
-          body: JSON.stringify(body),
-        }),
-        localTimeoutMs,
-        `localChat(${modelId})`
-      );
+      let ok = false;
+      let status = 0;
+      let errBody = "";
+      let rawContent = "";
+      let reasoningContent = "";
+      let finishReason = "";
+      let rawUsage = null;
+      let elapsedMs = 0;
 
-      if (!res.ok) {
-        const errBody = await res.text().catch(() => "");
-        const err = new Error(`Local AI HTTP ${res.status} from ${baseUrl}: ${errBody.slice(0, 400)}`);
-        err.status = res.status;
+      if (!isCustomFetch) {
+        const nativeRes = await postLocalOpenAIChatNative({
+          url: `${baseUrl}/chat/completions`,
+          apiKey,
+          body,
+          timeoutMs: localTimeoutMs,
+          modelId,
+        });
+        ok = nativeRes.ok;
+        status = nativeRes.status;
+        errBody = nativeRes.errBody || "";
+        rawContent = nativeRes.rawContent || "";
+        reasoningContent = nativeRes.reasoningContent || "";
+        finishReason = nativeRes.finishReason || "";
+        rawUsage = nativeRes.usage || null;
+        elapsedMs = nativeRes.elapsedMs || 0;
+      } else {
+        const startMs = Date.now();
+        const controller = new AbortController();
+        const res = await withCallTimeout(
+          fetchFn(`${baseUrl}/chat/completions`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json",
+              Authorization: `Bearer ${apiKey}`,
+            },
+            body: JSON.stringify(body),
+            signal: controller.signal,
+          }).catch((e) => {
+            controller.abort();
+            throw e;
+          }),
+          localTimeoutMs,
+          `localChat(${modelId})`
+        );
+        elapsedMs = Date.now() - startMs;
+        ok = res.ok;
+        status = res.status;
+        if (!ok) {
+          errBody = await res.text().catch(() => "");
+        } else {
+          const data = await res.json();
+          const choice = data?.choices?.[0];
+          rawContent = choice?.message?.content ?? choice?.text ?? "";
+          reasoningContent = choice?.message?.reasoning_content ?? choice?.message?.reasoning ?? "";
+          finishReason = String(choice?.finish_reason || "");
+          rawUsage = data?.usage || null;
+        }
+      }
+
+      if (!ok) {
+        const err = new Error(`Local AI HTTP ${status} from ${baseUrl}: ${errBody.slice(0, 400)}`);
+        err.status = status;
 
         // If a pinned alias (e.g. "qwen3.5") isn't matched verbatim, auto-discover the loaded ID from /models
         if (
           !triedModelAutodiscovery &&
-          (res.status === 404 || (res.status === 400 && /model.*not found|invalid model|unknown model/i.test(errBody)))
+          (status === 404 || (status === 400 && /model.*not found|invalid model|unknown model/i.test(errBody)))
         ) {
           triedModelAutodiscovery = true;
           const discovered = await resolveLocalModelId({
@@ -461,12 +820,26 @@ async function callLocalOpenAIChat({
           }
         }
 
+        // Graceful downgrade if the local server rejects `chat_template_kwargs`
+        if (
+          (status === 400 || status === 422) &&
+          sendChatTemplateKwargs &&
+          /chat_template_kwargs|enable_thinking|extra_forbidden|unrecognized|unknown field|additional properties/i.test(errBody)
+        ) {
+          sendChatTemplateKwargs = false;
+          caps.supportsChatTemplateKwargs = false;
+          console.warn("[Local AI] Server does not accept chat_template_kwargs; retrying without it.");
+          continue;
+        }
+
         // Graceful downgrade if the local server doesn't support `response_format: json_schema` or `json_object`
         if (
-          (res.status === 400 || res.status === 422) &&
+          (status === 400 || status === 422) &&
           formatMode !== "none" &&
           /response_format|json_schema|json_object|unsupported|grammar/i.test(errBody)
         ) {
+          if (formatMode === "json_schema") caps.supportsJsonSchema = false;
+          if (formatMode === "json_object") caps.supportsJsonObject = false;
           const nextMode = formatMode === "json_schema" ? "json_object" : "none";
           console.warn(
             `[Local AI] Server rejected response_format=${formatMode}; retrying with formatMode=${nextMode}.`
@@ -477,15 +850,12 @@ async function callLocalOpenAIChat({
         throw err;
       }
 
-      const data = await res.json();
-      const choice = data?.choices?.[0];
-      const rawContent = choice?.message?.content ?? choice?.text ?? "";
-      const finishReason = String(choice?.finish_reason || "");
       const text = stripThinkingTags(rawContent);
-
-      const promptTokens = Number(data?.usage?.prompt_tokens || 0);
-      const completionTokens = Number(data?.usage?.completion_tokens || Math.ceil(String(rawContent).length / 4));
-      const totalTokens = Number(data?.usage?.total_tokens || promptTokens + completionTokens);
+      const promptTokens = Number(rawUsage?.prompt_tokens || Math.ceil(estPromptChars / 4));
+      const completionTokens = Number(
+        rawUsage?.completion_tokens || Math.ceil((String(rawContent).length + String(reasoningContent).length) / 4)
+      );
+      const totalTokens = Number(rawUsage?.total_tokens || promptTokens + completionTokens);
       const usage = {
         promptTokenCount: promptTokens,
         candidatesTokenCount: completionTokens,
@@ -493,6 +863,16 @@ async function callLocalOpenAIChat({
       };
       if (budgetState) {
         recordUsage(budgetState, modelId, usage, new Date(), catalog);
+      }
+
+      if (elapsedMs > 0 && !isCustomFetch) {
+        const sec = (elapsedMs / 1000).toFixed(1);
+        const tokPerSec = completionTokens > 0 ? (completionTokens / (elapsedMs / 1000)).toFixed(1) : "0.0";
+        console.log(
+          `[Local AI] ${modelId} done in ${sec}s (prompt=${promptTokens}, completion=${completionTokens}, ~${tokPerSec} tok/s${
+            finishReason ? `, finish=${finishReason}` : ""
+          })`
+        );
       }
 
       let parsed = null;
@@ -510,10 +890,16 @@ async function callLocalOpenAIChat({
         usage,
       };
     } catch (err) {
-      const msg = String(err?.message || err || "");
+      const detailedMsg = formatErrorWithCause(err);
       const status = Number(err?.status || 0);
+      const causeCode = String(err?.cause?.code || err?.code || "").toUpperCase();
 
-      if (err?.code === "CALL_TIMEOUT") {
+      if (
+        err?.code === "CALL_TIMEOUT" ||
+        causeCode === "UND_ERR_HEADERS_TIMEOUT" ||
+        causeCode === "UND_ERR_BODY_TIMEOUT"
+      ) {
+        err.code = "CALL_TIMEOUT";
         throw err;
       }
 
@@ -526,7 +912,7 @@ async function callLocalOpenAIChat({
               activeContents +
               "\n\nCRITICAL FORMAT REMINDER: Return ONLY a single valid JSON object matching the requested schema. Do not include commentary or markdown outside JSON.";
           }
-          console.warn(`[Local AI] Malformed JSON from ${modelId} (${msg.slice(0, 160)}), retrying once...`);
+          console.warn(`[Local AI] Malformed JSON from ${modelId} (${detailedMsg.slice(0, 160)}), retrying once...`);
           continue;
         }
         throw err;
@@ -537,13 +923,13 @@ async function callLocalOpenAIChat({
           const waitSec = transientRetries === 0 ? 3 : 8;
           transientRetries++;
           console.warn(
-            `[Local AI] Transient error talking to ${baseUrl} (${msg.slice(0, 160)}); retrying in ${waitSec}s (${transientRetries}/2)...`
+            `[Local AI] Transient error talking to ${baseUrl} (${detailedMsg.slice(0, 180)}); retrying in ${waitSec}s (${transientRetries}/2)...`
           );
           await sleep(waitSec * 1000);
           continue;
         }
         const unreachable = new Error(
-          `Local AI server at ${baseUrl} is unreachable or overloaded (${msg.slice(0, 200)}). Ensure Qwen 3.5 is running on ${baseUrl}.`
+          `Local AI server at ${baseUrl} is unreachable or overloaded (${detailedMsg.slice(0, 220)}). Ensure Qwen 3.5 is running on ${baseUrl}.`
         );
         unreachable.code = "LOCAL_AI_UNREACHABLE";
         unreachable.cause = err;

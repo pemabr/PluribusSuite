@@ -1629,30 +1629,112 @@ test("Local Qwen 3.5 AI client & self-hosted runner workflows: schema conversion
   assert.equal(chatReqs[0].body.response_format.type, "json_schema");
   assert.equal(chatReqs[1].body.response_format.type, "json_object");
 
-  // 5. All 6 GitHub workflows target self-hosted runner, bash shell, and no ubuntu-latest or /tmp/*.log
+  // 5. All 6 cloud workflows target GitHub-hosted ubuntu-latest (zero local AI/self-hosted),
+  //    while local-db-sync.yml runs ONLY the lightweight Python WoW DB/NavMesh extractor on self-hosted.
   const wfDir = path.join(REPO_ROOT, ".github", "workflows");
-  const allWorkflows = fs.readdirSync(wfDir).filter((f) => f.endsWith(".yml"));
-  assert.equal(allWorkflows.length, 6);
-  for (const wfName of allWorkflows) {
+  const allWorkflows = fs.readdirSync(wfDir).filter((f) => f.endsWith(".yml")).sort();
+  assert.equal(allWorkflows.length, 7);
+
+  const cloudWorkflows = allWorkflows.filter((f) => f !== "local-db-sync.yml");
+  assert.equal(cloudWorkflows.length, 6);
+  for (const wfName of cloudWorkflows) {
     const src = fs.readFileSync(path.join(wfDir, wfName), "utf8");
-    assert.match(src, /runs-on:\s*self-hosted/, `${wfName} must run on self-hosted runner`);
-    assert.doesNotMatch(src, /runs-on:\s*ubuntu-latest/, `${wfName} must not use ubuntu-latest`);
-    assert.match(src, /shell:\s*bash/, `${wfName} must enforce bash shell for cross-platform self-hosted runner`);
-    assert.match(src, /Ensure Git Bash precedes WSL bash on Windows/, `${wfName} must prepend Git Bash ahead of WSL bash on Windows`);
-    assert.doesNotMatch(src, /\/tmp\/(?:cf|wow|unit)\.log/, `${wfName} should use runner.temp instead of /tmp/*.log`);
-    assert.doesNotMatch(src, /sudo apt-get/, `${wfName} should not require sudo apt-get on self-hosted runner`);
+    assert.match(src, /runs-on:\s*ubuntu-latest/, `${wfName} must run on GitHub-hosted ubuntu-latest`);
+    assert.doesNotMatch(src, /runs-on:\s*self-hosted/, `${wfName} must not target self-hosted runner`);
+    assert.doesNotMatch(src, /LOCAL_AI_BASE_URL/, `${wfName} must not default to local AI endpoint`);
+    assert.doesNotMatch(src, /AI_PROVIDER:\s*.*'local'/, `${wfName} must not default AI_PROVIDER to local`);
   }
 
-  for (const aiWf of [
-    "gemini-continuous-audit.yml",
-    "gemini-issue-triage.yml",
-    "ci-quality-gate.yml",
-    "release-curseforge.yml",
-  ]) {
-    const src = fs.readFileSync(path.join(wfDir, aiWf), "utf8");
-    assert.match(src, /LOCAL_AI_BASE_URL:.*http:\/\/localhost:1235\/v1/, `${aiWf} must default LOCAL_AI_BASE_URL to http://localhost:1235/v1`);
-    assert.match(src, /LOCAL_AI_MODEL:.*'qwen3\.5'/, `${aiWf} must default LOCAL_AI_MODEL to qwen3.5`);
-    assert.match(src, /AI_PROVIDER:.*'local'/, `${aiWf} must default AI_PROVIDER to local`);
+  const localDbWf = fs.readFileSync(path.join(wfDir, "local-db-sync.yml"), "utf8");
+  assert.match(localDbWf, /check-runner:/, "local-db-sync.yml must probe whether the self-hosted runner is online first");
+  assert.match(localDbWf, /\/actions\/runners/, "local-db-sync.yml must query GitHub runners API before dispatching self-hosted job");
+  assert.match(localDbWf, /needs:\s*check-runner/, "update-local-db must wait for check-runner online verdict");
+  assert.match(localDbWf, /runs-on:\s*self-hosted/, "local-db-sync.yml must run on self-hosted runner to read local WoW files");
+  assert.match(localDbWf, /tools\/update_pluribus\.py/, "local-db-sync.yml must invoke tools/update_pluribus.py");
+  assert.match(localDbWf, /PluribusDB\/PluribusDB\.toc/, "local-db-sync.yml must exclude PluribusDB.toc from staging");
+  assert.match(localDbWf, /shell:\s*powershell/, "local-db-sync.yml must use native PowerShell on Windows (no WSL dependency)");
+  assert.doesNotMatch(localDbWf, /LOCAL_AI_BASE_URL|GEMINI_API_KEY/, "local-db-sync.yml must not run any AI/LLM workloads");
+
+  // 6. Native Node HTTP SSE streaming (no undici 300s headersTimeout), local token caps, and chat_template_kwargs downgrade
+  const {
+    getLocalMaxOutputTokensForTask,
+    parseOpenAIChatPayload,
+    isTransientUnavailableError: isTransientLocal,
+  } = await import("./gemini-client.mjs");
+  assert.equal(getLocalMaxOutputTokensForTask("continuous_audit", {}), 2048);
+  assert.equal(getLocalMaxOutputTokensForTask("triage", {}), 1024);
+  assert.equal(getLocalMaxOutputTokensForTask("continuous_audit", { LOCAL_AI_MAX_TOKENS: "3072" }), 3072);
+
+  const undiciTimeoutErr = new TypeError("fetch failed");
+  undiciTimeoutErr.cause = { code: "UND_ERR_HEADERS_TIMEOUT" };
+  assert.equal(isTransientLocal(undiciTimeoutErr), false);
+
+  const sseParsed = parseOpenAIChatPayload(
+    [
+      'data: {"choices":[{"delta":{"reasoning_content":"checking..."}}]}',
+      'data: {"choices":[{"delta":{"content":"{\\"findings\\":[],"}}]}',
+      'data: {"choices":[{"delta":{"content":"\\"summary\\":\\"clean\\"}" },"finish_reason":"stop"}],"usage":{"prompt_tokens":120,"completion_tokens":15,"total_tokens":135}}',
+      "data: [DONE]",
+    ].join("\n\n"),
+    "text/event-stream"
+  );
+  assert.equal(sseParsed.rawContent, '{"findings":[],"summary":"clean"}');
+  assert.equal(sseParsed.reasoningContent, "checking...");
+  assert.equal(sseParsed.finishReason, "stop");
+  assert.equal(sseParsed.usage.total_tokens, 135);
+
+  const httpMod = await import("node:http");
+  const serverReqs = [];
+  const server = httpMod.createServer((req, res) => {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      const parsedBody = raw ? JSON.parse(raw) : null;
+      serverReqs.push({ url: req.url, body: parsedBody });
+      if (parsedBody?.chat_template_kwargs) {
+        res.writeHead(400, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: "Unknown field chat_template_kwargs" }));
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      res.write('data: {"choices":[{"delta":{"content":"{\\"findings\\":[],"}}]}\n\n');
+      res.write('data: {"choices":[{"delta":{"content":"\\"summary\\":\\"ok\\"}" },"finish_reason":"stop"}],"usage":{"prompt_tokens":200,"completion_tokens":20,"total_tokens":220}}\n\n');
+      res.write("data: [DONE]\n\n");
+      res.end();
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const port = server.address().port;
+    const nativeClient = createLocalOpenAIClient({
+      baseUrl: `http://127.0.0.1:${port}/v1`,
+      model: "qwen3.5",
+    });
+    const streamRes = await generateWithBudget({
+      ai: nativeClient,
+      budgetState: createEmptyBudgetState(new Date("2026-12-07T12:00:00Z"), DEFAULT_MODEL_CATALOG),
+      task: "continuous_audit",
+      systemInstruction: "Audit Lua.",
+      contents: "local x = 1",
+      responseSchema: {
+        type: "OBJECT",
+        properties: {
+          findings: { type: "ARRAY", items: { type: "OBJECT", properties: {} } },
+          summary: { type: "STRING" },
+        },
+        required: ["findings", "summary"],
+      },
+      env: { AI_PROVIDER: "local", LOCAL_AI_BASE_URL: `http://127.0.0.1:${port}/v1`, LOCAL_AI_MODEL: "qwen3.5" },
+    });
+    assert.deepEqual(streamRes.parsed, { findings: [], summary: "ok" });
+    assert.equal(streamRes.usage.totalTokenCount, 220);
+    assert.equal(serverReqs.length, 2);
+    assert.equal(serverReqs[0].body.stream, true);
+    assert.equal(serverReqs[0].body.max_tokens, 2048);
+    assert.deepEqual(serverReqs[0].body.chat_template_kwargs, { enable_thinking: false });
+    assert.equal(serverReqs[1].body.chat_template_kwargs, undefined);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
   }
 });
 

@@ -21,10 +21,6 @@ permissions:
   issues: write
   actions: write
 
-defaults:
-  run:
-    shell: bash
-
 concurrency:
   group: pluribus-curseforge-release-${{ github.event.inputs.tag || github.ref_name }}
   cancel-in-progress: false
@@ -32,7 +28,7 @@ concurrency:
 jobs:
   # Job 1: Overlay latest DB/NavMesh from `new_db`, validate TOCs, build per-addon ZIPs, detect changed addons & channel
   prepare:
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     timeout-minutes: 25
     outputs:
       tag: ${{ steps.pkg.outputs.tag }}
@@ -42,37 +38,16 @@ jobs:
       target_addons: ${{ steps.pkg.outputs.target_addons }}
 
     steps:
-      - name: Ensure Git Bash precedes WSL bash on Windows
-        if: runner.os == 'Windows'
-        shell: powershell
-        run: |
-          $gitCmd = Get-Command git -ErrorAction SilentlyContinue
-          $candidates = @()
-          if ($gitCmd) {
-            $gitRoot = Split-Path (Split-Path $gitCmd.Source -Parent) -Parent
-            $candidates += (Join-Path $gitRoot "bin")
-            $candidates += (Join-Path $gitRoot "usr\bin")
-          }
-          $candidates += @("C:\Program Files\Git\bin", "C:\Program Files\Git\usr\bin", "C:\Program Files (x86)\Git\bin", "$env:LOCALAPPDATA\Programs\Git\bin")
-          $found = $candidates | Where-Object { $_ -and (Test-Path (Join-Path $_ "bash.exe")) } | Select-Object -First 1
-          if (-not $found) { Write-Error "Git Bash (bash.exe) not found. Install Git for Windows or add Git\bin to PATH."; exit 1 }
-          $found | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-          $usrBin = Join-Path (Split-Path $found -Parent) "usr\bin"
-          if ($usrBin -ne $found -and (Test-Path $usrBin)) { $usrBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append }
-
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
           fetch-depth: 0
 
-      - name: Verify archive utility is available (zip, python, or PowerShell)
+      - name: Ensure zip utility is installed
         run: |
-          if command -v zip >/dev/null 2>&1 || command -v python3 >/dev/null 2>&1 || command -v python >/dev/null 2>&1 || command -v powershell >/dev/null 2>&1; then
-            echo "Archive utility available."
-          else
-            echo "::error::No archive tool found (zip, python3, python, or powershell required on self-hosted runner)."
-            exit 1
+          if ! command -v zip >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y zip
           fi
 
       - name: Setup Node.js 24
@@ -129,10 +104,6 @@ jobs:
       - name: Validate TOCs, package per-addon ZIPs, and generate changelog
         id: pkg
         env:
-          AI_PROVIDER: ${{ vars.AI_PROVIDER || 'local' }}
-          LOCAL_AI_BASE_URL: ${{ vars.LOCAL_AI_BASE_URL || 'http://localhost:1235/v1' }}
-          LOCAL_AI_MODEL: ${{ vars.LOCAL_AI_MODEL || 'qwen3.5' }}
-          LOCAL_AI_API_KEY: ${{ secrets.LOCAL_AI_API_KEY || '' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           RELEASE_TAG: ${{ github.event.inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '' }}
           UPLOAD_ALL_ADDONS: ${{ github.event.inputs.upload_all || 'false' }}
@@ -190,27 +161,10 @@ jobs:
   deploy-prerelease:
     needs: prepare
     if: needs.prepare.outputs.channel != 'release'
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     timeout-minutes: 10
 
     steps:
-      - name: Ensure Git Bash precedes WSL bash on Windows
-        if: runner.os == 'Windows'
-        shell: powershell
-        run: |
-          $gitCmd = Get-Command git -ErrorAction SilentlyContinue
-          $candidates = @()
-          if ($gitCmd) {
-            $gitRoot = Split-Path (Split-Path $gitCmd.Source -Parent) -Parent
-            $candidates += (Join-Path $gitRoot "bin")
-            $candidates += (Join-Path $gitRoot "usr\bin")
-          }
-          $candidates += @("C:\Program Files\Git\bin", "C:\Program Files\Git\usr\bin", "C:\Program Files (x86)\Git\bin", "$env:LOCALAPPDATA\Programs\Git\bin")
-          $found = $candidates | Where-Object { $_ -and (Test-Path (Join-Path $_ "bash.exe")) } | Select-Object -First 1
-          if (-not $found) { Write-Error "Git Bash (bash.exe) not found. Install Git for Windows or add Git\bin to PATH."; exit 1 }
-          $found | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-          $usrBin = Join-Path (Split-Path $found -Parent) "usr\bin"
-          if ($usrBin -ne $found -and (Test-Path $usrBin)) { $usrBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append }
 
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -271,27 +225,10 @@ jobs:
     needs: prepare
     if: needs.prepare.outputs.channel == 'release'
     environment: curseforge-release
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     timeout-minutes: 10
 
     steps:
-      - name: Ensure Git Bash precedes WSL bash on Windows
-        if: runner.os == 'Windows'
-        shell: powershell
-        run: |
-          $gitCmd = Get-Command git -ErrorAction SilentlyContinue
-          $candidates = @()
-          if ($gitCmd) {
-            $gitRoot = Split-Path (Split-Path $gitCmd.Source -Parent) -Parent
-            $candidates += (Join-Path $gitRoot "bin")
-            $candidates += (Join-Path $gitRoot "usr\bin")
-          }
-          $candidates += @("C:\Program Files\Git\bin", "C:\Program Files\Git\usr\bin", "C:\Program Files (x86)\Git\bin", "$env:LOCALAPPDATA\Programs\Git\bin")
-          $found = $candidates | Where-Object { $_ -and (Test-Path (Join-Path $_ "bash.exe")) } | Select-Object -First 1
-          if (-not $found) { Write-Error "Git Bash (bash.exe) not found. Install Git for Windows or add Git\bin to PATH."; exit 1 }
-          $found | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-          $usrBin = Join-Path (Split-Path $found -Parent) "usr\bin"
-          if ($usrBin -ne $found -and (Test-Path $usrBin)) { $usrBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append }
 
       - name: Checkout repository
         uses: actions/checkout@v6

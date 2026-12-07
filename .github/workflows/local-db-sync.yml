@@ -1,0 +1,348 @@
+name: Local WoW DB & NavMesh Auto-Updater (Self-Hosted)
+
+on:
+  # Automatically rebuild PluribusDB & NavMesh whenever any Python generator script changes on main
+  push:
+    branches:
+      - main
+    paths:
+      - "tools/*.py"
+  # Periodic check every 4 hours so it runs automatically whenever your PC/runner happens to be online.
+  # When your PC is off, `check-runner` exits green in ~3s without queuing or failing.
+  # When your PC is on and nothing changed, ETag/SHA-256 cache finishes in seconds.
+  schedule:
+    - cron: "0 */4 * * *"
+  workflow_dispatch:
+    inputs:
+      component:
+        description: "Which component to update (all = smart auto-update of everything)"
+        required: true
+        type: choice
+        default: "all"
+        options:
+          - "all"
+          - "nav-only"
+          - "sim-only"
+          - "guides-only"
+          - "dbm-only"
+      refresh:
+        description: "Force full rebuild from scratch (--refresh), ignoring cached stage hashes"
+        required: false
+        type: boolean
+        default: false
+      wow_dir:
+        description: "Optional path to local Warcraft Forever folder (leave empty for auto-detection or vars.WOW_FOREVER_DIR)"
+        required: false
+        type: string
+        default: ""
+      dry_run:
+        description: "Run the Python updater and report changed files without committing or pushing"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: pluribus-local-db-sync
+  cancel-in-progress: false
+
+jobs:
+  # Fast cloud pre-check: skips cleanly (green) when your local PC/runner is turned off
+  # instead of hanging in the queue for 24h and failing red.
+  check-runner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      should_run: ${{ steps.probe.outputs.should_run }}
+      runner_status: ${{ steps.probe.outputs.runner_status }}
+
+    steps:
+      - name: Check if self-hosted runner is online
+        id: probe
+        env:
+          GH_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN || secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const repo = process.env.GITHUB_REPOSITORY;
+            const token = process.env.GH_TOKEN;
+            const eventName = process.env.EVENT_NAME || "";
+            const outFile = process.env.GITHUB_OUTPUT;
+            const summaryFile = process.env.GITHUB_STEP_SUMMARY;
+
+            const setOut = (k, v) => {
+              if (outFile) fs.appendFileSync(outFile, `${k}=${v}\n`, "utf8");
+            };
+            const addSummary = (md) => {
+              if (summaryFile) fs.appendFileSync(summaryFile, `${md}\n`, "utf8");
+            };
+
+            try {
+              const res = await fetch(`https://api.github.com/repos/${repo}/actions/runners?per_page=100`, {
+                headers: {
+                  Authorization: `Bearer ${token}`,
+                  Accept: "application/vnd.github+json",
+                  "X-GitHub-Api-Version": "2022-11-28",
+                },
+              });
+
+              if (res.status === 403 || res.status === 401) {
+                // Default GITHUB_TOKEN lacks administration:read; classic PAT in RELEASE_TOKEN or RUNNER_STATUS_TOKEN enables offline detection.
+                if (eventName === "workflow_dispatch") {
+                  console.log("Runner status API returned 403; proceeding because this was manually dispatched.");
+                  setOut("should_run", "true");
+                  setOut("runner_status", "unknown_manual");
+                } else {
+                  console.log("Runner status API returned 403 (token lacks administration:read). Skipping automatic run to avoid 24h queue timeouts when PC is off. Configure RELEASE_TOKEN (classic PAT with repo scope) or RUNNER_STATUS_TOKEN (fine-grained PAT with Administration: Read) to enable automatic online detection.");
+                  setOut("should_run", "false");
+                  setOut("runner_status", "no_api_permission");
+                  addSummary("### Local DB Sync Skipped (Runner Status Check Needs Token)\n- Add a PAT with `repo` (or `Administration: Read`) as `RELEASE_TOKEN` or `RUNNER_STATUS_TOKEN` so GitHub can detect when your PC is online, or trigger this workflow manually via **Run workflow**.");
+                }
+                process.exit(0);
+              }
+
+              if (!res.ok) {
+                console.warn(`Runner status API returned HTTP ${res.status}; skipping cleanly.`);
+                setOut("should_run", "false");
+                setOut("runner_status", `http_${res.status}`);
+                process.exit(0);
+              }
+
+              const data = await res.json();
+              const runners = Array.isArray(data?.runners) ? data.runners : [];
+              const online = runners.filter((r) => String(r?.status || "").toLowerCase() === "online");
+
+              if (online.length > 0) {
+                console.log(`Found ${online.length} online self-hosted runner(s): ${online.map((r) => r.name).join(", ")}`);
+                setOut("should_run", "true");
+                setOut("runner_status", "online");
+              } else {
+                console.log(`Self-hosted runner is currently offline (${runners.length} registered, 0 online). Skipping cleanly until your PC is on.`);
+                setOut("should_run", "false");
+                setOut("runner_status", "offline");
+                addSummary("### Local DB & NavMesh Sync: Skipped (PC / Runner Offline)\n- Your self-hosted runner is currently offline, so this run exited cleanly without queuing or failing.\n- It will automatically retry on the next 4-hour check once your PC is online.");
+              }
+            } catch (err) {
+              console.warn(`Runner probe error (${err.message}); skipping cleanly.`);
+              setOut("should_run", "false");
+              setOut("runner_status", "error");
+            }
+          '
+
+  update-local-db:
+    needs: check-runner
+    if: needs.check-runner.outputs.should_run == 'true'
+    # Only this lightweight Python WoW-file extractor runs on the local self-hosted runner (no AI/LLM workload).
+    # All CI tests, Gemini audits, and CurseForge releases run on GitHub-hosted ubuntu-latest runners.
+    runs-on: self-hosted
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Run Python PluribusDB & NavMesh updater against local WoW files (Windows)
+        if: runner.os == 'Windows'
+        id: build_win
+        shell: powershell
+        env:
+          PYTHONIOENCODING: "utf-8"
+          PYTHONUTF8: "1"
+          WOW_DIR_INPUT: ${{ inputs.wow_dir || vars.WOW_FOREVER_DIR || '' }}
+          COMPONENT_INPUT: ${{ inputs.component || 'all' }}
+          REFRESH_INPUT: ${{ inputs.refresh || 'false' }}
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          # Find working Python 3.8+ executable on the local machine (reusing existing packages/PyTorch)
+          $pyExe = $null
+          $pyPrefix = @()
+          if (Get-Command py -ErrorAction SilentlyContinue) {
+            & py -3 -c "import sys; assert sys.version_info >= (3, 8)" 2>$null
+            if ($LASTEXITCODE -eq 0) { $pyExe = "py"; $pyPrefix = @("-3") }
+          }
+          if (-not $pyExe -and (Get-Command python -ErrorAction SilentlyContinue)) {
+            & python -c "import sys; assert sys.version_info >= (3, 8)" 2>$null
+            if ($LASTEXITCODE -eq 0) { $pyExe = "python" }
+          }
+          if (-not $pyExe -and (Get-Command python3 -ErrorAction SilentlyContinue)) {
+            & python3 -c "import sys; assert sys.version_info >= (3, 8)" 2>$null
+            if ($LASTEXITCODE -eq 0) { $pyExe = "python3" }
+          }
+          if (-not $pyExe) {
+            Write-Error "Python 3.8+ was not found on the self-hosted runner. Install Python 3 and ensure it is in PATH."
+            exit 1
+          }
+
+          # Persist cache outside the workspace so ETag / SHA-256 / NavMesh / GearSim caches survive across runs
+          $cacheDir = Join-Path $env:LOCALAPPDATA "PluribusDB-Cache"
+          New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
+
+          $argsList = @()
+          $argsList += $pyPrefix
+          $argsList += @(
+            "tools/update_pluribus.py",
+            "--out", (Join-Path $env:GITHUB_WORKSPACE "PluribusDB"),
+            "--nav-out", (Join-Path $env:GITHUB_WORKSPACE "PluribusNavigation\Data\ExtractedNavMesh.lua"),
+            "--cache", $cacheDir
+          )
+
+          if ($env:WOW_DIR_INPUT -and $env:WOW_DIR_INPUT.Trim() -ne "") {
+            $argsList += @("--wow-dir", $env:WOW_DIR_INPUT.Trim())
+          }
+          if ($env:REFRESH_INPUT -eq "true") {
+            $argsList += "--refresh"
+          }
+          switch ($env:COMPONENT_INPUT) {
+            "nav-only"    { $argsList += "--nav-only" }
+            "sim-only"    { $argsList += "--sim-only" }
+            "guides-only" { $argsList += "--guides-only" }
+            "dbm-only"    { $argsList += "--dbm-only" }
+          }
+
+          Write-Host "[Local DB Sync] Running: $pyExe $($argsList -join ' ')"
+          & $pyExe @argsList
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "tools/update_pluribus.py exited with code $LASTEXITCODE"
+            exit $LASTEXITCODE
+          }
+
+      - name: Run Python PluribusDB & NavMesh updater against local WoW files (Linux/macOS)
+        if: runner.os != 'Windows'
+        id: build_unix
+        shell: bash
+        env:
+          PYTHONIOENCODING: "utf-8"
+          PYTHONUTF8: "1"
+          WOW_DIR_INPUT: ${{ inputs.wow_dir || vars.WOW_FOREVER_DIR || '' }}
+          COMPONENT_INPUT: ${{ inputs.component || 'all' }}
+          REFRESH_INPUT: ${{ inputs.refresh || 'false' }}
+        run: |
+          PY_CMD=""
+          if command -v python3 >/dev/null 2>&1; then PY_CMD="python3"
+          elif command -v python >/dev/null 2>&1; then PY_CMD="python"
+          else echo "::error::Python 3.8+ not found on self-hosted runner."; exit 1
+          fi
+
+          CACHE_DIR="${HOME}/.cache/pluribus-db"
+          mkdir -p "$CACHE_DIR"
+
+          ARGS=(
+            "tools/update_pluribus.py"
+            "--out" "${GITHUB_WORKSPACE}/PluribusDB"
+            "--nav-out" "${GITHUB_WORKSPACE}/PluribusNavigation/Data/ExtractedNavMesh.lua"
+            "--cache" "$CACHE_DIR"
+          )
+          if [ -n "$WOW_DIR_INPUT" ]; then ARGS+=("--wow-dir" "$WOW_DIR_INPUT"); fi
+          if [ "$REFRESH_INPUT" = "true" ]; then ARGS+=("--refresh"); fi
+          case "$COMPONENT_INPUT" in
+            nav-only)    ARGS+=("--nav-only") ;;
+            sim-only)    ARGS+=("--sim-only") ;;
+            guides-only) ARGS+=("--guides-only") ;;
+            dbm-only)    ARGS+=("--dbm-only") ;;
+          esac
+
+          echo "[Local DB Sync] Running: $PY_CMD ${ARGS[*]}"
+          "$PY_CMD" "${ARGS[@]}"
+
+      - name: Commit & push changed PluribusDB / NavMesh files to main (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        env:
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+          HAS_RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN != '' }}
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          # Stage ONLY PluribusDB/ (never PluribusDB.toc version header) & ExtractedNavMesh.lua
+          git add -- "PluribusDB" "PluribusNavigation/Data/ExtractedNavMesh.lua"
+          git reset HEAD -- "PluribusDB/PluribusDB.toc" 2>$null | Out-Null
+
+          $staged = @(git diff --cached --name-only | Where-Object { $_ -and $_.Trim() -ne "" })
+          if ($staged.Count -eq 0) {
+            Write-Host "[Local DB Sync] No changes detected in PluribusDB/ or ExtractedNavMesh.lua."
+            "### Local DB & NavMesh Sync: Up to date`n- No changes detected in ``PluribusDB/`` or ``PluribusNavigation/Data/ExtractedNavMesh.lua``." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+            exit 0
+          }
+
+          Write-Host "[Local DB Sync] Updated files ($($staged.Count)):"
+          $staged | ForEach-Object { Write-Host "  - $_" }
+
+          if ($env:DRY_RUN -eq "true") {
+            git reset HEAD -- "PluribusDB" "PluribusNavigation/Data/ExtractedNavMesh.lua" | Out-Null
+            $listMd = ($staged | ForEach-Object { "- ``$_``" }) -join "`n"
+            "### Local DB & NavMesh Sync (Dry Run)`nChanged files detected (not committed):`n$listMd" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+            exit 0
+          }
+
+          git config user.name "pluribus-db-bot[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Keep commit history clean even if main moved while Python was running
+          git commit -m "feat(db): auto-update PluribusDB and NavMesh from local WoW files [skip audit]"
+          git fetch origin main
+          git rebase origin/main
+          git push origin HEAD:main
+
+          # If pushed with default GITHUB_TOKEN (no RELEASE_TOKEN PAT), explicitly dispatch db-update-release.yml on ubuntu-latest
+          if ($env:HAS_RELEASE_TOKEN -ne "true" -and (Get-Command gh -ErrorAction SilentlyContinue)) {
+            Write-Host "[Local DB Sync] Triggering db-update-release.yml on GitHub-hosted runner..."
+            gh workflow run db-update-release.yml --ref main
+          }
+
+          $listMd = ($staged | ForEach-Object { "- ``$_``" }) -join "`n"
+          "### Local DB & NavMesh Sync: Pushed to ``main```nUpdated $($staged.Count) file(s):`n$listMd" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+
+      - name: Commit & push changed PluribusDB / NavMesh files to main (Linux/macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+          HAS_RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN != '' }}
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          git add -- "PluribusDB" "PluribusNavigation/Data/ExtractedNavMesh.lua"
+          git reset HEAD -- "PluribusDB/PluribusDB.toc" 2>/dev/null || true
+
+          STAGED=$(git diff --cached --name-only)
+          if [ -z "$STAGED" ]; then
+            echo "[Local DB Sync] No changes detected in PluribusDB/ or ExtractedNavMesh.lua."
+            echo "### Local DB & NavMesh Sync: Up to date" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          echo "[Local DB Sync] Updated files:"
+          echo "$STAGED"
+
+          if [ "$DRY_RUN" = "true" ]; then
+            git reset HEAD -- "PluribusDB" "PluribusNavigation/Data/ExtractedNavMesh.lua" || true
+            echo "### Local DB & NavMesh Sync (Dry Run)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          git config user.name "pluribus-db-bot[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git commit -m "feat(db): auto-update PluribusDB and NavMesh from local WoW files [skip audit]"
+          git fetch origin main
+          git rebase origin/main
+          git push origin HEAD:main
+
+          if [ "$HAS_RELEASE_TOKEN" != "true" ] && command -v gh >/dev/null 2>&1; then
+            gh workflow run db-update-release.yml --ref main
+          fi
+
+          {
+            echo "### Local DB & NavMesh Sync: Pushed to \`main\`"
+            echo "$STAGED" | sed 's/^/- `/' | sed 's/$/`/'
+          } >> "$GITHUB_STEP_SUMMARY"

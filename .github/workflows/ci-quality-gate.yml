@@ -14,36 +14,15 @@ permissions:
   issues: write
   actions: write
 
-defaults:
-  run:
-    shell: bash
-
 jobs:
   verify:
     concurrency:
       group: pluribus-ci-verify-${{ github.ref }}
       cancel-in-progress: false
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     timeout-minutes: 15
 
     steps:
-      - name: Ensure Git Bash precedes WSL bash on Windows
-        if: runner.os == 'Windows'
-        shell: powershell
-        run: |
-          $gitCmd = Get-Command git -ErrorAction SilentlyContinue
-          $candidates = @()
-          if ($gitCmd) {
-            $gitRoot = Split-Path (Split-Path $gitCmd.Source -Parent) -Parent
-            $candidates += (Join-Path $gitRoot "bin")
-            $candidates += (Join-Path $gitRoot "usr\bin")
-          }
-          $candidates += @("C:\Program Files\Git\bin", "C:\Program Files\Git\usr\bin", "C:\Program Files (x86)\Git\bin", "$env:LOCALAPPDATA\Programs\Git\bin")
-          $found = $candidates | Where-Object { $_ -and (Test-Path (Join-Path $_ "bash.exe")) } | Select-Object -First 1
-          if (-not $found) { Write-Error "Git Bash (bash.exe) not found. Install Git for Windows or add Git\bin to PATH."; exit 1 }
-          $found | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-          $usrBin = Join-Path (Split-Path $found -Parent) "usr\bin"
-          if ($usrBin -ne $found -and (Test-Path $usrBin)) { $usrBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append }
 
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -133,27 +112,10 @@ jobs:
       !contains(github.event.head_commit.message, '[skip db-release]') &&
       !contains(github.event.head_commit.message, '[skip ci]') &&
       github.actor != 'github-actions[bot]'
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     timeout-minutes: 10
 
     steps:
-      - name: Ensure Git Bash precedes WSL bash on Windows
-        if: runner.os == 'Windows'
-        shell: powershell
-        run: |
-          $gitCmd = Get-Command git -ErrorAction SilentlyContinue
-          $candidates = @()
-          if ($gitCmd) {
-            $gitRoot = Split-Path (Split-Path $gitCmd.Source -Parent) -Parent
-            $candidates += (Join-Path $gitRoot "bin")
-            $candidates += (Join-Path $gitRoot "usr\bin")
-          }
-          $candidates += @("C:\Program Files\Git\bin", "C:\Program Files\Git\usr\bin", "C:\Program Files (x86)\Git\bin", "$env:LOCALAPPDATA\Programs\Git\bin")
-          $found = $candidates | Where-Object { $_ -and (Test-Path (Join-Path $_ "bash.exe")) } | Select-Object -First 1
-          if (-not $found) { Write-Error "Git Bash (bash.exe) not found. Install Git for Windows or add Git\bin to PATH."; exit 1 }
-          $found | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-          $usrBin = Join-Path (Split-Path $found -Parent) "usr\bin"
-          if ($usrBin -ne $found -and (Test-Path $usrBin)) { $usrBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append }
 
       - name: Checkout repository with full history
         uses: actions/checkout@v6
@@ -247,27 +209,10 @@ jobs:
       !contains(github.event.head_commit.message, '[skip db-release]') &&
       !contains(github.event.head_commit.message, '[skip ci]') &&
       github.actor != 'github-actions[bot]'
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     timeout-minutes: 15
 
     steps:
-      - name: Ensure Git Bash precedes WSL bash on Windows
-        if: runner.os == 'Windows'
-        shell: powershell
-        run: |
-          $gitCmd = Get-Command git -ErrorAction SilentlyContinue
-          $candidates = @()
-          if ($gitCmd) {
-            $gitRoot = Split-Path (Split-Path $gitCmd.Source -Parent) -Parent
-            $candidates += (Join-Path $gitRoot "bin")
-            $candidates += (Join-Path $gitRoot "usr\bin")
-          }
-          $candidates += @("C:\Program Files\Git\bin", "C:\Program Files\Git\usr\bin", "C:\Program Files (x86)\Git\bin", "$env:LOCALAPPDATA\Programs\Git\bin")
-          $found = $candidates | Where-Object { $_ -and (Test-Path (Join-Path $_ "bash.exe")) } | Select-Object -First 1
-          if (-not $found) { Write-Error "Git Bash (bash.exe) not found. Install Git for Windows or add Git\bin to PATH."; exit 1 }
-          $found | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-          $usrBin = Join-Path (Split-Path $found -Parent) "usr\bin"
-          if ($usrBin -ne $found -and (Test-Path $usrBin)) { $usrBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append }
 
       - name: Checkout repository with full history
         uses: actions/checkout@v6
@@ -304,11 +249,6 @@ jobs:
       - name: Verify claimed issue resolutions (close if solved, comment why not if unsolved)
         if: steps.intent.outputs.has_intent == 'true'
         env:
-          AI_PROVIDER: ${{ vars.AI_PROVIDER || 'local' }}
-          LOCAL_AI_BASE_URL: ${{ vars.LOCAL_AI_BASE_URL || 'http://localhost:1235/v1' }}
-          LOCAL_AI_MODEL: ${{ vars.LOCAL_AI_MODEL || 'qwen3.5' }}
-          LOCAL_AI_API_KEY: ${{ secrets.LOCAL_AI_API_KEY || '' }}
-          LOCAL_AI_TIMEOUT_MS: ${{ vars.LOCAL_AI_TIMEOUT_MS || '' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}

@@ -791,7 +791,7 @@ export function runWowSimulation(repoRoot = path.resolve(__dirname, "../.."), { 
   const metrics = readLuaMetrics(L);
 
   // 4. Zero-AI Static Lua 5.1 / Classic 1.60.1 / Taint / Perf Audit across all runtime Lua files
-  const staticAudit = runStaticLuaAudit(repoRoot);
+  const staticAudit = runStaticLuaAudit(repoRoot, { quiet });
   metrics.staticAuditFiles = staticAudit.filesScanned;
   metrics.staticAuditViolations = staticAudit.findings.length;
 

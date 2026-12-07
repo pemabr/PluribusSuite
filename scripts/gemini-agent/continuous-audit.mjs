@@ -1311,15 +1311,23 @@ async function main() {
   const usingLocalAi = isLocalAiConfigured(process.env);
   const maxRunMinutes = Math.max(
     10,
-    Number(process.env.AUDIT_MAX_RUN_MINUTES || (usingLocalAi ? 210 : 52))
+    Number(process.env.AUDIT_MAX_RUN_MINUTES || (usingLocalAi ? 45 : 52))
   );
   const MAX_RUN_MS = maxRunMinutes * 60_000;
   const maxBatchChars = Math.max(
-    20_000,
-    Number(process.env.AUDIT_MAX_BATCH_CHARS || (usingLocalAi ? 60_000 : 110_000))
+    8_000,
+    Number(process.env.AUDIT_MAX_BATCH_CHARS || (usingLocalAi ? 20_000 : 110_000))
+  );
+  const filesPerBatch = Math.max(
+    1,
+    Math.min(8, Number(process.env.AUDIT_FILES_PER_BATCH || (usingLocalAi ? 2 : DEFAULT_FILES_PER_BATCH)))
+  );
+  const maxApiCallsPerRun = parseOptionalLimit(
+    process.env.AUDIT_MAX_CHECKS_PER_RUN,
+    usingLocalAi && triggerEvent === "push" ? 6 : 0
   );
   const callTimeoutMs = usingLocalAi
-    ? Math.max(60_000, Number(process.env.LOCAL_AI_TIMEOUT_MS || 8 * 60_000))
+    ? Math.max(60_000, Number(process.env.LOCAL_AI_TIMEOUT_MS || 5 * 60_000))
     : 4 * 60_000;
   const budgetState = loadBudgetState(budgetFile, now, catalog);
   let codeIndex = loadCodeIndex(codeIndexFile);
@@ -1384,7 +1392,7 @@ async function main() {
     try {
       staticAuditResult = runStaticLuaAudit(REPO_ROOT);
       console.log(
-        `[Zero-AI Static Audit] Scanned ${staticAuditResult.filesScanned} Lua files across ${staticAuditResult.rulesEnforced} rules -> ${staticAuditResult.findings.length} violation(s).`
+        `[Zero-AI Static Audit] Scanned ${staticAuditResult.filesScanned} Lua files across ${staticAuditResult.rulesCount} rules -> ${staticAuditResult.findings.length} violation(s).`
       );
       if (staticAuditResult.findings.length > 0) {
         const rawStaticFindings = staticAuditResult.findings.map((f) => ({
@@ -1506,7 +1514,7 @@ async function main() {
         target: slotInfo.target,
         focus: slotInfo.focus,
         fileCursor: currentFileCursor,
-        batchSize: DEFAULT_FILES_PER_BATCH,
+        batchSize: filesPerBatch,
         maxBatchChars,
         index: codeIndex,
         memory: memoryState,
@@ -1535,6 +1543,12 @@ async function main() {
         continue;
       }
 
+      if (maxApiCallsPerRun > 0 && sweepStats.executedApi >= maxApiCallsPerRun) {
+        sweepStats.pausedReason = `Completed ${sweepStats.executedApi} local AI check(s) this push (${sweepStats.skippedUnchanged} unchanged skipped); remaining checks resume automatically from slot ${slotInfo.slotNumber}/${slotInfo.totalSlots} on next push`;
+        console.log(`[Push Audit] ${sweepStats.pausedReason}`);
+        break;
+      }
+
       if (madeApiCallPreviously) {
         await new Promise((resolve) => setTimeout(resolve, usingLocalAi ? 250 : 2500));
         if (cancelled) {
@@ -1544,7 +1558,7 @@ async function main() {
       }
 
       const perFileMaxChars = Math.max(
-        18_000,
+        usingLocalAi ? 6_000 : 12_000,
         Math.floor(maxBatchChars / Math.max(1, selected.length))
       );
       const filesContent = selected
@@ -1561,7 +1575,7 @@ async function main() {
       if (slotInfo.target === WHOLE_SUITE_TARGET) {
         const tocOverview = buildTocOverview(REPO_ROOT);
         if (tocOverview) extraScopeContext.push(tocOverview);
-        const suiteMap = formatCompactIndexSummary(codeIndex, { maxChars: 6500 });
+        const suiteMap = formatCompactIndexSummary(codeIndex, { maxChars: usingLocalAi ? 3000 : 6500 });
         if (suiteMap) extraScopeContext.push(`SUITE-WIDE SYMBOL DIRECTORY:\n${suiteMap}`);
       } else if (slotInfo.target === "PluribusDB") {
         const dbRef = buildDbReadOnlyReference(REPO_ROOT);
@@ -1571,8 +1585,8 @@ async function main() {
       const memoryCtx = retrieveRelevantMemory(memoryState, {
         addons: selected.map((f) => codeIndex.files[f.path]?.addon).filter(Boolean),
         files: selected.map((f) => f.path),
-        maxLessons: 5,
-        maxChars: 1400,
+        maxLessons: usingLocalAi ? 3 : 5,
+        maxChars: usingLocalAi ? 800 : 1400,
       });
 
       const existingIssuesCtx = buildExistingIssuesPromptContext({
@@ -1581,7 +1595,7 @@ async function main() {
         reportedFindings: memoryState.reportedFindings || [],
         target: slotInfo.target,
         files: selected,
-        maxChars: 3600,
+        maxChars: usingLocalAi ? 1800 : 3600,
       });
 
       if (!aiClient) {
@@ -1757,6 +1771,10 @@ async function main() {
       );
       budgetState.auditRunsToday = (budgetState.auditRunsToday || 0) + 1;
       budgetState.runsToday = (budgetState.runsToday || 0) + 1;
+
+      // Checkpoint progress after each completed slot so mid-run cancellation never loses work
+      saveBudgetState(budgetFile, budgetState, new Date());
+      saveMemoryState(memoryStateFile, memoryState, new Date());
 
       const dedupFilteredCount = Math.max(0, rawFindings.length - curated.length);
       compactSlotRows.push(
