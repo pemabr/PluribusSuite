@@ -61,6 +61,24 @@ jobs:
     timeout-minutes: 240
 
     steps:
+      - name: Ensure Git Bash precedes WSL bash on Windows
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $gitCmd = Get-Command git -ErrorAction SilentlyContinue
+          $candidates = @()
+          if ($gitCmd) {
+            $gitRoot = Split-Path (Split-Path $gitCmd.Source -Parent) -Parent
+            $candidates += (Join-Path $gitRoot "bin")
+            $candidates += (Join-Path $gitRoot "usr\bin")
+          }
+          $candidates += @("C:\Program Files\Git\bin", "C:\Program Files\Git\usr\bin", "C:\Program Files (x86)\Git\bin", "$env:LOCALAPPDATA\Programs\Git\bin")
+          $found = $candidates | Where-Object { $_ -and (Test-Path (Join-Path $_ "bash.exe")) } | Select-Object -First 1
+          if (-not $found) { Write-Error "Git Bash (bash.exe) not found. Install Git for Windows or add Git\bin to PATH."; exit 1 }
+          $found | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          $usrBin = Join-Path (Split-Path $found -Parent) "usr\bin"
+          if ($usrBin -ne $found -and (Test-Path $usrBin)) { $usrBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append }
+
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
@@ -146,5 +164,5 @@ jobs:
             git commit -m "chore(ai-state): update Gemini budget ledger, code index & audit memory"
             git push origin HEAD:refs/heads/pluribus-ai-state || (git fetch origin pluribus-ai-state --depth=1 && git push --force-with-lease origin HEAD:refs/heads/pluribus-ai-state)
           fi
-          cd "${{ github.workspace }}"
+          cd "$GITHUB_WORKSPACE"
           git worktree remove --force "$STATE_DIR/wt" || true

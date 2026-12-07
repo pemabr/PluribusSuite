@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
 import { ADDON_DIRS, validateAllAddonTocs } from "./lua-validator.mjs";
 import {
   detectChannelFromTag,
@@ -723,7 +724,11 @@ async function main() {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+const isDirectRun =
+  Boolean(process.argv[1]) &&
+  pathToFileURL(path.resolve(process.argv[1])).href.toLowerCase() === import.meta.url.toLowerCase();
+
+if (isDirectRun) {
   main().catch((err) => {
     console.error("[Release Fatal]", err);
     process.exit(1);

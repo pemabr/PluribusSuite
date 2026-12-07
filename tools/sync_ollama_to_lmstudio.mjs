@@ -14,7 +14,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { pathToFileURL } from "node:url";
 
 const GGUF_MAGIC = Buffer.from("GGUF", "ascii");
 
@@ -362,7 +362,8 @@ function parseCliArgs(argv) {
 }
 
 const isDirectRun =
-  process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
+  Boolean(process.argv[1]) &&
+  pathToFileURL(path.resolve(process.argv[1])).href.toLowerCase() === import.meta.url.toLowerCase();
 
 if (isDirectRun) {
   const cli = parseCliArgs(process.argv.slice(2));

@@ -7,7 +7,8 @@
  * pushing a new version-bump commit.
  */
 import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 const NON_RETRYABLE_PATTERNS = [
   /GH006/i,
@@ -404,7 +405,8 @@ function parseCliArgs(argv) {
 }
 
 const isDirectRun =
-  process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
+  Boolean(process.argv[1]) &&
+  pathToFileURL(path.resolve(process.argv[1])).href.toLowerCase() === import.meta.url.toLowerCase();
 
 if (isDirectRun) {
   const cli = parseCliArgs(process.argv.slice(2));

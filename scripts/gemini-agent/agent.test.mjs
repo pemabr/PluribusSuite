@@ -1638,6 +1638,7 @@ test("Local Qwen 3.5 AI client & self-hosted runner workflows: schema conversion
     assert.match(src, /runs-on:\s*self-hosted/, `${wfName} must run on self-hosted runner`);
     assert.doesNotMatch(src, /runs-on:\s*ubuntu-latest/, `${wfName} must not use ubuntu-latest`);
     assert.match(src, /shell:\s*bash/, `${wfName} must enforce bash shell for cross-platform self-hosted runner`);
+    assert.match(src, /Ensure Git Bash precedes WSL bash on Windows/, `${wfName} must prepend Git Bash ahead of WSL bash on Windows`);
     assert.doesNotMatch(src, /\/tmp\/(?:cf|wow|unit)\.log/, `${wfName} should use runner.temp instead of /tmp/*.log`);
     assert.doesNotMatch(src, /sudo apt-get/, `${wfName} should not require sudo apt-get on self-hosted runner`);
   }
