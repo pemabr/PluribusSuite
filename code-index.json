@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-07T11:39:55.873Z",
+  "updatedAt": "2026-12-07T12:47:26.858Z",
   "files": {
     "PluribusCore/CompatibilityMatrix.lua": {
       "hash": "49463dadc2499ec3171d8f600542d1603afa2c6695dfdbed3a7507ecf3bdfccc",
@@ -291,10 +291,10 @@
       ]
     },
     "PluribusCore/Core/Constants.lua": {
-      "hash": "1db3fb3e09e42f27c829895317137655b9b95a14ee7c638fde27b63fd7b033c6",
+      "hash": "f727cd536ed59dd39c8ebee8633ab43aa2a62342dad643f8a74b13cf1c6648c1",
       "addon": "PluribusCore",
       "lang": "lua",
-      "bytes": 2098,
+      "bytes": 2094,
       "lines": 75,
       "summary": "PluribusCore Constants — Global constants used throughout the suite",
       "globals": [],
@@ -1948,7 +1948,7 @@
       ]
     },
     "PluribusCore/Hive/HiveNativeTabs.lua": {
-      "hash": "38220a9e715ce369c5f6d4c8969ef607adec3a9196d73b45c9c7cee90f3fd945",
+      "hash": "10631d8b91f6d064ca74c3223fb75757fc19ae893847f2709f6ca8fd8f901a88",
       "addon": "PluribusCore",
       "lang": "lua",
       "bytes": 32385,
@@ -1961,6 +1961,7 @@
       "slashCommands": [],
       "tags": [
         "CombatGuard",
+        "Comms",
         "WorldMap"
       ],
       "symbols": [
@@ -2474,11 +2475,11 @@
       ]
     },
     "PluribusCore/IntegrationTest.lua": {
-      "hash": "be0cf5c6109e7959890a906c1b01b457a4d13442bc6aa1ea0025b9fee9eb2f8b",
+      "hash": "d72721423ccc50b798168ce83c7fd20fa013de2df4aa31464ccf884022aa739e",
       "addon": "PluribusCore",
       "lang": "lua",
-      "bytes": 11182,
-      "lines": 464,
+      "bytes": 11366,
+      "lines": 470,
       "summary": "Final Integration Test Suite — Comprehensive tests for the entire Pluribus addon suite",
       "globals": [
         "PluribusIntegrationTest"
@@ -2490,139 +2491,139 @@
         {
           "name": "IntegrationTest:Initialize",
           "startLine": 23,
-          "endLine": 32,
+          "endLine": 38,
           "local": 0
         },
         {
           "name": "IntegrationTest:RunFullSuite",
-          "startLine": 33,
-          "endLine": 69,
+          "startLine": 39,
+          "endLine": 75,
           "local": 0
         },
         {
           "name": "IntegrationTest:Test_CoreInitialization",
-          "startLine": 70,
-          "endLine": 100,
+          "startLine": 76,
+          "endLine": 106,
           "local": 0
         },
         {
           "name": "IntegrationTest:Test_NamespaceIsolation",
-          "startLine": 101,
-          "endLine": 123,
+          "startLine": 107,
+          "endLine": 129,
           "local": 0
         },
         {
           "name": "IntegrationTest:Test_EventSystem",
-          "startLine": 124,
-          "endLine": 154,
+          "startLine": 130,
+          "endLine": 160,
           "local": 0
         },
         {
           "name": "IntegrationTest:Test_DKPCalculations",
-          "startLine": 155,
-          "endLine": 172,
+          "startLine": 161,
+          "endLine": 178,
           "local": 0
         },
         {
           "name": "IntegrationTest:Test_DecaySystem",
-          "startLine": 173,
-          "endLine": 187,
+          "startLine": 179,
+          "endLine": 193,
           "local": 0
         },
         {
           "name": "IntegrationTest:Test_WeeklyCaps",
-          "startLine": 188,
-          "endLine": 201,
+          "startLine": 194,
+          "endLine": 207,
           "local": 0
         },
         {
           "name": "IntegrationTest:Test_BossKillAwards",
-          "startLine": 202,
-          "endLine": 217,
+          "startLine": 208,
+          "endLine": 223,
           "local": 0
         },
         {
           "name": "IntegrationTest:Test_AuctionSystem",
-          "startLine": 218,
-          "endLine": 231,
+          "startLine": 224,
+          "endLine": 237,
           "local": 0
         },
         {
           "name": "IntegrationTest:Test_EconomySystem",
-          "startLine": 232,
-          "endLine": 245,
+          "startLine": 238,
+          "endLine": 251,
           "local": 0
         },
         {
           "name": "IntegrationTest:Test_LootTracking",
-          "startLine": 246,
-          "endLine": 262,
+          "startLine": 252,
+          "endLine": 268,
           "local": 0
         },
         {
           "name": "IntegrationTest:Test_CrossAddonCommunication",
-          "startLine": 263,
-          "endLine": 290,
+          "startLine": 269,
+          "endLine": 296,
           "local": 0
         },
         {
           "name": "IntegrationTest:Test_DataPersistence",
-          "startLine": 291,
-          "endLine": 311,
+          "startLine": 297,
+          "endLine": 317,
           "local": 0
         },
         {
           "name": "IntegrationTest:Test_NetworkOptimization",
-          "startLine": 312,
-          "endLine": 334,
+          "startLine": 318,
+          "endLine": 340,
           "local": 0
         },
         {
           "name": "IntegrationTest:Test_PerformanceMetrics",
-          "startLine": 335,
-          "endLine": 353,
+          "startLine": 341,
+          "endLine": 359,
           "local": 0
         },
         {
           "name": "IntegrationTest:Test_MemoryUsage",
-          "startLine": 354,
-          "endLine": 369,
+          "startLine": 360,
+          "endLine": 375,
           "local": 0
         },
         {
           "name": "IntegrationTest:Test_CPUUsage",
-          "startLine": 370,
-          "endLine": 382,
+          "startLine": 376,
+          "endLine": 388,
           "local": 0
         },
         {
           "name": "IntegrationTest:StartTest",
-          "startLine": 383,
-          "endLine": 390,
+          "startLine": 389,
+          "endLine": 396,
           "local": 0
         },
         {
           "name": "IntegrationTest:EndTest",
-          "startLine": 391,
-          "endLine": 409,
+          "startLine": 397,
+          "endLine": 415,
           "local": 0
         },
         {
           "name": "IntegrationTest:PrintTestResults",
-          "startLine": 410,
-          "endLine": 441,
+          "startLine": 416,
+          "endLine": 447,
           "local": 0
         },
         {
           "name": "IntegrationTest:GetTestResults",
-          "startLine": 442,
-          "endLine": 445,
+          "startLine": 448,
+          "endLine": 451,
           "local": 0
         },
         {
           "name": "IntegrationTest:ExportResults",
-          "startLine": 446,
-          "endLine": 464,
+          "startLine": 452,
+          "endLine": 470,
           "local": 0
         }
       ]
@@ -3096,11 +3097,11 @@
       ]
     },
     "PluribusCore/Modules/QuestieDBIntegration.lua": {
-      "hash": "a6c9b68656b2636bb157e43b51117f8d4862aa1ba623d440922bc0174a8e4b91",
+      "hash": "99335cd315c8cad0d963bb52b3d97749f2dfda1eb584ae3e48fcb72e7af9e4ca",
       "addon": "PluribusCore",
       "lang": "lua",
-      "bytes": 6766,
-      "lines": 261,
+      "bytes": 7058,
+      "lines": 269,
       "summary": "QuestieDB Integration — Integrates with QuestieDB addon to access quest/NPC database",
       "globals": [
         "PluribusQuestieDBIntegration"
@@ -3112,73 +3113,73 @@
         {
           "name": "QuestieDBIntegration:Initialize",
           "startLine": 19,
-          "endLine": 37,
+          "endLine": 45,
           "local": 0
         },
         {
           "name": "QuestieDBIntegration:CheckQuestieAvailability",
-          "startLine": 38,
-          "endLine": 48,
+          "startLine": 46,
+          "endLine": 56,
           "local": 0
         },
         {
           "name": "QuestieDBIntegration:GetQuestData",
-          "startLine": 49,
-          "endLine": 97,
+          "startLine": 57,
+          "endLine": 105,
           "local": 0
         },
         {
           "name": "QuestieDBIntegration:GetNPCData",
-          "startLine": 98,
-          "endLine": 127,
+          "startLine": 106,
+          "endLine": 135,
           "local": 0
         },
         {
           "name": "QuestieDBIntegration:GetItemData",
-          "startLine": 128,
-          "endLine": 175,
-          "local": 0
-        },
-        {
-          "name": "QuestieDBIntegration:OnQuestDataRequested",
-          "startLine": 176,
+          "startLine": 136,
           "endLine": 183,
           "local": 0
         },
         {
-          "name": "QuestieDBIntegration:OnNPCDataRequested",
+          "name": "QuestieDBIntegration:OnQuestDataRequested",
           "startLine": 184,
           "endLine": 191,
           "local": 0
         },
         {
-          "name": "QuestieDBIntegration:GetQuestStartsInZone",
+          "name": "QuestieDBIntegration:OnNPCDataRequested",
           "startLine": 192,
-          "endLine": 208,
+          "endLine": 199,
+          "local": 0
+        },
+        {
+          "name": "QuestieDBIntegration:GetQuestStartsInZone",
+          "startLine": 200,
+          "endLine": 216,
           "local": 0
         },
         {
           "name": "QuestieDBIntegration:GetNPCsInZone",
-          "startLine": 209,
-          "endLine": 225,
+          "startLine": 217,
+          "endLine": 233,
           "local": 0
         },
         {
           "name": "QuestieDBIntegration:ClearCache",
-          "startLine": 226,
-          "endLine": 237,
+          "startLine": 234,
+          "endLine": 245,
           "local": 0
         },
         {
           "name": "QuestieDBIntegration:GetCacheStats",
-          "startLine": 238,
-          "endLine": 248,
+          "startLine": 246,
+          "endLine": 256,
           "local": 0
         },
         {
           "name": "QuestieDBIntegration:DisplayStatus",
-          "startLine": 249,
-          "endLine": 261,
+          "startLine": 257,
+          "endLine": 269,
           "local": 0
         }
       ]
@@ -6994,11 +6995,11 @@
       ]
     },
     "PluribusEconomy/Modules/HiveTax.lua": {
-      "hash": "c8347c40037fbec2ecd9e9f0368330a734b5636ff3d258f66770615afa046181",
+      "hash": "644add01c252dc032247de79379222807b12d600cbcb02d5d9ebd2f1fde874a2",
       "addon": "PluribusEconomy",
       "lang": "lua",
-      "bytes": 69448,
-      "lines": 1781,
+      "bytes": 69612,
+      "lines": 1785,
       "summary": "Pluribus Treasury & Financial Ledger — Original clean-room Pluribus Suite implementation (GPLv3 License) for WoW Classic 1.12–1.15 & Warcraft Forever 1.60.1.",
       "globals": [
         "PluribusHiveTax",
@@ -7215,91 +7216,97 @@
         {
           "name": "ParseLootCopper",
           "startLine": 1084,
-          "endLine": 1113,
+          "endLine": 1112,
           "local": 1
         },
         {
+          "name": "PluribusHiveTax:ParseLootCopper",
+          "startLine": 1113,
+          "endLine": 1117,
+          "local": 0
+        },
+        {
           "name": "PluribusHiveTax:ClassifyAuctionMail",
-          "startLine": 1114,
-          "endLine": 1159,
+          "startLine": 1118,
+          "endLine": 1163,
           "local": 0
         },
         {
           "name": "PluribusHiveTax:InspectInboxMail",
-          "startLine": 1160,
-          "endLine": 1185,
+          "startLine": 1164,
+          "endLine": 1189,
           "local": 0
         },
         {
           "name": "PluribusHiveTax:SnapshotInbox",
-          "startLine": 1186,
-          "endLine": 1202,
+          "startLine": 1190,
+          "endLine": 1206,
           "local": 0
         },
         {
           "name": "PluribusHiveTax:HandleInboxMoneyCollected",
-          "startLine": 1203,
-          "endLine": 1232,
+          "startLine": 1207,
+          "endLine": 1236,
           "local": 0
         },
         {
           "name": "SplitPipe",
-          "startLine": 1233,
-          "endLine": 1248,
+          "startLine": 1237,
+          "endLine": 1252,
           "local": 1
         },
         {
           "name": "PluribusHiveTax:Initialize",
-          "startLine": 1249,
-          "endLine": 1407,
+          "startLine": 1253,
+          "endLine": 1411,
           "local": 0
         },
         {
           "name": "HandleGuildBankOpened",
-          "startLine": 1408,
-          "endLine": 1410,
+          "startLine": 1412,
+          "endLine": 1414,
           "local": 1
         },
         {
           "name": "ShowTaxBarIfNative",
-          "startLine": 1411,
-          "endLine": 1426,
+          "startLine": 1415,
+          "endLine": 1430,
           "local": 1
         },
         {
           "name": "HandleGuildBankClosed",
-          "startLine": 1427,
-          "endLine": 1678,
+          "startLine": 1431,
+          "endLine": 1682,
           "local": 1
         },
         {
           "name": "NormalizeCategoryBucket",
-          "startLine": 1679,
-          "endLine": 1691,
+          "startLine": 1683,
+          "endLine": 1695,
           "local": 1
         },
         {
           "name": "EnsureCashflowDB",
-          "startLine": 1692,
-          "endLine": 1700,
+          "startLine": 1696,
+          "endLine": 1704,
           "local": 1
         },
         {
           "name": "PluribusHiveTax:RecordCashflow",
-          "startLine": 1701,
-          "endLine": 1728,
+          "startLine": 1705,
+          "endLine": 1732,
           "local": 0
         },
         {
           "name": "PluribusHiveTax:GetFinancialSummary",
-          "startLine": 1729,
-          "endLine": 1762,
+          "startLine": 1733,
+          "endLine": 1766,
           "local": 0
         },
         {
           "name": "PluribusHiveTax:ResetCashflowSession",
-          "startLine": 1763,
-          "endLine": 1781,
+          "startLine": 1767,
+          "endLine": 1785,
           "local": 0
         }
       ]
@@ -14913,11 +14920,11 @@
       "symbols": []
     },
     "tools/wow-simulator/wow_env.lua": {
-      "hash": "f2125e9b3134c189f117e783bc18d539c8d8be749035075a3231f045ef13f101",
+      "hash": "aa5bc6d3ed35e9b7cf779c9edf59ac5740cb099c79d701a4eb6b8305f210487b",
       "addon": "",
       "lang": "lua",
-      "bytes": 58209,
-      "lines": 1345,
+      "bytes": 62635,
+      "lines": 1452,
       "summary": "Pluribus Headless WoW 1.60.1 (Warcraft Forever) API Simulator & Stress Engine — Runs inside Fengari (Lua 5.3 VM) with full Lua 5.1 WoW compatibility shim,",
       "globals": [],
       "events": [],
@@ -14932,1082 +14939,1082 @@
       "symbols": [
         {
           "name": "_compat_format",
-          "startLine": 45,
-          "endLine": 88,
+          "startLine": 51,
+          "endLine": 94,
           "local": 1
         },
         {
           "name": "band",
-          "startLine": 89,
-          "endLine": 89,
+          "startLine": 95,
+          "endLine": 95,
           "local": 0
         },
         {
           "name": "bor",
-          "startLine": 90,
-          "endLine": 90,
+          "startLine": 96,
+          "endLine": 96,
           "local": 0
         },
         {
           "name": "bxor",
-          "startLine": 91,
-          "endLine": 91,
+          "startLine": 97,
+          "endLine": 97,
           "local": 0
         },
         {
           "name": "bnot",
-          "startLine": 92,
-          "endLine": 92,
+          "startLine": 98,
+          "endLine": 98,
           "local": 0
         },
         {
           "name": "lshift",
-          "startLine": 93,
-          "endLine": 93,
+          "startLine": 99,
+          "endLine": 99,
           "local": 0
         },
         {
           "name": "rshift",
-          "startLine": 94,
-          "endLine": 94,
-          "local": 0
-        },
-        {
-          "name": "arshift",
-          "startLine": 95,
+          "startLine": 100,
           "endLine": 100,
           "local": 0
         },
         {
-          "name": "tContains",
+          "name": "arshift",
           "startLine": 101,
-          "endLine": 105,
+          "endLine": 106,
+          "local": 0
+        },
+        {
+          "name": "tContains",
+          "startLine": 107,
+          "endLine": 111,
           "local": 0
         },
         {
           "name": "wipe",
-          "startLine": 106,
-          "endLine": 110,
+          "startLine": 112,
+          "endLine": 116,
           "local": 0
         },
         {
           "name": "CopyTable",
-          "startLine": 111,
-          "endLine": 118,
+          "startLine": 117,
+          "endLine": 124,
           "local": 0
         },
         {
           "name": "Mixin",
-          "startLine": 119,
-          "endLine": 127,
+          "startLine": 125,
+          "endLine": 133,
           "local": 0
         },
         {
           "name": "CreateFromMixins",
-          "startLine": 128,
-          "endLine": 139,
+          "startLine": 134,
+          "endLine": 142,
+          "local": 0
+        },
+        {
+          "name": "_check_lua51_pattern",
+          "startLine": 143,
+          "endLine": 150,
+          "local": 1
+        },
+        {
+          "name": "string.find",
+          "startLine": 151,
+          "endLine": 154,
+          "local": 0
+        },
+        {
+          "name": "string.match",
+          "startLine": 155,
+          "endLine": 158,
+          "local": 0
+        },
+        {
+          "name": "string.gmatch",
+          "startLine": 159,
+          "endLine": 162,
+          "local": 0
+        },
+        {
+          "name": "string.gsub",
+          "startLine": 163,
+          "endLine": 178,
           "local": 0
         },
         {
           "name": "strtrim",
-          "startLine": 140,
-          "endLine": 144,
+          "startLine": 179,
+          "endLine": 183,
           "local": 0
         },
         {
           "name": "strsplit",
-          "startLine": 145,
-          "endLine": 166,
+          "startLine": 184,
+          "endLine": 205,
           "local": 0
         },
         {
           "name": "strjoin",
-          "startLine": 167,
-          "endLine": 173,
+          "startLine": 206,
+          "endLine": 212,
           "local": 0
         },
         {
           "name": "strconcat",
-          "startLine": 174,
-          "endLine": 185,
-          "local": 0
-        },
-        {
-          "name": "GetTime",
-          "startLine": 186,
-          "endLine": 186,
-          "local": 0
-        },
-        {
-          "name": "GetServerTime",
-          "startLine": 187,
-          "endLine": 187,
-          "local": 0
-        },
-        {
-          "name": "debugprofilestart",
-          "startLine": 188,
-          "endLine": 188,
-          "local": 0
-        },
-        {
-          "name": "debugprofilestop",
-          "startLine": 189,
-          "endLine": 189,
-          "local": 0
-        },
-        {
-          "name": "debugstack",
-          "startLine": 190,
-          "endLine": 190,
-          "local": 0
-        },
-        {
-          "name": "geterrorhandler",
-          "startLine": 191,
-          "endLine": 191,
-          "local": 0
-        },
-        {
-          "name": "seterrorhandler",
-          "startLine": 192,
-          "endLine": 193,
-          "local": 0
-        },
-        {
-          "name": "SIM:RecordError",
-          "startLine": 194,
-          "endLine": 203,
-          "local": 0
-        },
-        {
-          "name": "SIM:RecordCombatViolation",
-          "startLine": 204,
+          "startLine": 213,
           "endLine": 224,
           "local": 0
         },
         {
-          "name": "SIM.errorHandler",
+          "name": "GetTime",
           "startLine": 225,
+          "endLine": 225,
+          "local": 0
+        },
+        {
+          "name": "GetServerTime",
+          "startLine": 226,
+          "endLine": 226,
+          "local": 0
+        },
+        {
+          "name": "debugprofilestart",
+          "startLine": 227,
+          "endLine": 227,
+          "local": 0
+        },
+        {
+          "name": "debugprofilestop",
+          "startLine": 228,
+          "endLine": 228,
+          "local": 0
+        },
+        {
+          "name": "debugstack",
+          "startLine": 229,
           "endLine": 229,
           "local": 0
         },
         {
-          "name": "hooksecurefunc",
+          "name": "geterrorhandler",
           "startLine": 230,
-          "endLine": 254,
+          "endLine": 230,
+          "local": 0
+        },
+        {
+          "name": "seterrorhandler",
+          "startLine": 231,
+          "endLine": 232,
+          "local": 0
+        },
+        {
+          "name": "SIM:RecordError",
+          "startLine": 233,
+          "endLine": 242,
+          "local": 0
+        },
+        {
+          "name": "SIM:RecordCombatViolation",
+          "startLine": 243,
+          "endLine": 263,
+          "local": 0
+        },
+        {
+          "name": "SIM.errorHandler",
+          "startLine": 264,
+          "endLine": 268,
+          "local": 0
+        },
+        {
+          "name": "hooksecurefunc",
+          "startLine": 269,
+          "endLine": 293,
           "local": 0
         },
         {
           "name": "securecall",
-          "startLine": 255,
-          "endLine": 261,
-          "local": 0
-        },
-        {
-          "name": "issecurevariable",
-          "startLine": 262,
-          "endLine": 262,
-          "local": 0
-        },
-        {
-          "name": "forceinsecure",
-          "startLine": 263,
-          "endLine": 277,
-          "local": 0
-        },
-        {
-          "name": "IsTemplateProtected",
-          "startLine": 278,
-          "endLine": 290,
-          "local": 1
-        },
-        {
-          "name": "CheckCombatGuard",
-          "startLine": 291,
-          "endLine": 296,
-          "local": 1
-        },
-        {
-          "name": "WidgetMT:GetObjectType",
-          "startLine": 297,
-          "endLine": 297,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:IsObjectType",
-          "startLine": 298,
-          "endLine": 298,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:GetName",
-          "startLine": 299,
-          "endLine": 299,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:GetParent",
-          "startLine": 300,
+          "startLine": 294,
           "endLine": 300,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetParent",
+          "name": "issecurevariable",
           "startLine": 301,
           "endLine": 301,
           "local": 0
         },
         {
-          "name": "WidgetMT:GetID",
+          "name": "forceinsecure",
           "startLine": 302,
-          "endLine": 302,
+          "endLine": 316,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetID",
-          "startLine": 303,
-          "endLine": 303,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:Show",
-          "startLine": 304,
-          "endLine": 304,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:Hide",
-          "startLine": 305,
-          "endLine": 305,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetShown",
-          "startLine": 306,
-          "endLine": 306,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:IsShown",
-          "startLine": 307,
-          "endLine": 307,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:IsVisible",
-          "startLine": 308,
-          "endLine": 318,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetPoint",
-          "startLine": 319,
-          "endLine": 323,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetAllPoints",
-          "startLine": 324,
-          "endLine": 327,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:ClearAllPoints",
-          "startLine": 328,
-          "endLine": 328,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:GetNumPoints",
-          "startLine": 329,
+          "name": "IsTemplateProtected",
+          "startLine": 317,
           "endLine": 329,
-          "local": 0
+          "local": 1
         },
         {
-          "name": "WidgetMT:GetPoint",
+          "name": "CheckCombatGuard",
           "startLine": 330,
-          "endLine": 334,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetSize",
-          "startLine": 335,
           "endLine": 335,
-          "local": 0
+          "local": 1
         },
         {
-          "name": "WidgetMT:SetWidth",
+          "name": "WidgetMT:GetObjectType",
           "startLine": 336,
           "endLine": 336,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetHeight",
+          "name": "WidgetMT:IsObjectType",
           "startLine": 337,
           "endLine": 337,
           "local": 0
         },
         {
-          "name": "WidgetMT:GetWidth",
+          "name": "WidgetMT:GetName",
           "startLine": 338,
           "endLine": 338,
           "local": 0
         },
         {
-          "name": "WidgetMT:GetHeight",
+          "name": "WidgetMT:GetParent",
           "startLine": 339,
           "endLine": 339,
           "local": 0
         },
         {
-          "name": "WidgetMT:GetSize",
+          "name": "WidgetMT:SetParent",
           "startLine": 340,
           "endLine": 340,
           "local": 0
         },
         {
-          "name": "WidgetMT:GetLeft",
+          "name": "WidgetMT:GetID",
           "startLine": 341,
           "endLine": 341,
           "local": 0
         },
         {
-          "name": "WidgetMT:GetRight",
+          "name": "WidgetMT:SetID",
           "startLine": 342,
           "endLine": 342,
           "local": 0
         },
         {
-          "name": "WidgetMT:GetTop",
+          "name": "WidgetMT:Show",
           "startLine": 343,
           "endLine": 343,
           "local": 0
         },
         {
-          "name": "WidgetMT:GetBottom",
+          "name": "WidgetMT:Hide",
           "startLine": 344,
           "endLine": 344,
           "local": 0
         },
         {
-          "name": "WidgetMT:GetCenter",
+          "name": "WidgetMT:SetShown",
           "startLine": 345,
           "endLine": 345,
           "local": 0
         },
         {
-          "name": "WidgetMT:GetRect",
+          "name": "WidgetMT:IsShown",
           "startLine": 346,
           "endLine": 346,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetScale",
+          "name": "WidgetMT:IsVisible",
           "startLine": 347,
-          "endLine": 347,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:GetScale",
-          "startLine": 348,
-          "endLine": 348,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:GetEffectiveScale",
-          "startLine": 349,
-          "endLine": 349,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetAlpha",
-          "startLine": 350,
-          "endLine": 350,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:GetAlpha",
-          "startLine": 351,
-          "endLine": 351,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetFrameStrata",
-          "startLine": 352,
-          "endLine": 352,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:GetFrameStrata",
-          "startLine": 353,
-          "endLine": 353,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetFrameLevel",
-          "startLine": 354,
-          "endLine": 354,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:GetFrameLevel",
-          "startLine": 355,
-          "endLine": 355,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetToplevel",
-          "startLine": 356,
-          "endLine": 356,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetClampedToScreen",
-          "startLine": 357,
           "endLine": 357,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetMovable",
+          "name": "WidgetMT:SetPoint",
           "startLine": 358,
-          "endLine": 358,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:IsMovable",
-          "startLine": 359,
-          "endLine": 359,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetResizable",
-          "startLine": 360,
-          "endLine": 360,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetResizeBounds",
-          "startLine": 361,
-          "endLine": 361,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetMinResize",
-          "startLine": 362,
           "endLine": 362,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetMaxResize",
+          "name": "WidgetMT:SetAllPoints",
           "startLine": 363,
-          "endLine": 363,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:StartMoving",
-          "startLine": 364,
-          "endLine": 364,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:StopMovingOrSizing",
-          "startLine": 365,
-          "endLine": 365,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:StartSizing",
-          "startLine": 366,
           "endLine": 366,
           "local": 0
         },
         {
-          "name": "WidgetMT:EnableMouse",
+          "name": "WidgetMT:ClearAllPoints",
           "startLine": 367,
           "endLine": 367,
           "local": 0
         },
         {
-          "name": "WidgetMT:EnableMouseWheel",
+          "name": "WidgetMT:GetNumPoints",
           "startLine": 368,
           "endLine": 368,
           "local": 0
         },
         {
-          "name": "WidgetMT:EnableKeyboard",
+          "name": "WidgetMT:GetPoint",
           "startLine": 369,
-          "endLine": 369,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetPropagateKeyboardInput",
-          "startLine": 370,
-          "endLine": 370,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:RegisterForDrag",
-          "startLine": 371,
-          "endLine": 371,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:RegisterForClicks",
-          "startLine": 372,
-          "endLine": 372,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:IsMouseOver",
-          "startLine": 373,
           "endLine": 373,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetHitRectInsets",
+          "name": "WidgetMT:SetSize",
           "startLine": 374,
           "endLine": 374,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetClipsChildren",
+          "name": "WidgetMT:SetWidth",
           "startLine": 375,
           "endLine": 375,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetBackdrop",
+          "name": "WidgetMT:SetHeight",
           "startLine": 376,
           "endLine": 376,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetBackdropColor",
+          "name": "WidgetMT:GetWidth",
           "startLine": 377,
           "endLine": 377,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetBackdropBorderColor",
+          "name": "WidgetMT:GetHeight",
           "startLine": 378,
           "endLine": 378,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetAttribute",
+          "name": "WidgetMT:GetSize",
           "startLine": 379,
           "endLine": 379,
           "local": 0
         },
         {
-          "name": "WidgetMT:GetAttribute",
+          "name": "WidgetMT:GetLeft",
           "startLine": 380,
           "endLine": 380,
           "local": 0
         },
         {
-          "name": "WidgetMT:IsProtected",
+          "name": "WidgetMT:GetRight",
           "startLine": 381,
           "endLine": 381,
           "local": 0
         },
         {
-          "name": "WidgetMT:Enable",
+          "name": "WidgetMT:GetTop",
           "startLine": 382,
           "endLine": 382,
           "local": 0
         },
         {
-          "name": "WidgetMT:Disable",
+          "name": "WidgetMT:GetBottom",
           "startLine": 383,
           "endLine": 383,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetEnabled",
+          "name": "WidgetMT:GetCenter",
           "startLine": 384,
           "endLine": 384,
           "local": 0
         },
         {
-          "name": "WidgetMT:IsEnabled",
+          "name": "WidgetMT:GetRect",
           "startLine": 385,
           "endLine": 385,
           "local": 0
         },
         {
-          "name": "WidgetMT:Click",
+          "name": "WidgetMT:SetScale",
           "startLine": 386,
+          "endLine": 386,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:GetScale",
+          "startLine": 387,
+          "endLine": 387,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:GetEffectiveScale",
+          "startLine": 388,
+          "endLine": 388,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetAlpha",
+          "startLine": 389,
+          "endLine": 389,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:GetAlpha",
+          "startLine": 390,
           "endLine": 390,
           "local": 0
         },
         {
-          "name": "WidgetMT:GetChildren",
+          "name": "WidgetMT:SetFrameStrata",
           "startLine": 391,
           "endLine": 391,
           "local": 0
         },
         {
-          "name": "WidgetMT:GetNumChildren",
+          "name": "WidgetMT:GetFrameStrata",
           "startLine": 392,
           "endLine": 392,
           "local": 0
         },
         {
-          "name": "WidgetMT:GetRegions",
+          "name": "WidgetMT:SetFrameLevel",
           "startLine": 393,
           "endLine": 393,
           "local": 0
         },
         {
-          "name": "WidgetMT:GetNumRegions",
+          "name": "WidgetMT:GetFrameLevel",
           "startLine": 394,
+          "endLine": 394,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetToplevel",
+          "startLine": 395,
+          "endLine": 395,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetClampedToScreen",
+          "startLine": 396,
           "endLine": 396,
           "local": 0
         },
         {
-          "name": "WidgetMT:RegisterEvent",
+          "name": "WidgetMT:SetMovable",
           "startLine": 397,
+          "endLine": 397,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:IsMovable",
+          "startLine": 398,
+          "endLine": 398,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetResizable",
+          "startLine": 399,
+          "endLine": 399,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetResizeBounds",
+          "startLine": 400,
+          "endLine": 400,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetMinResize",
+          "startLine": 401,
+          "endLine": 401,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetMaxResize",
+          "startLine": 402,
           "endLine": 402,
           "local": 0
         },
         {
-          "name": "WidgetMT:UnregisterEvent",
+          "name": "WidgetMT:StartMoving",
           "startLine": 403,
+          "endLine": 403,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:StopMovingOrSizing",
+          "startLine": 404,
+          "endLine": 404,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:StartSizing",
+          "startLine": 405,
+          "endLine": 405,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:EnableMouse",
+          "startLine": 406,
           "endLine": 406,
           "local": 0
         },
         {
-          "name": "WidgetMT:UnregisterAllEvents",
+          "name": "WidgetMT:EnableMouseWheel",
           "startLine": 407,
+          "endLine": 407,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:EnableKeyboard",
+          "startLine": 408,
+          "endLine": 408,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetPropagateKeyboardInput",
+          "startLine": 409,
+          "endLine": 409,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:RegisterForDrag",
+          "startLine": 410,
+          "endLine": 410,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:RegisterForClicks",
+          "startLine": 411,
+          "endLine": 411,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:IsMouseOver",
+          "startLine": 412,
           "endLine": 412,
           "local": 0
         },
         {
-          "name": "WidgetMT:IsEventRegistered",
+          "name": "WidgetMT:SetHitRectInsets",
           "startLine": 413,
           "endLine": 413,
           "local": 0
         },
         {
-          "name": "WidgetMT:RegisterUnitEvent",
+          "name": "WidgetMT:SetClipsChildren",
           "startLine": 414,
+          "endLine": 414,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetBackdrop",
+          "startLine": 415,
+          "endLine": 415,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetBackdropColor",
+          "startLine": 416,
           "endLine": 416,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetScript",
+          "name": "WidgetMT:SetBackdropBorderColor",
           "startLine": 417,
+          "endLine": 417,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetAttribute",
+          "startLine": 418,
+          "endLine": 418,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:GetAttribute",
+          "startLine": 419,
+          "endLine": 419,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:IsProtected",
+          "startLine": 420,
+          "endLine": 420,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:Enable",
+          "startLine": 421,
+          "endLine": 421,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:Disable",
+          "startLine": 422,
+          "endLine": 422,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetEnabled",
+          "startLine": 423,
+          "endLine": 423,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:IsEnabled",
+          "startLine": 424,
+          "endLine": 424,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:Click",
+          "startLine": 425,
           "endLine": 429,
           "local": 0
         },
         {
-          "name": "WidgetMT:GetScript",
+          "name": "WidgetMT:GetChildren",
           "startLine": 430,
           "endLine": 430,
           "local": 0
         },
         {
-          "name": "WidgetMT:HasScript",
+          "name": "WidgetMT:GetNumChildren",
           "startLine": 431,
           "endLine": 431,
           "local": 0
         },
         {
-          "name": "WidgetMT:HookScript",
+          "name": "WidgetMT:GetRegions",
           "startLine": 432,
-          "endLine": 450,
+          "endLine": 432,
           "local": 0
         },
         {
-          "name": "WidgetMT:_FireScript",
-          "startLine": 451,
-          "endLine": 460,
+          "name": "WidgetMT:GetNumRegions",
+          "startLine": 433,
+          "endLine": 435,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetTexture",
-          "startLine": 461,
-          "endLine": 461,
+          "name": "WidgetMT:RegisterEvent",
+          "startLine": 436,
+          "endLine": 441,
           "local": 0
         },
         {
-          "name": "WidgetMT:GetTexture",
-          "startLine": 462,
-          "endLine": 462,
+          "name": "WidgetMT:UnregisterEvent",
+          "startLine": 442,
+          "endLine": 445,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetColorTexture",
-          "startLine": 463,
-          "endLine": 463,
+          "name": "WidgetMT:UnregisterAllEvents",
+          "startLine": 446,
+          "endLine": 451,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetVertexColor",
-          "startLine": 464,
-          "endLine": 464,
+          "name": "WidgetMT:IsEventRegistered",
+          "startLine": 452,
+          "endLine": 452,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetTexCoord",
-          "startLine": 465,
-          "endLine": 465,
+          "name": "WidgetMT:RegisterUnitEvent",
+          "startLine": 453,
+          "endLine": 455,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetBlendMode",
-          "startLine": 466,
-          "endLine": 466,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetRotation",
-          "startLine": 467,
-          "endLine": 467,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetDesaturated",
-          "startLine": 468,
+          "name": "WidgetMT:SetScript",
+          "startLine": 456,
           "endLine": 468,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetMask",
+          "name": "WidgetMT:GetScript",
           "startLine": 469,
           "endLine": 469,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetDrawLayer",
+          "name": "WidgetMT:HasScript",
           "startLine": 470,
           "endLine": 470,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetGradient",
+          "name": "WidgetMT:HookScript",
           "startLine": 471,
-          "endLine": 471,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetGradientAlpha",
-          "startLine": 472,
-          "endLine": 472,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetAtlas",
-          "startLine": 473,
-          "endLine": 474,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetText",
-          "startLine": 475,
-          "endLine": 475,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:GetText",
-          "startLine": 476,
-          "endLine": 476,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetFormattedText",
-          "startLine": 477,
-          "endLine": 477,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetTextColor",
-          "startLine": 478,
-          "endLine": 478,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:GetTextColor",
-          "startLine": 479,
-          "endLine": 479,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetFont",
-          "startLine": 480,
-          "endLine": 480,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:GetFont",
-          "startLine": 481,
-          "endLine": 481,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetFontObject",
-          "startLine": 482,
-          "endLine": 482,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:GetFontObject",
-          "startLine": 483,
-          "endLine": 483,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:GetFontString",
-          "startLine": 484,
-          "endLine": 487,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetNormalFontObject",
-          "startLine": 488,
-          "endLine": 488,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetHighlightFontObject",
-          "startLine": 489,
           "endLine": 489,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetDisabledFontObject",
+          "name": "WidgetMT:_FireScript",
           "startLine": 490,
-          "endLine": 490,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetJustifyH",
-          "startLine": 491,
-          "endLine": 491,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetJustifyV",
-          "startLine": 492,
-          "endLine": 492,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetWordWrap",
-          "startLine": 493,
-          "endLine": 493,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetNonSpaceWrap",
-          "startLine": 494,
-          "endLine": 494,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetMaxLines",
-          "startLine": 495,
-          "endLine": 495,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetShadowOffset",
-          "startLine": 496,
-          "endLine": 496,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetShadowColor",
-          "startLine": 497,
-          "endLine": 497,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:GetStringWidth",
-          "startLine": 498,
-          "endLine": 498,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:GetStringHeight",
-          "startLine": 499,
           "endLine": 499,
           "local": 0
         },
         {
-          "name": "WidgetMT:GetTextWidth",
+          "name": "WidgetMT:SetTexture",
           "startLine": 500,
           "endLine": 500,
           "local": 0
         },
         {
-          "name": "WidgetMT:GetTextHeight",
+          "name": "WidgetMT:GetTexture",
           "startLine": 501,
+          "endLine": 501,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetColorTexture",
+          "startLine": 502,
           "endLine": 502,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetNormalTexture",
+          "name": "WidgetMT:SetVertexColor",
           "startLine": 503,
           "endLine": 503,
           "local": 0
         },
         {
-          "name": "WidgetMT:GetNormalTexture",
+          "name": "WidgetMT:SetTexCoord",
           "startLine": 504,
+          "endLine": 504,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetBlendMode",
+          "startLine": 505,
+          "endLine": 505,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetRotation",
+          "startLine": 506,
+          "endLine": 506,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetDesaturated",
+          "startLine": 507,
           "endLine": 507,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetPushedTexture",
+          "name": "WidgetMT:SetMask",
           "startLine": 508,
           "endLine": 508,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetHighlightTexture",
+          "name": "WidgetMT:SetDrawLayer",
           "startLine": 509,
           "endLine": 509,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetDisabledTexture",
+          "name": "WidgetMT:SetGradient",
           "startLine": 510,
           "endLine": 510,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetCheckedTexture",
+          "name": "WidgetMT:SetGradientAlpha",
           "startLine": 511,
           "endLine": 511,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetChecked",
+          "name": "WidgetMT:SetAtlas",
           "startLine": 512,
-          "endLine": 512,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:GetChecked",
-          "startLine": 513,
           "endLine": 513,
           "local": 0
         },
         {
-          "name": "WidgetMT:LockHighlight",
+          "name": "WidgetMT:SetText",
           "startLine": 514,
           "endLine": 514,
           "local": 0
         },
         {
-          "name": "WidgetMT:UnlockHighlight",
+          "name": "WidgetMT:GetText",
           "startLine": 515,
           "endLine": 515,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetButtonState",
+          "name": "WidgetMT:SetFormattedText",
           "startLine": 516,
+          "endLine": 516,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetTextColor",
+          "startLine": 517,
           "endLine": 517,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetAutoFocus",
+          "name": "WidgetMT:GetTextColor",
           "startLine": 518,
           "endLine": 518,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetMultiLine",
+          "name": "WidgetMT:SetFont",
           "startLine": 519,
           "endLine": 519,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetNumeric",
+          "name": "WidgetMT:GetFont",
           "startLine": 520,
           "endLine": 520,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetMaxLetters",
+          "name": "WidgetMT:SetFontObject",
           "startLine": 521,
           "endLine": 521,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetCursorPosition",
+          "name": "WidgetMT:GetFontObject",
           "startLine": 522,
           "endLine": 522,
           "local": 0
         },
         {
-          "name": "WidgetMT:GetCursorPosition",
+          "name": "WidgetMT:GetFontString",
           "startLine": 523,
-          "endLine": 523,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:HighlightText",
-          "startLine": 524,
-          "endLine": 524,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:ClearFocus",
-          "startLine": 525,
-          "endLine": 525,
-          "local": 0
-        },
-        {
-          "name": "WidgetMT:SetFocus",
-          "startLine": 526,
           "endLine": 526,
           "local": 0
         },
         {
-          "name": "WidgetMT:HasFocus",
+          "name": "WidgetMT:SetNormalFontObject",
           "startLine": 527,
           "endLine": 527,
           "local": 0
         },
         {
-          "name": "WidgetMT:Insert",
+          "name": "WidgetMT:SetHighlightFontObject",
           "startLine": 528,
           "endLine": 528,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetTextInsets",
+          "name": "WidgetMT:SetDisabledFontObject",
           "startLine": 529,
           "endLine": 529,
           "local": 0
         },
         {
-          "name": "WidgetMT:GetNumber",
+          "name": "WidgetMT:SetJustifyH",
           "startLine": 530,
           "endLine": 530,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetNumber",
+          "name": "WidgetMT:SetJustifyV",
           "startLine": 531,
+          "endLine": 531,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetWordWrap",
+          "startLine": 532,
           "endLine": 532,
           "local": 0
         },
         {
-          "name": "WidgetMT:SetScrollChild",
+          "name": "WidgetMT:SetNonSpaceWrap",
           "startLine": 533,
           "endLine": 533,
           "local": 0
         },
         {
-          "name": "WidgetMT:GetScrollChild",
+          "name": "WidgetMT:SetMaxLines",
           "startLine": 534,
           "endLine": 534,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetShadowOffset",
+          "startLine": 535,
+          "endLine": 535,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetShadowColor",
+          "startLine": 536,
+          "endLine": 536,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:GetStringWidth",
+          "startLine": 537,
+          "endLine": 537,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:GetStringHeight",
+          "startLine": 538,
+          "endLine": 538,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:GetTextWidth",
+          "startLine": 539,
+          "endLine": 539,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:GetTextHeight",
+          "startLine": 540,
+          "endLine": 541,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetNormalTexture",
+          "startLine": 542,
+          "endLine": 542,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:GetNormalTexture",
+          "startLine": 543,
+          "endLine": 546,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetPushedTexture",
+          "startLine": 547,
+          "endLine": 547,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetHighlightTexture",
+          "startLine": 548,
+          "endLine": 548,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetDisabledTexture",
+          "startLine": 549,
+          "endLine": 549,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetCheckedTexture",
+          "startLine": 550,
+          "endLine": 550,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetChecked",
+          "startLine": 551,
+          "endLine": 551,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:GetChecked",
+          "startLine": 552,
+          "endLine": 552,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:LockHighlight",
+          "startLine": 553,
+          "endLine": 553,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:UnlockHighlight",
+          "startLine": 554,
+          "endLine": 554,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetButtonState",
+          "startLine": 555,
+          "endLine": 556,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetAutoFocus",
+          "startLine": 557,
+          "endLine": 557,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetMultiLine",
+          "startLine": 558,
+          "endLine": 558,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetNumeric",
+          "startLine": 559,
+          "endLine": 559,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetMaxLetters",
+          "startLine": 560,
+          "endLine": 560,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetCursorPosition",
+          "startLine": 561,
+          "endLine": 561,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:GetCursorPosition",
+          "startLine": 562,
+          "endLine": 562,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:HighlightText",
+          "startLine": 563,
+          "endLine": 563,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:ClearFocus",
+          "startLine": 564,
+          "endLine": 564,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:SetFocus",
+          "startLine": 565,
+          "endLine": 565,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:HasFocus",
+          "startLine": 566,
+          "endLine": 566,
+          "local": 0
+        },
+        {
+          "name": "WidgetMT:Insert",
+          "startLine": 567,
+          "endLine": 567,
           "local": 0
         }
       ]
