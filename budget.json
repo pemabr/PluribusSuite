@@ -1,31 +1,49 @@
 {
   "version": 1,
-  "pacificDay": "2026-12-07",
-  "updatedAt": "2026-12-07T16:59:46.674Z",
+  "pacificDay": "2026-12-08",
+  "updatedAt": "2026-12-08T11:19:59.768Z",
   "models": {
     "gemini-3.1-flash-lite": {
-      "requestsToday": 47,
-      "promptTokensToday": 1184343,
-      "outputTokensToday": 19002,
-      "thoughtTokensToday": 276057,
-      "totalTokensToday": 1479402,
-      "recentCalls": [],
+      "requestsToday": 39,
+      "promptTokensToday": 1260247,
+      "outputTokensToday": 14750,
+      "thoughtTokensToday": 256443,
+      "totalTokensToday": 1531440,
+      "recentCalls": [
+        {
+          "ts": 1796728750252,
+          "tokens": 51903
+        },
+        {
+          "ts": 1796728776245,
+          "tokens": 62909
+        },
+        {
+          "ts": 1796728797246,
+          "tokens": 62815
+        }
+      ],
       "cooldownUntil": 0,
-      "dailyExhausted": false,
+      "dailyExhausted": true,
       "observedDailyCap": null,
       "lastError": null
     },
     "gemini-4-hydrogen": {
-      "requestsToday": 4,
-      "promptTokensToday": 123458,
-      "outputTokensToday": 2854,
-      "thoughtTokensToday": 20238,
-      "totalTokensToday": 146550,
-      "recentCalls": [],
+      "requestsToday": 3,
+      "promptTokensToday": 91940,
+      "outputTokensToday": 2584,
+      "thoughtTokensToday": 16232,
+      "totalTokensToday": 110756,
+      "recentCalls": [
+        {
+          "ts": 1796727520527,
+          "tokens": 38646
+        }
+      ],
       "cooldownUntil": 0,
-      "dailyExhausted": true,
+      "dailyExhausted": false,
       "observedDailyCap": 4,
-      "lastError": "{\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: "
+      "lastError": null
     }
   },
   "history": [
@@ -60,12 +78,28 @@
           "observedDailyCap": null
         }
       }
+    },
+    {
+      "pacificDay": "2026-12-07",
+      "auditRuns": 33,
+      "models": {
+        "gemini-3.1-flash-lite": {
+          "requests": 47,
+          "tokens": 1479402,
+          "observedDailyCap": null
+        },
+        "gemini-4-hydrogen": {
+          "requests": 4,
+          "tokens": 146550,
+          "observedDailyCap": 4
+        }
+      }
     }
   ],
-  "runsToday": 33,
-  "auditRunsToday": 33,
+  "runsToday": 28,
+  "auditRunsToday": 28,
   "auditCursor": 21,
-  "auditSlotCursor": 2,
+  "auditSlotCursor": 32,
   "auditFileCursors": {
     "PluribusCore:bugs": 7,
     "PluribusDB:performance": 0,
@@ -75,30 +109,31 @@
     "PluribusHealer:enhancements": 0,
     "PluribusInventory:bugs": 4,
     "PluribusLoot:performance": 0,
-    "PluribusNavigation:enhancements": 5,
-    "PluribusRaid:bugs": 4,
+    "PluribusNavigation:enhancements": 2,
+    "PluribusRaid:bugs": 1,
     "PluribusTooltips:performance": 0,
-    "WholeSuite:enhancements": 1,
-    "PluribusCore:performance": 4,
-    "PluribusDB:enhancements": 7,
+    "WholeSuite:enhancements": 2,
+    "PluribusCore:performance": 6,
+    "PluribusDB:enhancements": 0,
     "PluribusEconomy:bugs": 0,
     "PluribusGear:performance": 0,
     "PluribusGuild:enhancements": 0,
     "PluribusHealer:bugs": 0,
-    "PluribusInventory:performance": 4,
+    "PluribusInventory:performance": 0,
     "PluribusLoot:enhancements": 0,
-    "PluribusNavigation:bugs": 5,
-    "PluribusRaid:performance": 4,
+    "PluribusNavigation:bugs": 2,
+    "PluribusRaid:performance": 1,
     "PluribusTooltips:enhancements": 0,
-    "WholeSuite:bugs": 1,
-    "PluribusCore:enhancements": 4,
+    "WholeSuite:bugs": 2,
+    "PluribusCore:enhancements": 6,
     "PluribusEconomy:performance": 0,
     "PluribusGear:enhancements": 0,
     "PluribusHealer:performance": 0,
-    "PluribusInventory:enhancements": 4,
+    "PluribusInventory:enhancements": 0,
     "PluribusLoot:bugs": 0,
     "PluribusNavigation:performance": 5,
-    "PluribusRaid:enhancements": 4
+    "PluribusRaid:enhancements": 4,
+    "PluribusDB:bugs": 7
   },
-  "lastAuditRunAt": "2026-12-07T16:59:46.671Z"
+  "lastAuditRunAt": "2026-12-08T11:19:59.762Z"
 }
