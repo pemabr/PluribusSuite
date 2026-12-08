@@ -183,6 +183,46 @@ local function GetAllBankBagIDs()
 	return ids
 end
 
+local function ScanAllBagCounts()
+	local counts = {}
+	for bag = 0, 4 do
+		local slots = GetBagNumSlots(bag)
+		for slot = 1, slots do
+			local id, count = GetBagItemData(bag, slot)
+			if id then
+				counts[id] = (counts[id] or 0) + (tonumber(count) or 1)
+			end
+		end
+	end
+	return counts
+end
+
+local function ScanAllBankCountsLiveOrCached(items)
+	local counts = {}
+	if PluribusHiveRestocker.bankOpen then
+		for _, bag in ipairs(GetAllBankBagIDs()) do
+			local slots = GetBagNumSlots(bag)
+			for slot = 1, slots do
+				local id, count = GetBagItemData(bag, slot)
+				if id then
+					counts[id] = (counts[id] or 0) + (tonumber(count) or 1)
+				end
+			end
+		end
+		return counts
+	end
+	if _G.PluribusHiveInventory and _G.PluribusHiveInventory.GetItemCounts and type(items) == "table" then
+		for _, rule in ipairs(items) do
+			local id = rule and rule.itemID
+			if id and counts[id] == nil then
+				local c = _G.PluribusHiveInventory:GetItemCounts(id)
+				counts[id] = (c and tonumber(c.selfBank)) or 0
+			end
+		end
+	end
+	return counts
+end
+
 local function CountItemInBags(itemID)
 	local total = 0
 	for bag = 0, 4 do
@@ -572,6 +612,35 @@ end
 -- ============================================================================
 -- AUTOMATED BANK WITHDRAW & OVERSTOCK DEPOSIT ENGINE (Exact Stack Splitting!)
 -- ============================================================================
+local function ScheduleBankPumpStep(delay, fn)
+	if _G.PluribusCore and _G.PluribusCore.After then
+		_G.PluribusCore:After(delay, fn)
+		return
+	end
+	if C_Timer and C_Timer.After then
+		C_Timer.After(delay, fn)
+		return
+	end
+	if CreateFrame then
+		local tf = PluribusHiveRestocker._bankPumpTimerFrame
+		if not tf then
+			tf = CreateFrame("Frame")
+			PluribusHiveRestocker._bankPumpTimerFrame = tf
+		end
+		local elapsedTotal = 0
+		tf:SetScript("OnUpdate", function(selfF, elapsed)
+			elapsedTotal = elapsedTotal + (elapsed or 0)
+			if elapsedTotal >= delay then
+				selfF:SetScript("OnUpdate", nil)
+				fn()
+			end
+		end)
+		return
+	end
+	-- Headless fallback with no timer API or frame engine: halt gracefully instead of unbounded recursion
+	PluribusHiveRestocker._bankPumpActive = false
+end
+
 function PluribusHiveRestocker:PumpBankQueue()
 	if self._bankPumpActive then return end
 	if not self.bankOpen or #self._bankMoveQueue == 0 then
@@ -584,6 +653,9 @@ function PluribusHiveRestocker:PumpBankQueue()
 		if not PluribusHiveRestocker.bankOpen or #PluribusHiveRestocker._bankMoveQueue == 0 then
 			PluribusHiveRestocker._bankPumpActive = false
 			PluribusHiveRestocker._bankMoveQueue = {}
+			if PluribusHiveRestocker._bankPumpTimerFrame then
+				PluribusHiveRestocker._bankPumpTimerFrame:SetScript("OnUpdate", nil)
+			end
 			PluribusHiveRestocker:RefreshUI()
 			return
 		end
@@ -604,11 +676,13 @@ function PluribusHiveRestocker:PumpBankQueue()
 				end
 			end
 		end
-		if C_Timer and C_Timer.After then
-			C_Timer.After(0.18, Step)
-		else
-			Step()
+		if #PluribusHiveRestocker._bankMoveQueue == 0 or not PluribusHiveRestocker.bankOpen then
+			PluribusHiveRestocker._bankPumpActive = false
+			PluribusHiveRestocker._bankMoveQueue = {}
+			PluribusHiveRestocker:RefreshUI()
+			return
 		end
+		ScheduleBankPumpStep(0.18, Step)
 	end
 	Step()
 end
@@ -985,6 +1059,9 @@ local function RenderRestockerTab(c, w)
 		return y - 84
 	end
 
+	local bagCounts = ScanAllBagCounts()
+	local bankCounts = ScanAllBankCountsLiveOrCached(items)
+
 	for idx, rule in ipairs(items) do
 		local row = UI:CreateListRow(c, w, 38, idx, nil)
 		row:SetPoint("TOPLEFT", c, "TOPLEFT", 0, y)
@@ -1002,8 +1079,8 @@ local function RenderRestockerTab(c, w)
 		tex:SetTexture(icon)
 		tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
-		local inBags = CountItemInBags(rule.itemID)
-		local inBank = CountItemInBankLiveOrCached(rule.itemID)
+		local inBags = bagCounts[rule.itemID] or 0
+		local inBank = bankCounts[rule.itemID] or 0
 		local okCol = (inBags >= (rule.amount or 1)) and "|cff4ade80" or "|cfffbbf24"
 
 		local nLbl = UI:CreateLabel(row, tostring(name):sub(1, 30), 0.95, 0.97, 1, "GameFontNormal")

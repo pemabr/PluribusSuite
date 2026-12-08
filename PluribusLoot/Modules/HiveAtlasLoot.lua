@@ -78,7 +78,12 @@ local function GetItemDisplayData(itemID, fallbackName, fallbackQuality)
 	if not cached then
 		name = fallbackName or ("Item #" .. tostring(itemID))
 		if itemID > 0 then
-			PluribusHiveAtlasLoot._pendingItemIDs[itemID] = true
+			if not PluribusHiveAtlasLoot._pendingItemIDs[itemID] then
+				PluribusHiveAtlasLoot._pendingItemIDs[itemID] = 1
+			end
+			if PluribusHiveAtlasLoot.EnsurePendingPoll then
+				PluribusHiveAtlasLoot:EnsurePendingPoll()
+			end
 		end
 	end
 	quality = tonumber(quality) or tonumber(fallbackQuality) or 3
@@ -127,6 +132,24 @@ end
 -- ============================================================================
 -- PERSISTENT DATABASE & MULTI-LIST WISHLISTS
 -- ============================================================================
+local function SyncWishlistOrder(db)
+	local seen = {}
+	local cleanOrder = {}
+	for _, wid in ipairs(db.wishlistOrder) do
+		if db.wishlists[wid] and not seen[wid] then
+			seen[wid] = true
+			table.insert(cleanOrder, wid)
+		end
+	end
+	for wid in pairs(db.wishlists) do
+		if not seen[wid] then
+			seen[wid] = true
+			table.insert(cleanOrder, wid)
+		end
+	end
+	db.wishlistOrder = cleanOrder
+end
+
 function PluribusHiveAtlasLoot:GetDB()
 	local root
 	if _G.PluribusHive and _G.PluribusHive.GetDB then
@@ -146,6 +169,7 @@ function PluribusHiveAtlasLoot:GetDB()
 	if db.prefs.wishlistLootAlert == nil then db.prefs.wishlistLootAlert = true end
 
 	db.wishlists = db.wishlists or {}
+	local needsSync = (self._syncedWishlistDB ~= db) or (type(db.wishlistOrder) ~= "table") or (#db.wishlistOrder == 0)
 	db.wishlistOrder = db.wishlistOrder or {}
 	if not db.wishlists["default"] then
 		db.wishlists["default"] = {
@@ -154,23 +178,12 @@ function PluribusHiveAtlasLoot:GetDB()
 			items = {},
 		}
 		table.insert(db.wishlistOrder, 1, "default")
+		needsSync = true
 	end
-	-- Ensure wishlistOrder stays in sync
-	local seen = {}
-	local cleanOrder = {}
-	for _, wid in ipairs(db.wishlistOrder) do
-		if db.wishlists[wid] and not seen[wid] then
-			seen[wid] = true
-			table.insert(cleanOrder, wid)
-		end
+	if needsSync then
+		SyncWishlistOrder(db)
+		self._syncedWishlistDB = db
 	end
-	for wid in pairs(db.wishlists) do
-		if not seen[wid] then
-			seen[wid] = true
-			table.insert(cleanOrder, wid)
-		end
-	end
-	db.wishlistOrder = cleanOrder
 	if not db.activeWishlistId or not db.wishlists[db.activeWishlistId] then
 		db.activeWishlistId = db.wishlistOrder[1] or "default"
 	end
@@ -993,16 +1006,26 @@ function PluribusHiveAtlasLoot:CreateFrame()
 		})
 	end
 
-	-- Live GET_ITEM_INFO_RECEIVED debounced refresh so uncached names/icons populate cleanly
-	f:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+	-- Live GET_ITEM_INFO_RECEIVED debounced refresh (guarded for legacy clients) + throttled poll fallback
+	pcall(f.RegisterEvent, f, "GET_ITEM_INFO_RECEIVED")
 	f:SetScript("OnEvent", function(selfF, ev, arg1)
 		if ev == "GET_ITEM_INFO_RECEIVED" and selfF:IsVisible() then
 			local id = tonumber(arg1)
 			if id and PluribusHiveAtlasLoot._pendingItemIDs[id] then
 				PluribusHiveAtlasLoot._pendingItemIDs[id] = nil
+				if next(PluribusHiveAtlasLoot._pendingItemIDs) == nil and selfF.SetScript then
+					selfF:SetScript("OnUpdate", nil)
+				end
 				if not PluribusHiveAtlasLoot._refreshTimer then
 					PluribusHiveAtlasLoot._refreshTimer = true
-					if C_Timer and C_Timer.After then
+					if _G.PluribusCore and _G.PluribusCore.After then
+						_G.PluribusCore:After(0.25, function()
+							PluribusHiveAtlasLoot._refreshTimer = false
+							if selfF:IsVisible() then
+								PluribusHiveAtlasLoot:RefreshUI()
+							end
+						end)
+					elseif C_Timer and C_Timer.After then
 						C_Timer.After(0.25, function()
 							PluribusHiveAtlasLoot._refreshTimer = false
 							if selfF:IsVisible() then
@@ -1017,9 +1040,72 @@ function PluribusHiveAtlasLoot:CreateFrame()
 			end
 		end
 	end)
+	if f.HookScript then
+		pcall(f.HookScript, f, "OnHide", function(selfF)
+			if selfF.SetScript then
+				selfF:SetScript("OnUpdate", nil)
+			end
+		end)
+		pcall(f.HookScript, f, "OnShow", function()
+			PluribusHiveAtlasLoot:EnsurePendingPoll()
+		end)
+	end
 
 	self.frame = f
 	return f
+end
+
+function PluribusHiveAtlasLoot:EnsurePendingPoll()
+	local f = self.frame
+	if not f or not f.SetScript or not f:IsVisible() then return end
+	if next(self._pendingItemIDs) == nil then
+		f:SetScript("OnUpdate", nil)
+		return
+	end
+	if f.GetScript and f:GetScript("OnUpdate") then return end
+	local elapsedAcc = 0
+	f:SetScript("OnUpdate", function(selfF, dt)
+		elapsedAcc = elapsedAcc + (dt or 0)
+		if elapsedAcc < 0.35 then return end
+		elapsedAcc = 0
+		if not selfF:IsVisible() or next(PluribusHiveAtlasLoot._pendingItemIDs) == nil then
+			selfF:SetScript("OnUpdate", nil)
+			return
+		end
+		local resolvedAny = false
+		local toClear = {}
+		for id, tries in pairs(PluribusHiveAtlasLoot._pendingItemIDs) do
+			local n
+			if _G.PluribusUtils and _G.PluribusUtils.GetItemInfo then
+				n = _G.PluribusUtils:GetItemInfo(id)
+			elseif GetItemInfo then
+				n = GetItemInfo(id)
+			elseif C_Item and C_Item.GetItemInfo then
+				local ok, cn = pcall(C_Item.GetItemInfo, id)
+				if ok then n = cn end
+			end
+			if n and n ~= "" then
+				toClear[id] = true
+				resolvedAny = true
+			else
+				local nextTries = (tonumber(tries) or 1) + 1
+				if nextTries > 10 then
+					toClear[id] = true
+				else
+					PluribusHiveAtlasLoot._pendingItemIDs[id] = nextTries
+				end
+			end
+		end
+		for id in pairs(toClear) do
+			PluribusHiveAtlasLoot._pendingItemIDs[id] = nil
+		end
+		if next(PluribusHiveAtlasLoot._pendingItemIDs) == nil then
+			selfF:SetScript("OnUpdate", nil)
+		end
+		if resolvedAny and selfF:IsVisible() then
+			PluribusHiveAtlasLoot:RefreshUI()
+		end
+	end)
 end
 
 function PluribusHiveAtlasLoot:StepPage(delta)

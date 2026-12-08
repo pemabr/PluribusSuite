@@ -320,7 +320,7 @@ function PluribusHiveProfessions:GetReagentUnitPrice(itemID)
 end
 
 -- Calculate live craft profit for an open TradeSkill row (includes 5% AH cut + vendor reagent fallback!)
-function PluribusHiveProfessions:CalculateRecipeProfit(skillIndex)
+function PluribusHiveProfessions:CalculateRecipeProfit(skillIndex, skipReagents)
 	if not skillIndex or not GetTradeSkillInfo then return nil end
 	local skillName, skillType = GetTradeSkillInfo(skillIndex)
 	if not skillName or skillType == "header" or skillType == "subheader" then return nil end
@@ -338,13 +338,17 @@ function PluribusHiveProfessions:CalculateRecipeProfit(skillIndex)
 	local sellEach = sellInfo and sellInfo.copper or nil
 	local sellTotal = sellEach and (sellEach * minMade) or nil
 
-	local reagents = {}
+	local reagents = (not skipReagents) and {} or nil
 	local matCost = 0
 	local missingMatCount = 0
 	local numReagents = (GetTradeSkillNumReagents and GetTradeSkillNumReagents(skillIndex)) or 0
 	for r = 1, numReagents do
 		local rLink = GetTradeSkillReagentItemLink and GetTradeSkillReagentItemLink(skillIndex, r)
-		local rName, _, reqCount, haveCount = GetTradeSkillReagentInfo and GetTradeSkillReagentInfo(skillIndex, r)
+		local rName, reqCount, haveCount
+		if GetTradeSkillReagentInfo then
+			local rn, _, rc, hc = GetTradeSkillReagentInfo(skillIndex, r)
+			rName, reqCount, haveCount = rn, rc, hc
+		end
 		local rID = rLink and PluribusUtils and PluribusUtils:GetItemIDFromHyperlink(rLink) or nil
 		local rCount = tonumber(reqCount) or 1
 		local unitCopper = self:GetReagentUnitPrice(rID)
@@ -353,14 +357,16 @@ function PluribusHiveProfessions:CalculateRecipeProfit(skillIndex)
 		else
 			missingMatCount = missingMatCount + 1
 		end
-		table.insert(reagents, {
-			itemID = rID,
-			name = rName or (rID and ("Item #" .. rID)) or "Reagent",
-			link = rLink,
-			count = rCount,
-			have = tonumber(haveCount) or 0,
-			unitCopper = unitCopper,
-		})
+		if reagents then
+			reagents[#reagents + 1] = {
+				itemID = rID,
+				name = rName or (rID and ("Item #" .. rID)) or "Reagent",
+				link = rLink,
+				count = rCount,
+				have = tonumber(haveCount) or 0,
+				unitCopper = unitCopper,
+			}
+		end
 	end
 
 	local profit = nil
@@ -447,7 +453,11 @@ function PluribusHiveProfessions:GetAllCraftProfits(searchQuery)
 					seen[key] = true
 					if q == "" or rec.name:lower():find(q, 1, true) or canon:lower():find(q, 1, true) then
 						local net, sellTotal, matCost = self:CalculateStoredRecipeProfit(rec)
-						local _, link = (rec.itemID and rec.itemID > 0) and PluribusUtils:GetItemInfo(rec.itemID) or nil, nil
+						local link = nil
+						if rec.itemID and rec.itemID > 0 and PluribusUtils and PluribusUtils.GetItemInfo then
+							local _, itemLink = PluribusUtils:GetItemInfo(rec.itemID)
+							link = itemLink
+						end
 						table.insert(out, {
 							name = rec.name,
 							prof = canon,
@@ -498,7 +508,7 @@ function PluribusHiveProfessions:UpdateNativeTradeSkillProfits()
 			end
 			local skillIdx = i + offset
 			if btn:IsShown() and skillIdx <= numSkills then
-				local info = self:CalculateRecipeProfit(skillIdx)
+				local info = self:CalculateRecipeProfit(skillIdx, true)
 				if info then
 					if info.profit ~= nil then
 						fs:SetText(self:FormatSignedGold(info.profit))
@@ -661,12 +671,15 @@ end
 function PluribusHiveProfessions:ScheduleTradeSkillScan(delay)
 	self._scanToken = (self._scanToken or 0) + 1
 	local myToken = self._scanToken
-	if C_Timer and C_Timer.After then
-		C_Timer.After(delay or 0.25, function()
-			if PluribusHiveProfessions._scanToken == myToken then
-				PluribusHiveProfessions:ScanOpenTradeSkill()
-			end
-		end)
+	local runScan = function()
+		if PluribusHiveProfessions._scanToken == myToken then
+			PluribusHiveProfessions:ScanOpenTradeSkill()
+		end
+	end
+	if _G.PluribusCore and _G.PluribusCore.After then
+		_G.PluribusCore:After(delay or 0.25, runScan)
+	elseif C_Timer and C_Timer.After then
+		C_Timer.After(delay or 0.25, runScan)
 	else
 		self:ScanOpenTradeSkill()
 	end
@@ -715,7 +728,11 @@ function PluribusHiveProfessions:ScanOpenTradeSkill(isRetry)
 				local reagents = {}
 				for r = 1, numReagents do
 					local link = GetTradeSkillReagentItemLink and GetTradeSkillReagentItemLink(i, r)
-					local _, _, reqCount = GetTradeSkillReagentInfo and GetTradeSkillReagentInfo(i, r)
+					local reqCount
+					if GetTradeSkillReagentInfo then
+						local _, _, rc = GetTradeSkillReagentInfo(i, r)
+						reqCount = rc
+					end
 					local itemID = link and PluribusUtils and PluribusUtils:GetItemIDFromHyperlink(link)
 					if itemID and itemID > 0 then
 						table.insert(reagents, { itemID, tonumber(reqCount) or 1 })
@@ -755,7 +772,11 @@ function PluribusHiveProfessions:ScanOpenTradeSkill(isRetry)
 				local reagents = {}
 				for r = 1, numReagents do
 					local link = GetCraftReagentItemLink and GetCraftReagentItemLink(i, r)
-					local _, _, reqCount = GetCraftReagentInfo and GetCraftReagentInfo(i, r)
+					local reqCount
+					if GetCraftReagentInfo then
+						local _, _, rc = GetCraftReagentInfo(i, r)
+						reqCount = rc
+					end
 					local itemID = link and PluribusUtils and PluribusUtils:GetItemIDFromHyperlink(link)
 					if itemID and itemID > 0 then
 						table.insert(reagents, { itemID, tonumber(reqCount) or 1 })

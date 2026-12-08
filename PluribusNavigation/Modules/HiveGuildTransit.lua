@@ -508,8 +508,30 @@ end
 function PluribusHiveGuildTransit:OpenWhisperPrompt(providerName, mode, destLabel)
 	if not providerName or providerName == "" then return false end
 	local msg = self:FormatWhisperRequest(providerName, mode, destLabel)
+	local fullCmd = "/w " .. tostring(providerName) .. " " .. msg
 	if _G.ChatFrame_OpenChat then
-		pcall(_G.ChatFrame_OpenChat, "/w " .. tostring(providerName) .. " " .. msg)
+		pcall(_G.ChatFrame_OpenChat, fullCmd)
+		return true
+	end
+	local editBox
+	if _G.ChatEdit_ChooseBoxForSend then
+		local ok, eb = pcall(_G.ChatEdit_ChooseBoxForSend)
+		if ok and eb then editBox = eb end
+	end
+	if not editBox and _G.DEFAULT_CHAT_FRAME and _G.DEFAULT_CHAT_FRAME.editBox then
+		editBox = _G.DEFAULT_CHAT_FRAME.editBox
+	end
+	if not editBox then
+		editBox = _G.ChatFrame1EditBox
+	end
+	if editBox and editBox.SetText then
+		if _G.ChatEdit_ActivateChat then
+			pcall(_G.ChatEdit_ActivateChat, editBox)
+		else
+			if editBox.Show then pcall(editBox.Show, editBox) end
+			if editBox.SetFocus then pcall(editBox.SetFocus, editBox) end
+		end
+		pcall(editBox.SetText, editBox, fullCmd)
 		return true
 	elseif _G.ChatFrame_SendTell then
 		pcall(_G.ChatFrame_SendTell, tostring(providerName))

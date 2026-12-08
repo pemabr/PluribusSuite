@@ -554,6 +554,17 @@ local function GetLowerCached(str)
 	return low
 end
 
+local function IsLegacyRankAura(a2, a3, a4)
+	if type(a2) ~= "string" then return false end
+	if a2:find("\\", 1, true) or a2:find("/", 1, true) then return false end
+	if type(a3) == "number" then return true end
+	if type(a3) == "string" and (a3:find("\\", 1, true) or a3:find("/", 1, true)) then return true end
+	if a2 == "" and type(a4) == "number" then return true end
+	local low = GetLowerCached(a2)
+	if low:find("rank", 1, true) or low:find("rang", 1, true) then return true end
+	return false
+end
+
 local function ScanUnitDebuff(unit, onlyDispellable)
 	if not unit or not UnitExists or not UnitExists(unit) then return nil end
 	local cfg = PluribusHealDecursive.config
@@ -571,9 +582,15 @@ local function ScanUnitDebuff(unit, onlyDispellable)
 			duration = SafeNum(aura.duration, 0)
 			expirationTime = SafeNum(aura.expirationTime, 0)
 		elseif UnitDebuff then
-			local n, ic, cnt, dType, dur, exp = UnitDebuff(unit, i)
-			if n == nil then break end
-			name = SafeStr(n, nil)
+			local a1, a2, a3, a4, a5, a6, a7 = UnitDebuff(unit, i)
+			if a1 == nil then break end
+			local ic, cnt, dType, dur, exp
+			if IsLegacyRankAura(a2, a3, a4) then
+				ic, cnt, dType, dur, exp = a3, a4, a5, a6, a7
+			else
+				ic, cnt, dType, dur, exp = a2, a3, a4, a5, a6
+			end
+			name = SafeStr(a1, nil)
 			icon = IsSecretVal(ic) and nil or ic
 			count = SafeNum(cnt, 0)
 			dispelType = SafeStr(dType, nil)
@@ -617,10 +634,22 @@ local function ScanUnitDebuff(unit, onlyDispellable)
 	return best
 end
 
+-- Reusable scratch pool for ScanUnitHoTsAndMissingBuff (zero per-call table allocations)
+local _scanHotPool = {
+	{ tag = "", rem = 0, r = 0, g = 0, b = 0 },
+	{ tag = "", rem = 0, r = 0, g = 0, b = 0 },
+	{ tag = "", rem = 0, r = 0, g = 0, b = 0 },
+}
+local _scanHotOut = {}
+local _hotPartsScratch = {}
+
 local function ScanUnitHoTsAndMissingBuff(unit, checkMissingBuff)
-	local found = {}
+	_scanHotOut[1] = nil
+	_scanHotOut[2] = nil
+	_scanHotOut[3] = nil
+	local foundCount = 0
 	local hasClassBuff = not checkMissingBuff
-	if not unit or not UnitExists or not UnitExists(unit) then return found, false end
+	if not unit or not UnitExists or not UnitExists(unit) then return _scanHotOut, false end
 	local now = GetTime()
 	local activeBuffDef = checkMissingBuff and PluribusHealDecursive:GetActiveClassBuffDef() or nil
 	local buffMatches = (activeBuffDef and activeBuffDef.match) or (checkMissingBuff and CLASS_RAID_BUFFS[PluribusHealDecursive:GetPlayerClass()]) or nil
@@ -635,9 +664,15 @@ local function ScanUnitHoTsAndMissingBuff(unit, checkMissingBuff)
 			expirationTime = SafeNum(aura.expirationTime, 0)
 			spellId = SafeNum(aura.spellId, nil)
 		elseif UnitBuff then
-			local n, _, _, _, _, exp, _, _, _, sid = UnitBuff(unit, i)
-			if n == nil then break end
-			name = SafeStr(n, nil)
+			local a1, a2, a3, a4, _, a6, a7, _, _, a10, a11 = UnitBuff(unit, i)
+			if a1 == nil then break end
+			local exp, sid
+			if IsLegacyRankAura(a2, a3, a4) then
+				exp, sid = a7, a11
+			else
+				exp, sid = a6, a10
+			end
+			name = SafeStr(a1, nil)
 			expirationTime = SafeNum(exp, 0)
 			spellId = SafeNum(sid, nil)
 		else
@@ -654,18 +689,25 @@ local function ScanUnitHoTsAndMissingBuff(unit, checkMissingBuff)
 					end
 				end
 			end
-			if #found < 3 then
+			if foundCount < 3 then
 				for _, h in ipairs(HOT_SPELLS) do
 					if (spellId and spellId == h.id) or name == h.en or name == h.de then
 						local rem = (expirationTime > now) and math.ceil(expirationTime - now) or 0
-						table.insert(found, { tag = h.tag, rem = rem, r = h.r, g = h.g, b = h.b })
+						foundCount = foundCount + 1
+						local slot = _scanHotPool[foundCount]
+						slot.tag = h.tag
+						slot.rem = rem
+						slot.r = h.r
+						slot.g = h.g
+						slot.b = h.b
+						_scanHotOut[foundCount] = slot
 						break
 					end
 				end
 			end
 		end
 	end
-	return found, (not hasClassBuff)
+	return _scanHotOut, (not hasClassBuff)
 end
 
 local NON_SPELL_BIND_ACTIONS = {
@@ -851,39 +893,39 @@ end
 -- ============================================================================
 local HEALER_CLASSES = { PRIEST = true, PALADIN = true, DRUID = true, SHAMAN = true }
 
+local function AddUnitEntry(entries, seenUnits, privateTanks, unit, subGroup, raidRole, isPet, specialTag)
+	if seenUnits[unit] then return end
+	seenUnits[unit] = true
+	local name = (UnitName and UnitName(unit)) or unit
+	local short = tostring(name):gsub("%-.+$", "")
+	local cls = "WARRIOR"
+	if UnitClass then
+		local _, c = UnitClass(unit)
+		if c then cls = c end
+	end
+	local isPrivTank = privateTanks[short:lower()] ~= nil
+	local assignedRole = (UnitGroupRolesAssigned and UnitGroupRolesAssigned(unit)) or nil
+	local isTank = (raidRole == "MAINTANK" or raidRole == "MAINASSIST" or assignedRole == "TANK" or isPrivTank)
+	local isHealer = (assignedRole == "HEALER") or (not isTank and not isPet and HEALER_CLASSES[cls])
+	local isSelf = (UnitIsUnit and UnitIsUnit(unit, "player")) or (unit == "player")
+	table.insert(entries, {
+		unit = unit,
+		name = short,
+		class = cls,
+		subGroup = subGroup or 1,
+		isTank = isTank,
+		isHealer = isHealer,
+		isPet = isPet == true,
+		isSelf = isSelf == true,
+		specialTag = specialTag,
+	})
+end
+
 local function BuildUnitEntries(cfg)
 	local entries = {}
 	local seenUnits = {}
 	local privateTanks = cfg.privateTanks or {}
 	local grpFilter = cfg.groupFilter or { true, true, true, true, true, true, true, true }
-
-	local function AddEntry(unit, subGroup, raidRole, isPet, specialTag)
-		if seenUnits[unit] then return end
-		seenUnits[unit] = true
-		local name = (UnitName and UnitName(unit)) or unit
-		local short = tostring(name):gsub("%-.+$", "")
-		local cls = "WARRIOR"
-		if UnitClass then
-			local _, c = UnitClass(unit)
-			if c then cls = c end
-		end
-		local isPrivTank = privateTanks[short:lower()] ~= nil
-		local assignedRole = (UnitGroupRolesAssigned and UnitGroupRolesAssigned(unit)) or nil
-		local isTank = (raidRole == "MAINTANK" or raidRole == "MAINASSIST" or assignedRole == "TANK" or isPrivTank)
-		local isHealer = (assignedRole == "HEALER") or (not isTank and not isPet and HEALER_CLASSES[cls])
-		local isSelf = (UnitIsUnit and UnitIsUnit(unit, "player")) or (unit == "player")
-		table.insert(entries, {
-			unit = unit,
-			name = short,
-			class = cls,
-			subGroup = subGroup or 1,
-			isTank = isTank,
-			isHealer = isHealer,
-			isPet = isPet == true,
-			isSelf = isSelf == true,
-			specialTag = specialTag,
-		})
-	end
 
 	local inRaid = (IsInRaid and IsInRaid()) or (GetNumRaidMembers and (GetNumRaidMembers() or 0) > 0)
 	local inParty = (IsInGroup and IsInGroup()) or (GetNumPartyMembers and (GetNumPartyMembers() or 0) > 0)
@@ -898,31 +940,31 @@ local function BuildUnitEntries(cfg)
 			end
 			subGroup = subGroup or 1
 			if grpFilter[subGroup] ~= false then
-				AddEntry(u, subGroup, role, false)
+				AddUnitEntry(entries, seenUnits, privateTanks, u, subGroup, role, false)
 				if cfg.showPets and UnitExists and UnitExists("raidpet" .. i) then
-					AddEntry("raidpet" .. i, subGroup, nil, true)
+					AddUnitEntry(entries, seenUnits, privateTanks, "raidpet" .. i, subGroup, nil, true)
 				end
 			end
 		end
 	elseif inParty then
-		AddEntry("player", 1, nil, false)
-		if cfg.showPets and UnitExists and UnitExists("pet") then AddEntry("pet", 1, nil, true) end
+		AddUnitEntry(entries, seenUnits, privateTanks, "player", 1, nil, false)
+		if cfg.showPets and UnitExists and UnitExists("pet") then AddUnitEntry(entries, seenUnits, privateTanks, "pet", 1, nil, true) end
 		for i = 1, 4 do
 			if UnitExists and UnitExists("party" .. i) then
-				AddEntry("party" .. i, 1, nil, false)
+				AddUnitEntry(entries, seenUnits, privateTanks, "party" .. i, 1, nil, false)
 				if cfg.showPets and UnitExists("partypet" .. i) then
-					AddEntry("partypet" .. i, 1, nil, true)
+					AddUnitEntry(entries, seenUnits, privateTanks, "partypet" .. i, 1, nil, true)
 				end
 			end
 		end
 	elseif cfg.showSolo then
-		AddEntry("player", 1, nil, false)
-		if cfg.showPets and UnitExists and UnitExists("pet") then AddEntry("pet", 1, nil, true) end
+		AddUnitEntry(entries, seenUnits, privateTanks, "player", 1, nil, false)
+		if cfg.showPets and UnitExists and UnitExists("pet") then AddUnitEntry(entries, seenUnits, privateTanks, "pet", 1, nil, true) end
 	end
 
 	-- Optional Target & Focus special HealBot bars
-	if cfg.showTarget then AddEntry("target", 9, nil, false, "TGT") end
-	if cfg.showFocus then AddEntry("focus", 9, nil, false, "FOC") end
+	if cfg.showTarget then AddUnitEntry(entries, seenUnits, privateTanks, "target", 9, nil, false, "TGT") end
+	if cfg.showFocus then AddUnitEntry(entries, seenUnits, privateTanks, "focus", 9, nil, false, "FOC") end
 
 	-- Sorting
 	local sortBy = cfg.sortBy or "group"
@@ -1720,23 +1762,26 @@ function PluribusHealDecursive:UpdateAllTilesVisuals()
 					end
 
 					-- HoT Timers + Missing Raid Buff Badge + Smart Buff Queue
-					local hotParts = {}
+					local partCount = 0
 					local checkBuff = (not isDead) and (not isOffline) and (not entry.isPet) and (not entry.specialTag)
 					local hots, missingBuff = ScanUnitHoTsAndMissingBuff(unit, checkBuff)
 					if cfg.showHoTTimers then
-						for _, ht in ipairs(hots) do
-							table.insert(hotParts, string.format("|cff4ade80%s%s|r", ht.tag, ht.rem > 0 and tostring(ht.rem) or ""))
+						for hi = 1, #hots do
+							local ht = hots[hi]
+							partCount = partCount + 1
+							_hotPartsScratch[partCount] = string.format("|cff4ade80%s%s|r", ht.tag, ht.rem > 0 and tostring(ht.rem) or "")
 						end
 					end
 					if missingBuff then
 						if IsUnitInHealRange(unit) then
 							table.insert(missingBuffUnits, { unit = unit, name = uName })
 						end
-						if cfg.showMissingBuffs ~= false and #hotParts < 3 then
-							table.insert(hotParts, "|cfffbbf24[B]|r")
+						if cfg.showMissingBuffs ~= false and partCount < 3 then
+							partCount = partCount + 1
+							_hotPartsScratch[partCount] = "|cfffbbf24[B]|r"
 						end
 					end
-					tile.hotLbl:SetText(table.concat(hotParts, " "))
+					tile.hotLbl:SetText(partCount > 0 and table.concat(_hotPartsScratch, " ", 1, partCount) or "")
 
 					-- 1-Click Decursive Corner Cleanse Square
 					if tile.cleanseBtn then

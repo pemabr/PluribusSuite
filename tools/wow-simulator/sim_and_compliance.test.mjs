@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import fengari from "fengari";
 import { runWowSimulation } from "./run_wow_sim.mjs";
@@ -18,6 +18,37 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "../..");
 const { lua, lauxlib, lualib, to_luastring, to_jsstring } = fengari;
+
+let _cachedPythonCmd = null;
+function resolvePythonCommand(candidates = null) {
+  if (!candidates && _cachedPythonCmd) return _cachedPythonCmd;
+  const list = candidates || (process.platform === "win32"
+    ? [["py", "-3"], ["python"], ["python3"]]
+    : [["python3"], ["python"], ["py", "-3"]]);
+  for (const spec of list) {
+    const [cmd, ...prefixArgs] = spec;
+    const probe = spawnSync(cmd, [...prefixArgs, "-c", "import sys; print(sys.version_info[0])"], {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+      windowsHide: true,
+    });
+    if (!probe.error && probe.status === 0 && String(probe.stdout || "").trim() === "3") {
+      const resolved = { cmd, prefixArgs };
+      if (!candidates) _cachedPythonCmd = resolved;
+      return resolved;
+    }
+  }
+  throw new Error("No working Python 3 interpreter found (tried python3, python, py -3).");
+}
+
+function runPythonScript(code) {
+  const { cmd, prefixArgs } = resolvePythonCommand();
+  return execFileSync(cmd, [...prefixArgs, "-c", code], {
+    cwd: REPO_ROOT,
+    encoding: "utf8",
+    windowsHide: true,
+  });
+}
 
 function runInWowEnv(luaCode) {
   const L = lauxlib.luaL_newstate();
@@ -1300,11 +1331,7 @@ test("Compacted real PluribusDB files integrate cleanly with HiveNetworkDB:Looku
 });
 
 test("Python generator encode_compact_db_entry compacts standard entries and preserves rich tables & DefaultState: enabled", () => {
-  const pyOut = execFileSync(
-    "python3",
-    [
-      "-c",
-      `
+  const pyOut = runPythonScript(`
 import sys
 sys.path.insert(0, "tools")
 import fetch_wowhead_db as fdb
@@ -1320,10 +1347,7 @@ assert fdb.encode_compact_db_entry("Spells", rich_spell) == rich_spell
 assert fdb.encode_compact_db_entry("Objects", {"name": "Old Coast Road"}) == "Old Coast Road"
 assert fdb.encode_compact_db_entry("NPCs", {"name": "Town Crier"}) == "Town Crier"
 print("PY_COMPACT_OK")
-`,
-    ],
-    { cwd: REPO_ROOT, encoding: "utf8" }
-  );
+`);
   assert.equal(pyOut.trim(), "PY_COMPACT_OK");
   const pySrc = fs.readFileSync(path.join(REPO_ROOT, "tools/fetch_wowhead_db.py"), "utf8");
   assert.match(pySrc, /"## DefaultState: enabled"/);
@@ -1955,11 +1979,7 @@ test("Issues #27 & #29: HiveNetworkDB throttles DBREQ/DBVER with jitter and uses
 });
 
 test("Issues #28 & #30: datadump_importer deduplicates spawns in O(1) with 250 cap and HiveMarket scans bags when C_Container is nil", () => {
-  const pyOut = execFileSync(
-    "python3",
-    [
-      "-c",
-      `
+  const pyOut = runPythonScript(`
 import sys, tempfile
 from pathlib import Path
 sys.path.insert(0, "tools")
@@ -1993,10 +2013,7 @@ with tempfile.TemporaryDirectory() as td:
     uniq = {(s["z"], s["x"], s["y"]) for s in obj_spawns}
     assert len(uniq) == 250, "duplicates leaked into spawns"
 print("PY_IMPORTER_OK")
-`,
-    ],
-    { cwd: REPO_ROOT, encoding: "utf8" }
-  );
+`);
   assert.equal(pyOut.trim(), "PY_IMPORTER_OK");
 
   // Issue #30: HiveMarket ScanSellableBagItems works with _G.C_Container == nil (legacy Classic API)
@@ -2760,6 +2777,416 @@ test("Test Coverage Analyzer: verifies 100% suite runtime coverage and reports u
   assert.match(md, /NOT YET COVERED/);
   assert.match(md, /Close gap:/);
 });
+
+test("Issues #72-#75, #85-#88, #95-#97: Python resolver + Core, Economy & Gear regressions", () => {
+  // #72: resolvePythonCommand skips invalid candidates and finds working Python 3
+  const resolved = resolvePythonCommand([["nonexistent_py_binary_xyz_999"], ["python3"], ["python"], ["py", "-3"]]);
+  assert.ok(resolved && typeof resolved.cmd === "string" && resolved.cmd.length > 0);
+
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/Hive/HiveComms.lua",
+      "PluribusCore/UI/UIFramework.lua",
+      "PluribusCore/Init.lua",
+      "PluribusEconomy/Modules/HiveAuction.lua",
+      "PluribusEconomy/Modules/HiveMarket.lua",
+      "PluribusEconomy/Modules/HiveProfessions.lua",
+      "PluribusEconomy/Init.lua",
+      "PluribusGear/Modules/HiveGearJudge.lua",
+    ],
+    `
+      local SIM = _G.__WOW_SIM
+      for fr in pairs((SIM and SIM.eventListeners and SIM.eventListeners["PLAYER_LOGIN"]) or {}) do
+        local onEv = fr.GetScript and fr:GetScript("OnEvent")
+        if onEv then pcall(onEv, fr, "PLAYER_LOGIN") end
+      end
+
+      -- #95: PluribusUtils:Log routes via DEFAULT_CHAT_FRAME:AddMessage
+      local logged = {}
+      local origChat = _G.DEFAULT_CHAT_FRAME
+      _G.DEFAULT_CHAT_FRAME = { AddMessage = function(_, msg) table.insert(logged, msg) end }
+      _G.PluribusUtils:Log(_G.PLURIBUS_LOG_LEVEL.WARNING, "Hello95", "TestMod")
+      _G.DEFAULT_CHAT_FRAME = origChat
+      local logOk = (#logged == 1 and string.find(logged[1], "Hello95", 1, true) ~= nil)
+
+      -- #86: GetUnitAura handles modern & legacy rank-shifted tuples without errors
+      _G.C_UnitAuras = nil
+      _G.UnitAura = function(unit, idx)
+        if idx == 1 then
+          return "Mark of the Wild", "Rank 7", 136078, 0, "Magic", 1800, 3600, "player", false, false, 9885
+        end
+        return nil
+      end
+      local an, aic, _, _, adur, _, _, _, _, asp = _G.PluribusUtils:GetUnitAura("player", 1, "HELPFUL")
+      local auraOk = (an == "Mark of the Wild" and aic == 136078 and adur == 1800 and asp == 9885)
+
+      -- #87 & #96: HiveMarket derives classID from 6th return itemType when 12th clsID is nil & caches static drop tables
+      _G.C_Item = nil
+      _G.GetItemInfo = function(id)
+        if id == 19019 or (type(id) == "string" and string.find(id, "19019", 1, true)) then
+          return "Test Blade", "|cff1eff00|Hitem:19019::::::::60:::::::|h[Test Blade]|h|r", 2, 55, 50, "Weapon", "One-Handed Swords", 1, "INVTYPE_WEAPON", 135349, 100
+        elseif id == 99001 or (type(id) == "string" and string.find(id, "99001", 1, true)) then
+          return "Test Epic Ring", "|cffa335ee|Hitem:99001::::::::60:::::::|h[Test Epic Ring]|h|r", 4, 65, 60, "Armor", "Miscellaneous", 1, "INVTYPE_FINGER", 133345, 500
+        end
+        return nil
+      end
+      local deInfo = _G.PluribusMarket:CalculateMeanDisenchantValue(19019, nil, nil, nil, nil, true)
+      local deInfo2 = _G.PluribusMarket:CalculateMeanDisenchantValue(19019, nil, nil, nil, nil, true)
+      local deOk = (deInfo ~= nil and deInfo.meanCopper > 0 and deInfo2 ~= nil and deInfo.meanCopper == deInfo2.meanCopper)
+
+      -- #73, #74, #97: HiveProfessions GetAllCraftProfits multi-return capture, skipReagents flag, & PluribusCore:After fallback
+      _G.TradeSkillFrame = { IsShown = function() return true end }
+      _G.GetTradeSkillLine = function() return "Alchemy", 300, 300 end
+      _G.GetNumTradeSkills = function() return 1 end
+      _G.GetTradeSkillInfo = function(i) return "Test Potion", "optimal", 2, false end
+      _G.GetTradeSkillItemLink = function(i) return "|cffffffff|Hitem:99101::::::::60:::::::|h[Test Potion]|h|r" end
+      _G.GetTradeSkillNumMade = function(i) return 1, 1 end
+      _G.GetTradeSkillNumReagents = function(i) return 1 end
+      _G.GetTradeSkillReagentInfo = function(i, r) return "Test Herb", 134221, 2, 10 end
+      _G.GetTradeSkillReagentItemLink = function(i, r) return "|cffffffff|Hitem:99102::::::::60:::::::|h[Test Herb]|h|r" end
+      _G.PluribusHiveAuction:RecordPrice(99101, 5000, "Test")
+      _G.PluribusHiveAuction:RecordPrice(99102, 1000, "Test")
+      -- Also add a saved recipe to exercise CalculateStoredRecipeProfit in GetAllCraftProfits (#73)
+      local me = _G.PluribusHive:GetPlayerShortName()
+      local hdb = _G.PluribusHive:GetDB()
+      hdb.guildRecipes = hdb.guildRecipes or {}
+      hdb.guildRecipes[me] = {
+        Alchemy = {
+          { name = "Saved Elixir", itemID = 99101, numMade = 1, reagents = { { 99102, 2 } } },
+        },
+      }
+      local skipInfo = _G.PluribusHiveProfessions:CalculateRecipeProfit(1, true)
+      local allProfits = _G.PluribusHiveProfessions:GetAllCraftProfits()
+      local liveRec, savedRec = nil, nil
+      for _, p in ipairs(allProfits or {}) do
+        if p.name == "Test Potion" then liveRec = p end
+        if p.name == "Saved Elixir" then savedRec = p end
+      end
+      local expectedNet = math.floor(5000 * 0.95) - 2000
+      local profOk = (skipInfo ~= nil and skipInfo.matCost == 2000 and skipInfo.sellTotal == 5000 and skipInfo.profit == expectedNet and skipInfo.reagents == nil and skipInfo.numMade == 1)
+        and (liveRec ~= nil and liveRec.matCost == 2000 and liveRec.sellTotal == 5000 and liveRec.profit == expectedNet and liveRec.numMade == 1)
+        and (savedRec ~= nil and savedRec.matCost == 2000 and savedRec.sellTotal == 5000 and savedRec.profit == expectedNet)
+
+      local origCT = _G.C_Timer
+      _G.C_Timer = nil
+      local afterCalled = false
+      local origAfter = _G.PluribusCore.After
+      _G.PluribusCore.After = function(_, delay, fn) afterCalled = (delay > 0 and type(fn) == "function") end
+      _G.PluribusHiveProfessions._scanScheduled = false
+      _G.PluribusHiveProfessions:ScheduleTradeSkillScan()
+      _G.PluribusCore.After = origAfter
+      _G.C_Timer = origCT
+
+      -- #75 & #88: HiveGearJudge skips Set/Use/Chance-on-hit lines & caches stats cleanly
+      local GJ = _G.PluribusGearAdvisor
+      GJ:InvalidateGearCaches()
+      local origGetItemStats = _G.GetItemStats
+      _G.GetItemStats = nil
+      local scanTT = GJ:GetScanTooltip()
+      scanTT.NumLines = function() return 5 end
+      scanTT.ClearLines = function() end
+      scanTT.SetHyperlink = function() end
+      _G["PluribusGearAdvisorScanTTTextLeft1"] = { GetText = function() return "Test Epic Ring" end }
+      _G["PluribusGearAdvisorScanTTTextLeft2"] = { GetText = function() return "+15 Intellect" end }
+      _G["PluribusGearAdvisorScanTTTextLeft3"] = { GetText = function() return "(2) Set: +100 Intellect" end }
+      _G["PluribusGearAdvisorScanTTTextLeft4"] = { GetText = function() return "Use: Increases Strength by 200 for 15 sec." end }
+      _G["PluribusGearAdvisorScanTTTextLeft5"] = { GetText = function() return "Chance on hit: +50 Attack Power." end }
+      local stats = GJ:ExtractItemStats("|cffa335ee|Hitem:99001::::::::60:::::::|h[Test Epic Ring]|h|r")
+      local statsCached = GJ:ExtractItemStats("|cffa335ee|Hitem:99001::::::::60:::::::|h[Test Epic Ring]|h|r")
+      _G.GetItemStats = origGetItemStats
+      local gearOk = (stats.INT == 15 and (stats.STR or 0) == 0 and (stats.AP or 0) == 0 and statsCached == stats)
+
+      __TEST_OUT = table.concat({
+        tostring(logOk),
+        tostring(auraOk),
+        tostring(deOk),
+        tostring(profOk),
+        tostring(afterCalled),
+        tostring(gearOk),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "true|true|true|true|true|true");
+});
+
+test("Issues #76-#77, #84, #89-#90, #98-#100: Guild, Healer & Inventory regressions", () => {
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/Hive/HiveComms.lua",
+      "PluribusCore/UI/UIFramework.lua",
+      "PluribusCore/Init.lua",
+      "PluribusGuild/Modules/HiveGRM.lua",
+      "PluribusGuild/Modules/HiveLFG.lua",
+      "PluribusHealer/Modules/HiveHealBot.lua",
+      "PluribusInventory/Modules/HiveRestocker.lua",
+    ],
+    `
+      local SIM = _G.__WOW_SIM
+      for fr in pairs((SIM and SIM.eventListeners and SIM.eventListeners["PLAYER_LOGIN"]) or {}) do
+        local onEv = fr.GetScript and fr:GetScript("OnEvent")
+        if onEv then pcall(onEv, fr, "PLAYER_LOGIN") end
+      end
+
+      -- #76 & #84: HiveGRM GetMainName fast-path + multi-hop + cycle guard & GuildRoster fallback
+      local GRM = _G.PluribusHiveGRM
+      _G.IsInGuild = function() return true end
+      _G.GetGuildInfo = function() return "TestGuild" end
+      local db = GRM:GetGuildDB()
+      db.members["mainhero"] = { name = "MainHero" }
+      db.members["altone"] = { name = "AltOne", mainName = "MainHero" }
+      db.members["alttwo"] = { name = "AltTwo", mainName = "AltOne" }
+      db.members["loopa"] = { name = "LoopA", mainName = "LoopB" }
+      db.members["loopb"] = { name = "LoopB", mainName = "LoopA" }
+      local grmOk = (GRM:GetMainName("MainHero") == nil)
+        and (GRM:GetMainName("AltOne") == "MainHero")
+        and (GRM:GetMainName("AltTwo") == "MainHero")
+        and (GRM:GetMainName("LoopA") == nil)
+
+      local rosterRequested = false
+      _G.GuildRoster = function() rosterRequested = true end
+      _G.C_GuildInfo = nil
+      _G.GetNumGuildMembers = function() return 0 end
+      GRM:ScanRoster(true)
+
+      -- #89: HiveLFG:RegisterPost guards missing db.lfgPosts
+      local LFG = _G.PluribusHiveLFG
+      local hiveDB = _G.PluribusHive:GetDB()
+      hiveDB.lfgPosts = nil
+      LFG:RegisterPost({ sender = "MageOne", activity = "UBRS", text = "LFM UBRS need tank", minLevel = 55, maxLevel = 60, roles = { TANK = true }, classes = {}, postedAt = time() })
+      local lfgOk = (type(hiveDB.lfgPosts) == "table" and hiveDB.lfgPosts["MageOne"] ~= nil)
+
+      -- #77, #98, #99: HiveHealBot (PluribusHealDecursive) legacy 7-arg & modern aura handling + pooled HoT scan + hoisted AddUnitEntry
+      local HB = _G.PluribusHealDecursive
+      _G.C_UnitAuras = nil
+      _G.UnitDebuff = function(unit, idx)
+        if idx == 1 then
+          return "Corruption", "Rank 6", "Interface\\\\Icons\\\\Spell_Shadow_AbominationExplosion", 1, "Magic", 18, 100
+        end
+        return nil
+      end
+      _G.UnitBuff = function(unit, idx)
+        if idx == 1 then
+          return "Renew", "Rank 9", "Interface\\\\Icons\\\\Spell_Holy_Renew", 0, "Magic", 15, 115, "player"
+        end
+        return nil
+      end
+      HB:Initialize()
+      HB:SetAlwaysShow(true)
+      HB:RebuildLayout()
+      local visOk = pcall(function() HB:UpdateAllTilesVisuals() end)
+      local b1 = HB.unitButtons and HB.unitButtons[1]
+      local hotTxt = b1 and b1.hotLbl and b1.hotLbl:GetText() or ""
+      local cleanseShown = b1 and b1.cleanseBtn and b1.cleanseBtn:IsShown() == true
+      local hbOk = (visOk == true and b1 ~= nil and cleanseShown and string.find(hotTxt, "|cff4ade80R|r", 1, true) ~= nil)
+
+      -- #90 & #100: HiveRestocker bulk bag/bank scan + async PumpBankQueue without C_Timer (no sync recursion)
+      local RS = _G.PluribusHiveRestocker
+      local origCT = _G.C_Timer
+      _G.C_Timer = nil
+      local scheduledSteps = 0
+      local origCoreAfter = _G.PluribusCore.After
+      _G.PluribusCore.After = function(_, delay, fn)
+        scheduledSteps = scheduledSteps + 1
+      end
+      RS.bankOpen = true
+      RS._bankMoveQueue = {
+        { srcBag = -1, srcSlot = 1, itemID = 13446, qty = 2, destBags = { 0 } },
+        { srcBag = -1, srcSlot = 2, itemID = 13444, qty = 2, destBags = { 0 } },
+      }
+      RS._bankPumpActive = false
+      RS:PumpBankQueue()
+      _G.PluribusCore.After = origCoreAfter
+      _G.C_Timer = origCT
+      local rsOk = (scheduledSteps >= 1)
+
+      __TEST_OUT = table.concat({
+        tostring(grmOk),
+        tostring(rosterRequested),
+        tostring(lfgOk),
+        tostring(hbOk),
+        tostring(rsOk),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "true|true|true|true|true");
+});
+
+test("Issues #78-#83, #91-#94: Loot, Navigation, Raid & Tooltips regressions", () => {
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/Hive/HiveComms.lua",
+      "PluribusCore/UI/UIFramework.lua",
+      "PluribusCore/Init.lua",
+      "PluribusLoot/Modules/HiveAtlasLootData.lua",
+      "PluribusLoot/Modules/HiveAtlasLoot.lua",
+      "PluribusLoot/Modules/HiveCodex.lua",
+      "PluribusNavigation/Modules/HiveGuildTransit.lua",
+      "PluribusNavigation/Modules/HiveForever.lua",
+      "PluribusRaid/Modules/HiveDBM.lua",
+      "PluribusRaid/Modules/HiveCooldowns.lua",
+      "PluribusTooltips/Modules/HiveTooltips.lua",
+    ],
+    `
+      -- #78 & #92: HiveAtlasLoot GetDB caches wishlistOrder sync & throttled OnUpdate poll resolves pending items
+      local AL = _G.PluribusHiveAtlasLoot
+      local db1 = AL:GetDB()
+      local orderRef1 = db1.wishlistOrder
+      local db2 = AL:GetDB()
+      local alCacheOk = (db1 == db2 and orderRef1 == db2.wishlistOrder)
+
+      local alFrame = AL:CreateFrame()
+      alFrame:Show()
+      AL._pendingItemIDs[55555] = 1
+      local itemNowCached = false
+      _G.GetItemInfo = function(id)
+        if id == 55555 and itemNowCached then
+          return "Resolved Sword", "|cff0070dd|Hitem:55555::::::::60:::::::|h[Resolved Sword]|h|r", 3, 60, 60, "Weapon", "Swords", 1, "INVTYPE_WEAPON", 135349, 500
+        end
+        return nil
+      end
+      AL:EnsurePendingPoll()
+      local pollAttached = (alFrame:GetScript("OnUpdate") ~= nil)
+      itemNowCached = true
+      local pollFn = alFrame:GetScript("OnUpdate")
+      if pollFn then pollFn(alFrame, 0.4) end
+      local pollResolved = (AL._pendingItemIDs[55555] == nil and alFrame:GetScript("OnUpdate") == nil)
+
+      -- #91: HiveCodex IsQuestInLog resolves legacy 7-return GetQuestLogTitle via GetQuestLink and Codex title fallback
+      local CDX = _G.PluribusCodex
+      _G.C_QuestLog = nil
+      _G.PluribusUtils.GetQuestLogCount = function() return 2 end
+      _G.PluribusUtils.GetQuestLogEntry = function(_, i)
+        if i == 1 then return "Einstimmung auf den Kern", 60, false, nil end
+        if i == 2 then return "Some Linked Quest", 60, false, nil end
+        return nil
+      end
+      _G.GetQuestLink = function(i)
+        if i == 2 then return "|cffffff00|Hquest:7761:60|h[Some Linked Quest]|h|r" end
+        return nil
+      end
+      local codexOk = (CDX:IsQuestInLog(7848) == true) and (CDX:IsQuestInLog(7761) == true) and (CDX:IsQuestInLog(99999) == false)
+
+      -- #79: HiveGuildTransit OpenWhisperPrompt falls back to DEFAULT_CHAT_FRAME.editBox SetText
+      local GT = _G.PluribusHiveGuildTransit
+      local origOpenChat = _G.ChatFrame_OpenChat
+      local origChooseBox = _G.ChatEdit_ChooseBoxForSend
+      local origDefaultChat = _G.DEFAULT_CHAT_FRAME
+      _G.ChatFrame_OpenChat = nil
+      _G.ChatEdit_ChooseBoxForSend = nil
+      local capturedText = nil
+      _G.DEFAULT_CHAT_FRAME = {
+        editBox = {
+          Show = function() end,
+          SetFocus = function() end,
+          SetText = function(_, txt) capturedText = txt end,
+        },
+      }
+      local gtOpened = GT:OpenWhisperPrompt("Portalmage", "portal", "Stormwind")
+      _G.ChatFrame_OpenChat = origOpenChat
+      _G.ChatEdit_ChooseBoxForSend = origChooseBox
+      _G.DEFAULT_CHAT_FRAME = origDefaultChat
+      local gtOk = (gtOpened == true and type(capturedText) == "string" and string.find(capturedText, "/w Portalmage ", 1, true) == 1)
+
+      -- #80: HiveForever GetSortedHuntedItems returns deterministic ID order
+      local HF = _G.PluribusHiveForever
+      HF.config.huntedItems = {
+        [300] = { id = 300, name = "Zeta", zone = "Tanaris" },
+        [100] = { id = 100, name = "Alpha", zone = "Westfall" },
+        [200] = { id = 200, name = "Beta", zone = "Elwynn" },
+      }
+      local sortedHunts = HF:GetSortedHuntedItems()
+      local hfOk = (#sortedHunts == 3 and sortedHunts[1].id == 100 and sortedHunts[2].id == 200 and sortedHunts[3].id == 300)
+
+      -- #81: HiveDBM range radar still checks CheckInteractDistance during combat lockdown
+      local DBM = _G.PluribusHiveDBM
+      _G.InCombatLockdown = function() return true end
+      _G.IsInInstance = function() return true, "raid" end
+      _G.IsInRaid = function() return false end
+      _G.GetNumSubgroupMembers = function() return 1 end
+      _G.UnitExists = function(u) return u == "party1" or u == "player" end
+      _G.UnitIsUnit = function(a, b) return a == b end
+      _G.UnitIsDeadOrGhost = function() return false end
+      _G.UnitName = function(u) return u == "party1" and "CloseAlly" or "Player" end
+      local cidCalledInCombat = false
+      _G.CheckInteractDistance = function(u, idx)
+        cidCalledInCombat = true
+        return idx == 3
+      end
+      DBM:ToggleRangeCheck(10, true)
+      DBM:UpdateRangeFrame()
+      _G.InCombatLockdown = function() return false end
+      local dbmOk = (cidCalledInCombat == true)
+
+      -- #82: HiveCooldowns OnUnitSpellCast handles nil _G.PluribusUtils safely
+      local CD = _G.PluribusHiveCooldowns
+      local savedUtils = _G.PluribusUtils
+      _G.PluribusUtils = nil
+      local cdCallOk = pcall(function() CD:OnUnitSpellCast("player", 20484) end)
+      _G.PluribusUtils = savedUtils
+
+      -- #83, #93, #94: HiveTooltips per-tooltip lock + aura spellID normalization via PluribusUtils:GetUnitAura
+      local TT = _G.PluribusHiveTooltips
+      local ttMock = _G.GameTooltip
+      if not ttMock.SetUnitBuff then ttMock.SetUnitBuff = function() end end
+      TT.initialized = false
+      TT:Initialize()
+      _G.C_UnitAuras = nil
+      _G.UnitAura = function(unit, idx)
+        if idx == 1 then
+          return "Renew", "Rank 9", 135953, 0, "Magic", 15, 115, "player", false, false, 10929
+        end
+        return nil
+      end
+      local injectedLines = {}
+      local origAdd = ttMock.AddDoubleLine
+      ttMock.AddDoubleLine = function(selfT, l, r, ...)
+        table.insert(injectedLines, tostring(l) .. "=" .. tostring(r))
+        return origAdd(selfT, l, r, ...)
+      end
+      ttMock:SetUnitBuff("player", 1)
+      ttMock.AddDoubleLine = origAdd
+      local auraTipOk = false
+      for _, ln in ipairs(injectedLines) do
+        if string.find(ln, "10929", 1, true) then auraTipOk = true end
+      end
+
+      -- #93: Enriching ShoppingTooltip1 while GameTooltip is mid-enrichment is NOT blocked by a shared global lock
+      local nestedShopEnriched = false
+      local origDoEnrich = TT._DoEnrichItemTooltip
+      TT._DoEnrichItemTooltip = function(selfT, tooltip, itemID, ...)
+        if tooltip == _G.GameTooltip then
+          TT:EnrichItemTooltip(_G.ShoppingTooltip1, 19019)
+        elseif tooltip == _G.ShoppingTooltip1 then
+          nestedShopEnriched = true
+        end
+      end
+      TT:EnrichItemTooltip(_G.GameTooltip, 18803)
+      TT._DoEnrichItemTooltip = origDoEnrich
+
+      __TEST_OUT = table.concat({
+        tostring(alCacheOk),
+        tostring(pollAttached and pollResolved),
+        tostring(codexOk),
+        tostring(gtOk),
+        tostring(hfOk),
+        tostring(dbmOk),
+        tostring(cdCallOk),
+        tostring(auraTipOk and nestedShopEnriched),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "true|true|true|true|true|true|true|true");
+});
+
 
 
 

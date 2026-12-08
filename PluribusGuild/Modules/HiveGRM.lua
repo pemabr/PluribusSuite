@@ -180,17 +180,37 @@ function PluribusHiveGRM:GetMember(name)
 	return gdb.members[NormKey(name)]
 end
 
+local function RequestGuildRoster()
+	if GuildRoster then
+		pcall(GuildRoster)
+	elseif C_GuildInfo and C_GuildInfo.GuildRoster then
+		pcall(C_GuildInfo.GuildRoster)
+	end
+end
+
 function PluribusHiveGRM:GetMainName(memberName)
 	local gdb = self:GetGuildDB()
 	if not gdb or not memberName or memberName == "" then return nil end
 	local key = NormKey(memberName)
-	local seen = {}
 	local cur = gdb.members[key]
+	if not cur or not cur.mainName or cur.mainName == "" then return nil end
+
+	-- Fast path: direct 1-hop alt -> main (zero table allocations)
+	local nextKey = NormKey(cur.mainName)
+	if nextKey == key then return nil end
+	local parent = gdb.members[nextKey]
+	if not parent or not parent.mainName or parent.mainName == "" then
+		return parent and parent.name or cur.mainName
+	end
+
+	-- Multi-hop chain resolution with cycle detection
+	local seen = { [key] = true, [nextKey] = true }
+	cur = parent
 	while cur and cur.mainName and cur.mainName ~= "" do
-		local nextKey = NormKey(cur.mainName)
-		if nextKey == key or seen[nextKey] then break end
+		nextKey = NormKey(cur.mainName)
+		if seen[nextKey] then break end
 		seen[nextKey] = true
-		local parent = gdb.members[nextKey]
+		parent = gdb.members[nextKey]
 		if parent and parent.mainName and parent.mainName ~= "" then
 			cur = parent
 		else
@@ -490,8 +510,7 @@ function PluribusHiveGRM:ScanRoster(isManual)
 
 	local total = (GetNumGuildMembers and GetNumGuildMembers()) or 0
 	if total <= 0 then
-		if C_GuildInfo and C_GuildInfo.GuildRoster then pcall(C_GuildInfo.GuildRoster)
-		elseif GuildRoster then pcall(GuildRoster) end
+		RequestGuildRoster()
 		return false
 	end
 
@@ -932,8 +951,7 @@ function PluribusHiveGRM:CreateFrame()
 		syncBtn:SetPoint("RIGHT", f.headerRightAnchor or f.closeBtn, "LEFT", -6, 0)
 
 		local scanBtn = UI:CreateButton(f.header, "Scan", 58, 22, function()
-			if C_GuildInfo and C_GuildInfo.GuildRoster then pcall(C_GuildInfo.GuildRoster)
-			elseif GuildRoster then pcall(GuildRoster) end
+			RequestGuildRoster()
 			PluribusHiveGRM:ScanRoster(true)
 			UI:ShowNotification("|cff4ade80Gilden-Roster aktualisiert & verglichen.|r", 2.0)
 		end, true)
@@ -1070,15 +1088,19 @@ function PluribusHiveGRM:OpenMemberPicker(anchor, title, excludeName, allowNone,
 		end
 
 		local list = {}
+		local resolvedMainByMember = {}
 		for _, m in pairs(gdb.members) do
 			if NormKey(m.name) ~= excludeKey then
 				local ok = (q == "") or (tostring(m.name or ""):lower():find(q, 1, true) ~= nil) or (tostring(m.rank or ""):lower():find(q, 1, true) ~= nil)
-				if ok then table.insert(list, m) end
+				if ok then
+					resolvedMainByMember[m] = PluribusHiveGRM:GetMainName(m.name) or false
+					table.insert(list, m)
+				end
 			end
 		end
 		table.sort(list, function(a, b)
-			local aMain = not PluribusHiveGRM:GetMainName(a.name)
-			local bMain = not PluribusHiveGRM:GetMainName(b.name)
+			local aMain = resolvedMainByMember[a] == false
+			local bMain = resolvedMainByMember[b] == false
 			if aMain ~= bMain then return aMain end
 			if (a.isOnline and 1 or 0) ~= (b.isOnline and 1 or 0) then return a.isOnline == true end
 			return tostring(a.name or "") < tostring(b.name or "")
@@ -1095,7 +1117,7 @@ function PluribusHiveGRM:OpenMemberPicker(anchor, title, excludeName, allowNone,
 			local ic = UI:CreateClassIcon(row, m.class, 16)
 			ic:SetPoint("LEFT", row, "LEFT", 5, 0)
 			local _, _, _, hex = UI:GetClassColor(m.class)
-			local mainN = PluribusHiveGRM:GetMainName(m.name)
+			local mainN = resolvedMainByMember[m]
 			local tag = mainN and (" |cff94a3b8[" .. mainN .. "]|r") or " |cff4ade80(Main)|r"
 			local lbl = UI:CreateLabel(row, string.format("%s%s|r |cff94a3b8Lv%d|r%s", hex or "|cffffffff", m.name, m.level or 0, tag), 1, 1, 1, "GameFontHighlightSmall")
 			lbl:SetPoint("LEFT", ic, "RIGHT", 6, 0)
@@ -2221,8 +2243,7 @@ function PluribusHiveGRM:Initialize()
 	ev:SetScript("OnEvent", function(_, event)
 		if event == "PLAYER_ENTERING_WORLD" then
 			if IsInGuild and IsInGuild() then
-				if C_GuildInfo and C_GuildInfo.GuildRoster then pcall(C_GuildInfo.GuildRoster)
-				elseif GuildRoster then pcall(GuildRoster) end
+				RequestGuildRoster()
 				if C_Timer and C_Timer.After then
 					C_Timer.After(2.5, function()
 						PluribusHiveGRM:ScanRoster(false)

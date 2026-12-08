@@ -802,7 +802,15 @@ end
 function PluribusGearAdvisor:ParseTooltipLine(line, stats)
 	if type(line) ~= "string" or line == "" then return end
 	local clean = line:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-	local low = clean:lower()
+	local low = clean:lower():match("^%s*(.-)%s*$") or ""
+	if low == "" then return end
+
+	-- Skip inactive Set bonuses, temporary Use/Benutzen effects, and Chance-on-Hit / Trefferchance procs
+	if low:match("^%(%d+%)%s*set:") or low:match("^set:")
+		or low:match("^use:") or low:match("^benutzen:")
+		or low:match("^chance on hit:") or low:match("^chance bei treffer:") or low:match("^trefferchance:") then
+		return
+	end
 
 	-- Primary stats (EN + DE)
 	local v = tonumber(clean:match("%+(%d+)%s+Strength")) or tonumber(clean:match("%+(%d+)%s+Stärke"))
@@ -876,6 +884,44 @@ function PluribusGearAdvisor:ParseTooltipLine(line, stats)
 	end
 end
 
+local STAT_CACHE_MAX_ENTRIES = 600
+
+local function NormalizeStatCacheKey(itemLinkOrID)
+	if type(itemLinkOrID) == "number" then
+		return itemLinkOrID
+	end
+	if type(itemLinkOrID) == "string" then
+		local itemID, ench, g1, g2, g3, g4, suffix = itemLinkOrID:match("item:(%d+):([^:]*):([^:]*):([^:]*):([^:]*):([^:]*):([^:|]*)")
+		if itemID then
+			local idNum = tonumber(itemID)
+			local sufNum = tonumber(suffix) or 0
+			if sufNum ~= 0 then
+				return tostring(idNum) .. ":" .. tostring(sufNum)
+			end
+			return idNum
+		end
+		local bareID = itemLinkOrID:match("item:(%d+)") or itemLinkOrID:match("^(%d+)$")
+		if bareID then
+			return tonumber(bareID)
+		end
+	end
+	return tostring(itemLinkOrID)
+end
+
+local function StoreStatCacheEntry(advisor, key, rec)
+	if not key or not rec then return end
+	local cache = advisor.statCache
+	if not cache[key] then
+		advisor._statCacheCount = (advisor._statCacheCount or 0) + 1
+		if advisor._statCacheCount > STAT_CACHE_MAX_ENTRIES then
+			advisor.statCache = {}
+			advisor._statCacheCount = 1
+			cache = advisor.statCache
+		end
+	end
+	cache[key] = rec
+end
+
 function PluribusGearAdvisor:InvalidateGearCaches(clearStats)
 	self._gearRevision = (self._gearRevision or 1) + 1
 	self._evalCache = {}
@@ -886,6 +932,7 @@ function PluribusGearAdvisor:InvalidateGearCaches(clearStats)
 	self._simProfCache = {}
 	if clearStats then
 		self.statCache = {}
+		self._statCacheCount = 0
 	end
 end
 
@@ -900,9 +947,9 @@ function PluribusGearAdvisor:ExtractItemStats(itemLinkOrID)
 	}
 	if not itemLinkOrID then return emptyStats, nil, 0, 0, 1, nil, nil end
 
-	local rawKey = tostring(itemLinkOrID)
-	if self.statCache[rawKey] then
-		local c = self.statCache[rawKey]
+	local cacheKey = NormalizeStatCacheKey(itemLinkOrID)
+	if self.statCache[cacheKey] then
+		local c = self.statCache[cacheKey]
 		return c.stats, c.equipLoc, c.ilvl, c.reqLevel, c.quality, c.name, c.link
 	end
 
@@ -918,11 +965,10 @@ function PluribusGearAdvisor:ExtractItemStats(itemLinkOrID)
 	end
 
 	local target = link or itemLinkOrID
-	local cacheKey = tostring(target)
+	local resolvedKey = NormalizeStatCacheKey(target)
 
-	if self.statCache[cacheKey] then
-		local c = self.statCache[cacheKey]
-		self.statCache[rawKey] = c
+	if self.statCache[resolvedKey] then
+		local c = self.statCache[resolvedKey]
 		return c.stats, c.equipLoc, c.ilvl, c.reqLevel, c.quality, c.name, c.link
 	end
 
@@ -938,8 +984,7 @@ function PluribusGearAdvisor:ExtractItemStats(itemLinkOrID)
 				stats = emptyStats, equipLoc = equipLoc, ilvl = resIlvl,
 				reqLevel = resReq, quality = resQual, name = name, link = link,
 			}
-			self.statCache[cacheKey] = rec
-			self.statCache[rawKey] = rec
+			StoreStatCacheEntry(self, resolvedKey, rec)
 		end
 		return emptyStats, equipLoc, resIlvl, resReq, resQual, name, link
 	end
@@ -1005,8 +1050,7 @@ function PluribusGearAdvisor:ExtractItemStats(itemLinkOrID)
 			stats = stats, equipLoc = equipLoc, ilvl = resIlvl,
 			reqLevel = resReq, quality = resQual, name = name, link = link,
 		}
-		self.statCache[cacheKey] = rec
-		self.statCache[rawKey] = rec
+		StoreStatCacheEntry(self, resolvedKey, rec)
 	end
 	return stats, equipLoc, resIlvl, resReq, resQual, name, link
 end

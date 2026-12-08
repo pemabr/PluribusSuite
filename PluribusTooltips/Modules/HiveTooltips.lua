@@ -188,6 +188,22 @@ local function NormalizeObjectiveName(txt)
 	return s
 end
 
+local STEM_OBJ_CACHE = {}
+local STEM_OBJ_CACHE_COUNT = 0
+
+local function StemObjectiveText(str)
+	local cached = STEM_OBJ_CACHE[str]
+	if cached ~= nil then return cached end
+	if STEM_OBJ_CACHE_COUNT > 500 then
+		STEM_OBJ_CACHE = {}
+		STEM_OBJ_CACHE_COUNT = 0
+	end
+	local stemmed = str:gsub("ies$", "y"):gsub("ves$", "f"):gsub("es$", ""):gsub("s$", ""):gsub("en$", ""):gsub("er$", "")
+	STEM_OBJ_CACHE[str] = stemmed
+	STEM_OBJ_CACHE_COUNT = STEM_OBJ_CACHE_COUNT + 1
+	return stemmed
+end
+
 local function UnitMatchesObjectiveText(unitName, objText)
 	if type(unitName) ~= "string" or unitName == "" or type(objText) ~= "string" or objText == "" then
 		return false
@@ -200,9 +216,9 @@ local function UnitMatchesObjectiveText(unitName, objText)
 	if oClean == uLow or oClean:find(uLow, 1, true) or uLow:find(oClean, 1, true) then
 		return true
 	end
-	-- Handle English/German plural forms (e.g. "Wolves" / "Wolf", "Defias Pillagers" / "Defias Pillager", "Wölfe" / "Wolf")
-	local uStem = uLow:gsub("ies$", "y"):gsub("ves$", "f"):gsub("es$", ""):gsub("s$", ""):gsub("en$", ""):gsub("er$", "")
-	local oStem = oClean:gsub("ies$", "y"):gsub("ves$", "f"):gsub("es$", ""):gsub("s$", ""):gsub("en$", ""):gsub("er$", "")
+	-- Handle English/German plural forms (cached per normalized token to avoid per-hover gsub churn)
+	local uStem = StemObjectiveText(uLow)
+	local oStem = StemObjectiveText(oClean)
 	if #uStem >= 4 and (oClean:find(uStem, 1, true) or oStem:find(uStem, 1, true)) then
 		return true
 	end
@@ -512,7 +528,8 @@ end
 
 function PluribusHiveTooltips:EnrichUnitTooltip(tooltip, unitToken, explicitGUID)
 	if not IsAllowedPlayerTooltip(tooltip) then return end
-	if self._enrichingUnit then return end
+	local ttState = GetTooltipState(tooltip)
+	if ttState.enrichingUnit then return end
 	if _G.PluribusGearAdvisor and _G.PluribusGearAdvisor._scanningTooltip then return end
 	local cfg = PluribusHive and PluribusHive.GetConfig and PluribusHive:GetConfig() or {}
 	if cfg.showTooltips == false then return end
@@ -548,7 +565,7 @@ function PluribusHiveTooltips:EnrichUnitTooltip(tooltip, unitToken, explicitGUID
 						end
 					end
 					if not alreadyGRM then
-						self._enrichingUnit = true
+						ttState.enrichingUnit = true
 						pcall(function()
 							local gLines = _G.PluribusHiveGRM:GetPlayerTooltipLines(pName)
 							if gLines and #gLines > 0 then
@@ -559,7 +576,7 @@ function PluribusHiveTooltips:EnrichUnitTooltip(tooltip, unitToken, explicitGUID
 								SafeTooltipShow(tooltip)
 							end
 						end)
-						self._enrichingUnit = false
+						ttState.enrichingUnit = false
 					end
 				end
 			end
@@ -592,7 +609,7 @@ function PluribusHiveTooltips:EnrichUnitTooltip(tooltip, unitToken, explicitGUID
 
 	if TooltipAlreadyHasUnitQuests(tooltip) then return end
 
-	self._enrichingUnit = true
+	ttState.enrichingUnit = true
 	local okErr = pcall(function()
 		local starts, ends, objectives = PluribusHiveTooltips:GetUnitQuestInfo(unitName, npcID)
 		local showNpcId = (cfg.showIdTip ~= false and cfg.showIdTipNpc ~= false and npcID and npcID > 0)
@@ -621,10 +638,10 @@ function PluribusHiveTooltips:EnrichUnitTooltip(tooltip, unitToken, explicitGUID
 				or (o.finished and " |cff4ade80(Fertig)|r" or "")
 			tooltip:AddDoubleLine("|cff38bdf8• " .. L("TT_QUEST_OBJECTIVE") .. "|r", "|cffe2e8f0" .. o.title .. "|r" .. progStr, 1, 1, 1, 1, 1, 1)
 		end
-		GetTooltipState(tooltip).injectedUnit = tostring(npcID or unitName)
+		ttState.injectedUnit = tostring(npcID or unitName)
 		SafeTooltipShow(tooltip)
 	end)
-	self._enrichingUnit = false
+	ttState.enrichingUnit = false
 	if not okErr and PluribusUtils and PluribusUtils.Debug then
 		PluribusUtils:Debug("Unit tooltip enrich skipped", "Tooltips")
 	end
@@ -787,7 +804,8 @@ function PluribusHiveTooltips:EnrichItemTooltip(tooltip, itemID, stackCount, ite
 	if IsSecretVal(itemID) or IsSecretVal(itemLink) then return end
 	itemID = tonumber(itemID)
 	if not IsAllowedPlayerTooltip(tooltip) or not itemID or itemID <= 0 then return end
-	if self._enriching then return end
+	local ttState = GetTooltipState(tooltip)
+	if ttState.enriching then return end
 	if _G.PluribusGearAdvisor and _G.PluribusGearAdvisor._scanningTooltip then return end
 	local cfg = PluribusHive:GetConfig()
 	if cfg.showTooltips == false then return end
@@ -796,10 +814,10 @@ function PluribusHiveTooltips:EnrichItemTooltip(tooltip, itemID, stackCount, ite
 	if TooltipAlreadyHasPluribus(tooltip) then
 		return
 	end
-	GetTooltipState(tooltip).injectedItem = itemID
-	self._enriching = true
+	ttState.injectedItem = itemID
+	ttState.enriching = true
 	local okErr, errMsg = pcall(self._DoEnrichItemTooltip, self, tooltip, itemID, stackCount, itemLink, cfg)
-	self._enriching = false
+	ttState.enriching = false
 	if not okErr and PluribusUtils and PluribusUtils.Debug then
 		PluribusUtils:Debug("Tooltip enrich skipped: " .. tostring(errMsg), "Tooltips")
 	end
@@ -1145,7 +1163,7 @@ function PluribusHiveTooltips:Initialize()
 			pcall(function()
 				TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
 					if not IsAllowedPlayerTooltip(tooltip) or not data then return end
-					if PluribusHiveTooltips._enriching then return end
+					if GetTooltipState(tooltip).enriching then return end
 					if _G.PluribusGearAdvisor and _G.PluribusGearAdvisor._scanningTooltip then return end
 					local itemID = data.id
 					local link = data.hyperlink
@@ -1301,28 +1319,51 @@ function PluribusHiveTooltips:Initialize()
 					end
 				end)
 			end
+			local function GetNormalizedAuraSpellID(unit, index, filter)
+				if not unit or not index then return nil end
+				if _G.PluribusUtils and _G.PluribusUtils.GetUnitAura then
+					local _, _, _, _, _, _, _, _, _, spellID = _G.PluribusUtils:GetUnitAura(unit, index, filter)
+					if spellID and not IsSecretVal(spellID) then
+						return tonumber(spellID)
+					end
+					return nil
+				end
+				if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
+					local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, unit, index, filter)
+					if ok and type(aura) == "table" and aura.spellId and not IsSecretVal(aura.spellId) then
+						return tonumber(aura.spellId)
+					end
+					return nil
+				end
+				local fn = (filter == "HARMFUL" and UnitDebuff) or (filter == "HELPFUL" and UnitBuff) or UnitAura or UnitBuff
+				if fn then
+					local ok, _, a2, a3, a4, _, _, _, _, _, spellID = pcall(fn, unit, index, filter)
+					if ok and spellID and not IsSecretVal(spellID) then
+						-- Guard against legacy 7-return rank-shifted signature where a2 is rank string and a4 is count
+						local isLegacyRank = (type(a2) == "string" and (type(a4) == "number" or a4 == nil) and type(a3) ~= "number")
+						if not isLegacyRank then
+							return tonumber(spellID)
+						end
+					end
+				end
+				return nil
+			end
 			if tt.SetUnitBuff then
 				pcall(hooksecurefunc, tt, "SetUnitBuff", function(selfTT, unit, index, filter)
-					if UnitBuff then
-						local ok, _, _, _, _, _, _, _, _, _, spellID = pcall(UnitBuff, unit, index, filter)
-						if ok and spellID and not IsSecretVal(spellID) then PluribusHiveTooltips:InjectSpellIDLine(selfTT, spellID, "Aura Spell ID") end
-					end
+					local spellID = GetNormalizedAuraSpellID(unit, index, filter or "HELPFUL")
+					if spellID then PluribusHiveTooltips:InjectSpellIDLine(selfTT, spellID, "Aura Spell ID") end
 				end)
 			end
 			if tt.SetUnitDebuff then
 				pcall(hooksecurefunc, tt, "SetUnitDebuff", function(selfTT, unit, index, filter)
-					if UnitDebuff then
-						local ok, _, _, _, _, _, _, _, _, _, spellID = pcall(UnitDebuff, unit, index, filter)
-						if ok and spellID and not IsSecretVal(spellID) then PluribusHiveTooltips:InjectSpellIDLine(selfTT, spellID, "Aura Spell ID") end
-					end
+					local spellID = GetNormalizedAuraSpellID(unit, index, filter or "HARMFUL")
+					if spellID then PluribusHiveTooltips:InjectSpellIDLine(selfTT, spellID, "Aura Spell ID") end
 				end)
 			end
 			if tt.SetUnitAura then
 				pcall(hooksecurefunc, tt, "SetUnitAura", function(selfTT, unit, index, filter)
-					if UnitAura then
-						local ok, _, _, _, _, _, _, _, _, _, spellID = pcall(UnitAura, unit, index, filter)
-						if ok and spellID and not IsSecretVal(spellID) then PluribusHiveTooltips:InjectSpellIDLine(selfTT, spellID, "Aura Spell ID") end
-					end
+					local spellID = GetNormalizedAuraSpellID(unit, index, filter)
+					if spellID then PluribusHiveTooltips:InjectSpellIDLine(selfTT, spellID, "Aura Spell ID") end
 				end)
 			end
 		end

@@ -520,17 +520,23 @@ function PluribusMarket:GetDisenchantDrops(quality, itemLevel, equipLoc, itemCla
 			end
 		end
 		if kind == "WEAPON" then
-			return {
-				{ id = bracket.dust,  prob = 0.20, avg = bracket.dustAvg },
-				{ id = bracket.ess,   prob = 0.75, avg = bracket.essAvg },
-				{ id = bracket.shard, prob = 0.05, avg = 1.0 },
-			}
+			if not bracket._weaponDrops then
+				bracket._weaponDrops = {
+					{ id = bracket.dust,  prob = 0.20, avg = bracket.dustAvg },
+					{ id = bracket.ess,   prob = 0.75, avg = bracket.essAvg },
+					{ id = bracket.shard, prob = 0.05, avg = 1.0 },
+				}
+			end
+			return bracket._weaponDrops
 		else
-			return {
-				{ id = bracket.dust,  prob = 0.75, avg = bracket.dustAvg },
-				{ id = bracket.ess,   prob = 0.20, avg = bracket.essAvg },
-				{ id = bracket.shard, prob = 0.05, avg = 1.0 },
-			}
+			if not bracket._armorDrops then
+				bracket._armorDrops = {
+					{ id = bracket.dust,  prob = 0.75, avg = bracket.dustAvg },
+					{ id = bracket.ess,   prob = 0.20, avg = bracket.essAvg },
+					{ id = bracket.shard, prob = 0.05, avg = 1.0 },
+				}
+			end
+			return bracket._armorDrops
 		end
 	elseif quality == 3 then
 		local bracket = DE_BLUE_BRACKETS[#DE_BLUE_BRACKETS]
@@ -573,13 +579,25 @@ function PluribusMarket:BuildDisenchantDropDetails(drops)
 	return details
 end
 
+local ITEM_TYPE_TO_CLASS_ID = {
+	["weapon"] = 2,
+	["weapons"] = 2,
+	["waffe"] = 2,
+	["waffen"] = 2,
+	["armor"] = 4,
+	["rüstung"] = 4,
+}
+
 -- Returns { meanCopper, netCopper, isEstimated, drops = { ... } (when includeDetails ~= false) }
 function PluribusMarket:CalculateMeanDisenchantValue(itemID, quality, itemLevel, equipLoc, itemClassID, includeDetails)
 	if itemID and (not quality or not itemLevel or not equipLoc) then
-		local _, _, q, ilvl, _, _, _, _, eq, _, _, clsID = PluribusUtils:GetItemInfo(itemID)
+		local _, _, q, ilvl, _, itemType, _, _, eq, _, _, clsID = PluribusUtils:GetItemInfo(itemID)
 		quality = quality or q
 		itemLevel = itemLevel or ilvl
 		equipLoc = equipLoc or eq
+		if not clsID and type(itemType) == "string" then
+			clsID = ITEM_TYPE_TO_CLASS_ID[itemType:lower()]
+		end
 		itemClassID = itemClassID or clsID
 	end
 	local drops = self:GetDisenchantDrops(quality, itemLevel, equipLoc, itemClassID)

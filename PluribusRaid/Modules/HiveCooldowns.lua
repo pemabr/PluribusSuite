@@ -242,7 +242,8 @@ function PluribusHiveCooldowns:GetActiveCooldowns(ignoreFilter)
 end
 
 function PluribusHiveCooldowns:OnUnitSpellCast(unit, spellID)
-	if not unit or not spellID or PluribusUtils:IsSecret(spellID) then return end
+	local utils = _G.PluribusUtils
+	if not unit or not spellID or (utils and utils.IsSecret and utils:IsSecret(spellID)) then return end
 	local meta = self.SPELLS[spellID]
 	if not meta then return end
 
@@ -250,9 +251,9 @@ function PluribusHiveCooldowns:OnUnitSpellCast(unit, spellID)
 		local me = PluribusHive:GetPlayerShortName()
 		local cls = PluribusHive:GetPlayerClass()
 		local cd = meta.cd
-		if PluribusUtils and PluribusUtils.GetSpellCooldown then
-			local _, actualDur = PluribusUtils:GetSpellCooldown(spellID)
-			if actualDur and not PluribusUtils:IsSecret(actualDur) and actualDur > 2 then
+		if utils and utils.GetSpellCooldown then
+			local _, actualDur = utils:GetSpellCooldown(spellID)
+			if actualDur and not (utils.IsSecret and utils:IsSecret(actualDur)) and actualDur > 2 then
 				cd = math.floor(actualDur)
 			end
 		end
@@ -273,7 +274,7 @@ function PluribusHiveCooldowns:OnUnitSpellCast(unit, spellID)
 	-- Cast-monitoring estimation for party/raid/nearby guildmates (even without the addon!)
 	if UnitIsPlayer and UnitIsPlayer(unit) then
 		local uName = UnitName(unit)
-		if not uName or PluribusUtils:IsSecret(uName) then return end
+		if not uName or (utils and utils.IsSecret and utils:IsSecret(uName)) then return end
 		local short = PluribusHive:NormalizeName(uName)
 		if PluribusHive:SamePlayer(short, PluribusHive:GetPlayerShortName()) then return end
 		local _, cls = UnitClass(unit)

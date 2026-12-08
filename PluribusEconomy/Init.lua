@@ -47,9 +47,6 @@ local function ScheduleFallbackRetries(frame)
 	if _G.PluribusCore and _G.PluribusCore.After then
 		_G.PluribusCore:After(0.5, InitModule)
 		_G.PluribusCore:After(2.0, InitModule)
-	elseif C_Timer and C_Timer.After then
-		C_Timer.After(0.5, InitModule)
-		C_Timer.After(2.0, InitModule)
 	elseif frame and frame.SetScript then
 		retryElapsed = 0
 		frame:SetScript("OnUpdate", function(selfFrame, elapsed)

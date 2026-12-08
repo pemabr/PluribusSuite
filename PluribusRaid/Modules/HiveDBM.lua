@@ -370,8 +370,8 @@ local function EstimateUnitDistanceYards(unit)
 			return math.sqrt(dx * dx + dy * dy)
 		end
 	end
-	-- 2. Universal CheckInteractDistance fallback (strictly guarded against secret values & combat restrictions)
-	if CheckInteractDistance and not (InCombatLockdown and InCombatLockdown()) then
+	-- 2. Universal CheckInteractDistance fallback (works in combat; strictly guarded against secret values)
+	if CheckInteractDistance then
 		local ok3, r3 = pcall(CheckInteractDistance, unit, 3)
 		if ok3 and not IsSecretDBM(r3) and r3 then return 8 end
 		local ok2, r2 = pcall(CheckInteractDistance, unit, 2)

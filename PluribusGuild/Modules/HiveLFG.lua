@@ -236,6 +236,7 @@ function PluribusHiveLFG:RegisterPost(post)
 	local normSender = PluribusHive:NormalizeName(post.sender)
 	post.sender = normSender
 	local db = PluribusHive:GetDB()
+	db.lfgPosts = db.lfgPosts or {}
 	db.lfgPosts[normSender] = post
 
 	local me = PluribusHive:GetPlayerShortName()

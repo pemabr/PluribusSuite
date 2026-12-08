@@ -608,6 +608,22 @@ end
 -- ============================================================================
 -- 6. FOREVERCORE UNIFIED FLOATING OBJECTIVE / JOURNEY / HUNT TRACKER
 -- ============================================================================
+function PluribusHiveForever:GetSortedHuntedItems()
+	local list = {}
+	for k, h in pairs(self.config and self.config.huntedItems or {}) do
+		if type(h) == "table" then
+			table.insert(list, h)
+		end
+	end
+	table.sort(list, function(a, b)
+		local aid = tonumber(a.id) or 0
+		local bid = tonumber(b.id) or 0
+		if aid ~= bid then return aid < bid end
+		return tostring(a.name or "") < tostring(b.name or "")
+	end)
+	return list
+end
+
 function PluribusHiveForever:CreateTracker()
 	if self.trackerFrame then return self.trackerFrame end
 	local UI = _G.PluribusUIFramework
@@ -667,7 +683,8 @@ function PluribusHiveForever:CreateTracker()
 			PluribusHiveForever:PlanJourneyTo(ch.zone, ch.x or 50, ch.y or 50, ch.title or ch.zone)
 			return
 		end
-		for _, h in pairs(PluribusHiveForever.config.huntedItems or {}) do
+		local sortedHunts = PluribusHiveForever:GetSortedHuntedItems()
+		for _, h in ipairs(sortedHunts) do
 			if h and h.zone then
 				PluribusHiveForever:PlanJourneyTo(h.zone, h.x or 50, h.y or 50, h.name or h.zone)
 				return
@@ -878,9 +895,9 @@ function PluribusHiveForever:UpdateTracker()
 		table.insert(lines, string.format("|cfffbbf24[%s]|r %s -> %s: |cffffffff%s|r", icon, s.fromLabel, s.toLabel, FormatTimeMMSS(s.waitSec)))
 	end
 
-	-- 3. Pinned GearQuest Hunts
+	-- 3. Pinned GearQuest Hunts (deterministically sorted by item ID)
 	local huntCount = 0
-	for _, h in pairs(self.config.huntedItems or {}) do
+	for _, h in ipairs(self:GetSortedHuntedItems()) do
 		if huntCount < 3 then
 			if huntCount == 0 then table.insert(lines, "|cfffbbf24[GearQuest Jagd]|r") end
 			table.insert(lines, "  |cff4ade80-|r " .. tostring(h.name) .. " |cff94a3b8(" .. tostring(h.zone or "") .. ")|r")

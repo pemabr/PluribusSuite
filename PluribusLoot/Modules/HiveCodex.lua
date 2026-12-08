@@ -758,13 +758,52 @@ function PluribusCodex:IsQuestCompleted(questID)
 	return false
 end
 
+local function ResolveCodexQuestTitle(questID)
+	questID = tonumber(questID)
+	if not questID then return nil end
+	local map = PluribusCodex._questTitleById
+	if not map then
+		map = {}
+		for _, chain in ipairs(PluribusCodex.ATTUNEMENTS or {}) do
+			for _, st in ipairs(chain.steps or {}) do
+				if st.questID and st.title and not map[st.questID] then
+					map[st.questID] = st.title
+				end
+			end
+		end
+		for _, inst in pairs(PluribusCodex.INSTANCES or {}) do
+			for _, q in ipairs(inst.quests or {}) do
+				if q.id and q.title and not map[q.id] then
+					map[q.id] = q.title
+				end
+				for _, pq in ipairs(q.prequests or {}) do
+					if pq.id and pq.title and not map[pq.id] then
+						map[pq.id] = pq.title
+					end
+				end
+			end
+		end
+		PluribusCodex._questTitleById = map
+	end
+	if map[questID] then return map[questID] end
+	if _G.PluribusQuestDB and type(_G.PluribusQuestDB.quests) == "table" then
+		local q = _G.PluribusQuestDB.quests[questID]
+		if type(q) == "table" and q.name then return q.name end
+	end
+	return nil
+end
+
 function PluribusCodex:IsQuestInLog(questID, titleHint)
 	questID = tonumber(questID)
 	if questID and C_QuestLog and C_QuestLog.IsOnQuest then
 		local ok, onQ = pcall(C_QuestLog.IsOnQuest, questID)
 		if ok and onQ then return true end
 	end
-	local lowHint = titleHint and tostring(titleHint):lower() or nil
+	local effectiveHint = titleHint
+	if (not effectiveHint or effectiveHint == "") and questID then
+		effectiveHint = ResolveCodexQuestTitle(questID)
+	end
+	local lowHint = effectiveHint and tostring(effectiveHint):lower() or nil
 	local n = 0
 	if _G.PluribusUtils and _G.PluribusUtils.GetQuestLogCount then
 		n = _G.PluribusUtils:GetQuestLogCount() or 0
@@ -789,6 +828,12 @@ function PluribusCodex:IsQuestInLog(questID, titleHint)
 			if ok then title, isHeader, qid = t, hdr, id end
 		end
 		if not isHeader then
+			if not qid and GetQuestLink then
+				local okL, link = pcall(GetQuestLink, i)
+				if okL and type(link) == "string" then
+					qid = tonumber(link:match("quest:(%d+)"))
+				end
+			end
 			if questID and tonumber(qid) == questID then return true end
 			if lowHint and title and tostring(title):lower():find(lowHint, 1, true) then return true end
 		end
