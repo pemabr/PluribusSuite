@@ -1,31 +1,45 @@
 {
   "version": 1,
-  "pacificDay": "2026-12-08",
-  "updatedAt": "2026-12-08T21:50:45.662Z",
+  "pacificDay": "2026-12-09",
+  "updatedAt": "2026-12-09T14:05:18.678Z",
   "models": {
     "gemini-3.1-flash-lite": {
-      "requestsToday": 39,
-      "promptTokensToday": 1260247,
-      "outputTokensToday": 14750,
-      "thoughtTokensToday": 256443,
-      "totalTokensToday": 1531440,
-      "recentCalls": [],
+      "requestsToday": 34,
+      "promptTokensToday": 1278274,
+      "outputTokensToday": 17093,
+      "thoughtTokensToday": 209439,
+      "totalTokensToday": 1504806,
+      "recentCalls": [
+        {
+          "ts": 1796825060270,
+          "tokens": 56941
+        },
+        {
+          "ts": 1796825111242,
+          "tokens": 55964
+        }
+      ],
       "cooldownUntil": 0,
       "dailyExhausted": true,
       "observedDailyCap": null,
       "lastError": null
     },
     "gemini-4-hydrogen": {
-      "requestsToday": 3,
-      "promptTokensToday": 91940,
-      "outputTokensToday": 2584,
-      "thoughtTokensToday": 16232,
-      "totalTokensToday": 110756,
-      "recentCalls": [],
+      "requestsToday": 1,
+      "promptTokensToday": 26523,
+      "outputTokensToday": 64,
+      "thoughtTokensToday": 1917,
+      "totalTokensToday": 28504,
+      "recentCalls": [
+        {
+          "ts": 1796822998900,
+          "tokens": 28504
+        }
+      ],
       "cooldownUntil": 0,
-      "dailyExhausted": false,
-      "observedDailyCap": 4,
-      "lastError": null
+      "dailyExhausted": true,
+      "observedDailyCap": 1,
+      "lastError": "{\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: "
     }
   },
   "history": [
@@ -76,28 +90,44 @@
           "observedDailyCap": 4
         }
       }
+    },
+    {
+      "pacificDay": "2026-12-08",
+      "auditRuns": 28,
+      "models": {
+        "gemini-3.1-flash-lite": {
+          "requests": 39,
+          "tokens": 1531440,
+          "observedDailyCap": null
+        },
+        "gemini-4-hydrogen": {
+          "requests": 3,
+          "tokens": 110756,
+          "observedDailyCap": 4
+        }
+      }
     }
   ],
-  "runsToday": 28,
-  "auditRunsToday": 28,
+  "runsToday": 25,
+  "auditRunsToday": 25,
   "auditCursor": 21,
-  "auditSlotCursor": 32,
+  "auditSlotCursor": 28,
   "auditFileCursors": {
-    "PluribusCore:bugs": 7,
+    "PluribusCore:bugs": 8,
     "PluribusDB:performance": 0,
     "PluribusEconomy:enhancements": 0,
     "PluribusGear:bugs": 0,
     "PluribusGuild:performance": 0,
     "PluribusHealer:enhancements": 0,
-    "PluribusInventory:bugs": 4,
+    "PluribusInventory:bugs": 0,
     "PluribusLoot:performance": 0,
     "PluribusNavigation:enhancements": 2,
     "PluribusRaid:bugs": 1,
     "PluribusTooltips:performance": 0,
-    "WholeSuite:enhancements": 2,
-    "PluribusCore:performance": 6,
+    "WholeSuite:enhancements": 3,
+    "PluribusCore:performance": 8,
     "PluribusDB:enhancements": 0,
-    "PluribusEconomy:bugs": 0,
+    "PluribusEconomy:bugs": 1,
     "PluribusGear:performance": 0,
     "PluribusGuild:enhancements": 0,
     "PluribusHealer:bugs": 0,
@@ -106,16 +136,16 @@
     "PluribusNavigation:bugs": 2,
     "PluribusRaid:performance": 1,
     "PluribusTooltips:enhancements": 0,
-    "WholeSuite:bugs": 2,
-    "PluribusCore:enhancements": 6,
-    "PluribusEconomy:performance": 0,
+    "WholeSuite:bugs": 3,
+    "PluribusCore:enhancements": 8,
+    "PluribusEconomy:performance": 1,
     "PluribusGear:enhancements": 0,
     "PluribusHealer:performance": 0,
     "PluribusInventory:enhancements": 0,
     "PluribusLoot:bugs": 0,
-    "PluribusNavigation:performance": 5,
-    "PluribusRaid:enhancements": 4,
-    "PluribusDB:bugs": 7
+    "PluribusNavigation:performance": 2,
+    "PluribusRaid:enhancements": 1,
+    "PluribusDB:bugs": 2
   },
-  "lastAuditRunAt": "2026-12-08T21:50:45.658Z"
+  "lastAuditRunAt": "2026-12-09T14:05:18.674Z"
 }
