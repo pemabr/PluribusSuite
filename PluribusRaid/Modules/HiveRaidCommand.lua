@@ -760,33 +760,54 @@ end
 -- ============================================================================
 -- 4. CORELOOTMANAGER (CLM) ENGINE: ROSTER, BOSS AWARDS, STANDBY & LIVE AUCTION
 -- ============================================================================
+local _rosterShortNameCache = {}
+local _rosterShortNameCount = 0
+
+local function CachedShortName(nm)
+	local s = (type(nm) == "string") and nm or tostring(nm or "")
+	local cached = _rosterShortNameCache[s]
+	if cached ~= nil then return cached end
+	if _rosterShortNameCount >= 512 then
+		local oldK = next(_rosterShortNameCache)
+		if oldK ~= nil then
+			_rosterShortNameCache[oldK] = nil
+			_rosterShortNameCount = _rosterShortNameCount - 1
+		end
+	end
+	local short = s:gsub("%-.+$", "")
+	_rosterShortNameCache[s] = short
+	_rosterShortNameCount = _rosterShortNameCount + 1
+	return short
+end
+
+local function AddRosterUnit(list, inGroupSet, u, roleTag)
+	if not (UnitExists and UnitExists(u)) then return end
+	local nm = UnitName and UnitName(u)
+	if not nm then return end
+	local short = CachedShortName(nm)
+	if short == "" or inGroupSet[short] then return end
+	local _, cls = UnitClass and UnitClass(u)
+	inGroupSet[short] = true
+	list[#list + 1] = {
+		name = short,
+		class = cls or LookupMemberClass(short),
+		status = roleTag,
+		online = (UnitIsConnected and UnitIsConnected(u) ~= false) or true,
+	}
+end
+
 function PluribusRaidCommand:GetCurrentGroupRoster()
 	local list = {}
 	local inGroupSet = {}
-	local function AddUnit(u, roleTag)
-		if not (UnitExists and UnitExists(u)) then return end
-		local nm = UnitName and UnitName(u)
-		if not nm then return end
-		local short = tostring(nm):gsub("%-.+$", "")
-		if short == "" or inGroupSet[short] then return end
-		local _, cls = UnitClass and UnitClass(u)
-		inGroupSet[short] = true
-		table.insert(list, {
-			name = short,
-			class = cls or LookupMemberClass(short),
-			status = roleTag,
-			online = (UnitIsConnected and UnitIsConnected(u) ~= false) or true,
-		})
-	end
 
 	if IsInRaid and IsInRaid() then
 		local n = (GetNumGroupMembers and GetNumGroupMembers()) or (GetNumRaidMembers and GetNumRaidMembers()) or 0
-		for i = 1, math.min(40, n) do AddUnit("raid" .. i, "RAID") end
+		for i = 1, math.min(40, n) do AddRosterUnit(list, inGroupSet, "raid" .. i, "RAID") end
 	elseif IsInGroup and IsInGroup() then
-		AddUnit("player", "PARTY")
-		for i = 1, 4 do AddUnit("party" .. i, "PARTY") end
+		AddRosterUnit(list, inGroupSet, "player", "PARTY")
+		for i = 1, 4 do AddRosterUnit(list, inGroupSet, "party" .. i, "PARTY") end
 	else
-		AddUnit("player", "SOLO")
+		AddRosterUnit(list, inGroupSet, "player", "SOLO")
 	end
 
 	-- Append Standby Bench members not already in Raid

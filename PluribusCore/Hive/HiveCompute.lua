@@ -1117,10 +1117,6 @@ function PluribusHiveCompute:OpenWoWProModal(exportMode)
 		if UI and UI.ApplyBackdrop then
 			UI:ApplyBackdrop(f, 0.05, 0.08, 0.13, 0.98, 0.24, 0.36, 0.52, 0.95)
 		end
-		if UI and UI.MakeResizable then
-			UI:MakeResizable(f, { storageKey = "PluribusWoWProModal", minWidth = 440, minHeight = 300, maxWidth = 1080, maxHeight = 780 })
-		end
-
 		f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 		f.title:SetPoint("TOPLEFT", 14, -12)
 
@@ -1134,11 +1130,37 @@ function PluribusHiveCompute:OpenWoWProModal(exportMode)
 		local eb = CreateFrame("EditBox", nil, sf)
 		eb:SetMultiLine(true)
 		eb:SetFontObject("ChatFontNormal")
-		eb:SetWidth(580)
+		local function SyncModalEditWidth(w)
+			local frameW = tonumber(w) or (f.GetWidth and f:GetWidth()) or 640
+			eb:SetWidth(math.max(360, frameW - 56))
+		end
+		SyncModalEditWidth(f:GetWidth())
 		eb:SetAutoFocus(false)
 		eb:SetScript("OnEscapePressed", function() f:Hide() end)
 		sf:SetScrollChild(eb)
 		f.editBox = eb
+
+		if UI and UI.MakeResizable then
+			UI:MakeResizable(f, {
+				storageKey = "PluribusWoWProModal",
+				minWidth = 440,
+				minHeight = 300,
+				maxWidth = 1080,
+				maxHeight = 780,
+				onResize = function(nw)
+					SyncModalEditWidth(nw)
+				end,
+			})
+		end
+		if f.HookScript then
+			f:HookScript("OnSizeChanged", function(_, nw)
+				SyncModalEditWidth(nw)
+			end)
+		elseif f.SetScript then
+			f:SetScript("OnSizeChanged", function(_, nw)
+				SyncModalEditWidth(nw)
+			end)
+		end
 
 		f.importBtn = UI and UI:CreateButton(f, "Als WoW-Pro Guide laden", 190, 26, "primary") or CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
 		f.importBtn:SetSize(190, 26)
@@ -1167,7 +1189,7 @@ function PluribusHiveCompute:OpenWoWProModal(exportMode)
 
 	if exportMode then
 		f.title:SetText("|cff00ccffWoW-Pro Guide Export|r |cff888888(Strg+C für WoWPro_Leveling)|r")
-		local steps = self:BuildActiveGuideSteps()
+		local steps = self:BuildActiveGuideSteps() or {}
 		f.editBox:SetText(self:ExportStepsToWoWPro(steps, tostring(self.selectedStart or "1-60") .. " " .. tostring(self.selectedClass or "")))
 		f.editBox:HighlightText()
 	else
@@ -1312,6 +1334,8 @@ function PluribusHiveCompute:RenderPanel(parent)
 	btnAtt:SetScript("OnClick", function() self.includeAttunements = not self.includeAttunements; self:RenderPanel(parent) end)
 
 	local steps, checkpoints = self:BuildActiveGuideSteps()
+	steps = steps or {}
+	checkpoints = checkpoints or {}
 
 	-- Jumpable Checkpoints Row!
 	y = y - 28

@@ -52,11 +52,13 @@ PluribusHiveCooldowns.CATALOG = {
 	{ key = "Psychic Scream",       de = "Psychischer Schrei",     class = "PRIEST",  category = "INTERRUPT", cd = 30,   defaultOn = false, ids = { 8122, 8124, 10888, 10890 } },
 }
 
--- Fast spellID -> metadata lookup built automatically from CATALOG
+-- Fast spellID & localized spellName -> metadata lookup built automatically from CATALOG
 PluribusHiveCooldowns.SPELLS = {}
 PluribusHiveCooldowns.BY_KEY = {}
+PluribusHiveCooldowns.SPELLS_BY_NAME = {}
 for _, item in ipairs(PluribusHiveCooldowns.CATALOG) do
 	PluribusHiveCooldowns.BY_KEY[item.key] = item
+	local canonicalId = item.ids[1]
 	for _, id in ipairs(item.ids) do
 		PluribusHiveCooldowns.SPELLS[id] = {
 			key = item.key,
@@ -66,6 +68,15 @@ for _, item in ipairs(PluribusHiveCooldowns.CATALOG) do
 			category = item.category,
 			cd = item.cd,
 		}
+	end
+	local canonicalMeta = PluribusHiveCooldowns.SPELLS[canonicalId]
+	if canonicalMeta then
+		if item.key and item.key ~= "" then
+			PluribusHiveCooldowns.SPELLS_BY_NAME[string.lower(item.key)] = { id = canonicalId, meta = canonicalMeta }
+		end
+		if item.de and item.de ~= "" then
+			PluribusHiveCooldowns.SPELLS_BY_NAME[string.lower(item.de)] = { id = canonicalId, meta = canonicalMeta }
+		end
 	end
 end
 
@@ -205,23 +216,25 @@ end
 function PluribusHiveCooldowns:GetActiveCooldowns(ignoreFilter)
 	local now = time()
 	local scope = self:GetScope()
+	local selMap = (not ignoreFilter) and self:GetSelectionMap() or nil
 	local list = {}
 	for player, spells in pairs(self.tracked) do
 		for spellKey, entry in pairs(spells) do
 			local remaining = (entry.readyAt or 0) - now
 			if remaining > 0 then
-				local allowedSpell = ignoreFilter or self:IsSpellSelected(entry.spellKey or spellKey)
+				local sk = entry.spellKey or spellKey
+				local allowedSpell = ignoreFilter or (selMap and selMap[sk] == true)
 				local allowedScope = ignoreFilter
 					or scope == "ALL"
 					or (scope == "GROUP" and (IsPlayerInMyGroup(player) or player:find("%-Demo$")))
 					or (scope == "GUILD")
 				if allowedSpell and allowedScope then
-					local meta = self.BY_KEY[entry.spellKey or spellKey]
+					local meta = self.BY_KEY[sk]
 					table.insert(list, {
 						player = player,
 						class = entry.class,
 						spellID = entry.spellID,
-						spellKey = entry.spellKey or spellKey,
+						spellKey = sk,
 						name = meta and self:GetDisplayName(meta) or entry.name,
 						category = entry.category,
 						duration = entry.duration,
@@ -241,11 +254,34 @@ function PluribusHiveCooldowns:GetActiveCooldowns(ignoreFilter)
 	return list
 end
 
-function PluribusHiveCooldowns:OnUnitSpellCast(unit, spellID)
+function PluribusHiveCooldowns:ResolveSpellFromCast(spellIDOrRank, fallbackSpellName)
 	local utils = _G.PluribusUtils
-	if not unit or not spellID or (utils and utils.IsSecret and utils:IsSecret(spellID)) then return end
-	local meta = self.SPELLS[spellID]
-	if not meta then return end
+	if spellIDOrRank ~= nil and not (utils and utils.IsSecret and utils:IsSecret(spellIDOrRank)) then
+		local numId = tonumber(spellIDOrRank)
+		if numId and self.SPELLS[numId] then
+			return numId, self.SPELLS[numId]
+		end
+	end
+	-- Legacy 1.12 signature fallback: UNIT_SPELLCAST_SUCCEEDED(unit, spellName, rank)
+	local nameCand = fallbackSpellName
+	if (nameCand == nil or type(nameCand) ~= "string") and type(spellIDOrRank) == "string" then
+		nameCand = spellIDOrRank
+	end
+	if type(nameCand) == "string" and nameCand ~= "" and not (utils and utils.IsSecret and utils:IsSecret(nameCand)) then
+		local byName = self.SPELLS_BY_NAME[nameCand:lower()]
+		if byName then
+			return byName.id, byName.meta
+		end
+	end
+	return nil, nil
+end
+
+function PluribusHiveCooldowns:OnUnitSpellCast(unit, spellID, fallbackSpellName)
+	local utils = _G.PluribusUtils
+	if not unit then return end
+	local resolvedID, meta = self:ResolveSpellFromCast(spellID, fallbackSpellName)
+	if not resolvedID or not meta then return end
+	spellID = resolvedID
 
 	if unit == "player" then
 		local me = PluribusHive:GetPlayerShortName()
@@ -298,8 +334,9 @@ function PluribusHiveCooldowns:Initialize()
 
 	local f = CreateFrame("Frame")
 	pcall(f.RegisterEvent, f, "UNIT_SPELLCAST_SUCCEEDED")
-	f:SetScript("OnEvent", function(_, _, unit, _, spellID)
-		PluribusHiveCooldowns:OnUnitSpellCast(unit, spellID)
+	f:SetScript("OnEvent", function(_, _, unit, arg2, arg3)
+		-- Supports both modern 1.60.1 (unit, castGUID, spellID) and legacy 1.12 (unit, spellName, rank)
+		PluribusHiveCooldowns:OnUnitSpellCast(unit, arg3, arg2)
 	end)
 end
 

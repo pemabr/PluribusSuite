@@ -1273,10 +1273,14 @@ local function IsAddOnInstalledSafe(name)
 	return false
 end
 
-function PluribusHiveTerrainMesh:DetectSPF()
+function PluribusHiveTerrainMesh:DetectSPF(forceRefresh)
+	local api = _G.ShortestPathForever or _G.SPF or _G.ShortestPath
+	if not forceRefresh and self._cachedSPFInfo and self._cachedSPFApiRef == api then
+		return self._cachedSPFInfo
+	end
+
 	local addonLoaded = IsAddOnLoadedSafe("ShortestPathForever") or IsAddOnLoadedSafe("ShortestPath") or IsAddOnLoadedSafe("SPF")
 	local addonInstalled = addonLoaded or IsAddOnInstalledSafe("ShortestPathForever") or IsAddOnInstalledSafe("ShortestPath") or IsAddOnInstalledSafe("SPF")
-	local api = _G.ShortestPathForever or _G.SPF or _G.ShortestPath
 	local loaded = addonLoaded or (type(api) == "table")
 
 	local pathFn, pushFn, clearFn = nil, nil, nil
@@ -1295,7 +1299,7 @@ function PluribusHiveTerrainMesh:DetectSPF()
 		mode = "detected"
 	end
 
-	return {
+	local info = {
 		installed = addonInstalled,
 		loaded = loaded,
 		api = api,
@@ -1304,6 +1308,9 @@ function PluribusHiveTerrainMesh:DetectSPF()
 		clearFn = clearFn,
 		mode = mode,
 	}
+	self._cachedSPFInfo = info
+	self._cachedSPFApiRef = api
+	return info
 end
 
 function PluribusHiveTerrainMesh:IsSPFBridgeEnabled()
@@ -1425,6 +1432,39 @@ local function SegmentRayIntersectParam(x1, y1, x2, y2, x3, y3, x4, y4)
 		return t
 	end
 	return nil
+end
+
+local function PolyHeapPush(heapId, heapF, heapN, id, fv)
+	heapN = heapN + 1
+	local i = heapN
+	heapId[i], heapF[i] = id, fv
+	while i > 1 do
+		local p = math.floor(i * 0.5)
+		if heapF[p] <= heapF[i] then break end
+		heapId[p], heapId[i] = heapId[i], heapId[p]
+		heapF[p], heapF[i] = heapF[i], heapF[p]
+		i = p
+	end
+	return heapN
+end
+
+local function PolyHeapPop(heapId, heapF, heapN)
+	if heapN == 0 then return nil, 0 end
+	local top = heapId[1]
+	heapId[1], heapF[1] = heapId[heapN], heapF[heapN]
+	heapId[heapN], heapF[heapN] = nil, nil
+	heapN = heapN - 1
+	local i = 1
+	while true do
+		local l, r, s = i * 2, i * 2 + 1, i
+		if l <= heapN and heapF[l] < heapF[s] then s = l end
+		if r <= heapN and heapF[r] < heapF[s] then s = r end
+		if s == i then break end
+		heapId[i], heapId[s] = heapId[s], heapId[i]
+		heapF[i], heapF[s] = heapF[s], heapF[i]
+		i = s
+	end
+	return top, heapN
 end
 
 local function PointInConvexPoly(verts, poly, px, py)
@@ -1858,36 +1898,6 @@ function PluribusHiveTerrainMesh:ComputeConvexPolyPath(zoneName, sx, sy, dx, dy,
 	local function RunPolyAStar(permitDeathskip)
 		local GOAL_NODE = 0
 		local heapN, heapId, heapF = 0, {}, {}
-		local function HeapPush(id, fv)
-			heapN = heapN + 1
-			local i = heapN
-			heapId[i], heapF[i] = id, fv
-			while i > 1 do
-				local p = math.floor(i * 0.5)
-				if heapF[p] <= heapF[i] then break end
-				heapId[p], heapId[i] = heapId[i], heapId[p]
-				heapF[p], heapF[i] = heapF[i], heapF[p]
-				i = p
-			end
-		end
-		local function HeapPop()
-			if heapN == 0 then return nil end
-			local top = heapId[1]
-			heapId[1], heapF[1] = heapId[heapN], heapF[heapN]
-			heapId[heapN], heapF[heapN] = nil, nil
-			heapN = heapN - 1
-			local i = 1
-			while true do
-				local l, r, s = i * 2, i * 2 + 1, i
-				if l <= heapN and heapF[l] < heapF[s] then s = l end
-				if r <= heapN and heapF[r] < heapF[s] then s = r end
-				if s == i then break end
-				heapId[i], heapId[s] = heapId[s], heapId[i]
-				heapF[i], heapF[s] = heapF[s], heapF[i]
-				i = s
-			end
-			return top
-		end
 
 		local gScore = { [startIdx] = 0 }
 		local entryX = { [startIdx] = sx }
@@ -1897,12 +1907,13 @@ function PluribusHiveTerrainMesh:ComputeConvexPolyPath(zoneName, sx, sy, dx, dy,
 		local usedDSNode = {}
 		local closed = {}
 
-		HeapPush(startIdx, self:DistanceYards(cz, sx, sy, dx, dy) / maxSpeed)
+		heapN = PolyHeapPush(heapId, heapF, heapN, startIdx, self:DistanceYards(cz, sx, sy, dx, dy) / maxSpeed)
 
 		local found = false
 		local expansions = 0
 		while heapN > 0 and expansions < 3200 do
-			local cur = HeapPop()
+			local cur
+			cur, heapN = PolyHeapPop(heapId, heapF, heapN)
 			if not cur then break end
 			if cur == GOAL_NODE then
 				found = true
@@ -1923,7 +1934,7 @@ function PluribusHiveTerrainMesh:ComputeConvexPolyPath(zoneName, sx, sy, dx, dy,
 					if altGoal < (gScore[GOAL_NODE] or 1e12) then
 						gScore[GOAL_NODE] = altGoal
 						cameFrom[GOAL_NODE] = cur
-						HeapPush(GOAL_NODE, altGoal)
+						heapN = PolyHeapPush(heapId, heapF, heapN, GOAL_NODE, altGoal)
 					end
 				end
 
@@ -1971,7 +1982,7 @@ function PluribusHiveTerrainMesh:ComputeConvexPolyPath(zoneName, sx, sy, dx, dy,
 								cameEdge[nxt] = edge
 								usedDSNode[nxt] = edgeIsDS
 								local hRem = self:DistanceYards(cz, edge.mx, edge.my, dx, dy) / maxSpeed
-								HeapPush(nxt, altG + hRem)
+								heapN = PolyHeapPush(heapId, heapF, heapN, nxt, altG + hRem)
 							end
 						end
 					end

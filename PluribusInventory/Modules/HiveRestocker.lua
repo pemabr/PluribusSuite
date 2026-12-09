@@ -643,14 +643,14 @@ end
 
 function PluribusHiveRestocker:PumpBankQueue()
 	if self._bankPumpActive then return end
-	if not self.bankOpen or #self._bankMoveQueue == 0 then
+	if (InCombatLockdown and InCombatLockdown()) or not self.bankOpen or #self._bankMoveQueue == 0 then
 		self._bankMoveQueue = {}
 		return
 	end
 	self._bankPumpActive = true
 
 	local function Step()
-		if not PluribusHiveRestocker.bankOpen or #PluribusHiveRestocker._bankMoveQueue == 0 then
+		if (InCombatLockdown and InCombatLockdown()) or not PluribusHiveRestocker.bankOpen or #PluribusHiveRestocker._bankMoveQueue == 0 then
 			PluribusHiveRestocker._bankPumpActive = false
 			PluribusHiveRestocker._bankMoveQueue = {}
 			if PluribusHiveRestocker._bankPumpTimerFrame then
@@ -676,7 +676,7 @@ function PluribusHiveRestocker:PumpBankQueue()
 				end
 			end
 		end
-		if #PluribusHiveRestocker._bankMoveQueue == 0 or not PluribusHiveRestocker.bankOpen then
+		if (InCombatLockdown and InCombatLockdown()) or #PluribusHiveRestocker._bankMoveQueue == 0 or not PluribusHiveRestocker.bankOpen then
 			PluribusHiveRestocker._bankPumpActive = false
 			PluribusHiveRestocker._bankMoveQueue = {}
 			PluribusHiveRestocker:RefreshUI()

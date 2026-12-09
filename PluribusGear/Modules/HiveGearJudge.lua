@@ -294,6 +294,10 @@ local ROADMAP_SOURCES = {
 -- ============================================================================
 -- SHARPIE-STYLE LIVE TALENT DISTRIBUTION & CLASS USABILITY ENGINE
 -- ============================================================================
+local _probedTalentTabFn = nil
+local _probedNumTalentsFn = nil
+local _probedTalentInfoFn = nil
+
 function PluribusGearAdvisor:GetLiveTalentDistribution(cls)
 	cls = cls or (PluribusHive and PluribusHive:GetPlayerClass()) or "WARRIOR"
 	local map = CLASS_TREE_SPEC_MAP[cls] or { "Arms", "Fury", "Protection" }
@@ -301,9 +305,19 @@ function PluribusGearAdvisor:GetLiveTalentDistribution(cls)
 	local names = { map[1], map[2], map[3] }
 	local total = 0
 
-	if GetTalentTabInfo then
+	local tabFn = GetTalentTabInfo
+	if tabFn then
 		for tab = 1, 3 do
-			local ok, tName, _, tPts = pcall(GetTalentTabInfo, tab)
+			local ok, tName, tPts
+			if _probedTalentTabFn == tabFn then
+				ok = true
+				local _
+				tName, _, tPts = tabFn(tab)
+			else
+				local _
+				ok, tName, _, tPts = pcall(tabFn, tab)
+				if ok then _probedTalentTabFn = tabFn end
+			end
 			if ok then
 				if type(tName) == "string" and tName ~= "" then names[tab] = tName end
 				local p = tonumber(tPts) or 0
@@ -326,11 +340,29 @@ function PluribusGearAdvisor:GetLiveTalentDistribution(cls)
 	-- Refine Feral Druid: Bear Tank vs Cat DPS based on invested tank talents or active Bear form
 	if cls == "DRUID" and domTab == 2 then
 		local bearScore, catScore = 0, 0
-		if GetTalentInfo and GetNumTalents then
-			local okN, numT = pcall(GetNumTalents, 2)
+		local infoFn = GetTalentInfo
+		local numFn = GetNumTalents
+		if infoFn and numFn then
+			local okN, numT
+			if _probedNumTalentsFn == numFn then
+				okN = true
+				numT = numFn(2)
+			else
+				okN, numT = pcall(numFn, 2)
+				if okN then _probedNumTalentsFn = numFn end
+			end
 			if okN and numT and numT > 0 then
 				for i = 1, numT do
-					local okT, tName, _, _, _, rank = pcall(GetTalentInfo, 2, i)
+					local okT, tName, rank
+					if _probedTalentInfoFn == infoFn then
+						okT = true
+						local _, _, _
+						tName, _, _, _, rank = infoFn(2, i)
+					else
+						local _, _, _
+						okT, tName, _, _, _, rank = pcall(infoFn, 2, i)
+						if okT then _probedTalentInfoFn = infoFn end
+					end
 					if okT and tName and (tonumber(rank) or 0) > 0 then
 						local low = tostring(tName):lower()
 						if low:find("thick hide", 1, true) or low:find("dickes fell", 1, true)
@@ -799,88 +831,216 @@ function PluribusGearAdvisor:GetScanTooltip()
 	return self.scanTooltip
 end
 
+local function EscapeLuaPattern(s)
+	return tostring(s or ""):gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
+end
+
+local function AddUniqueLower(list, val)
+	if type(val) ~= "string" or val == "" then return end
+	local low = val:lower()
+	for i = 1, #list do
+		if list[i] == low then return end
+	end
+	list[#list + 1] = low
+end
+
+local function AddUniquePattern(list, prefix, label, suffix)
+	if type(label) ~= "string" or label == "" then return end
+	local pat = prefix .. EscapeLuaPattern(label:lower()) .. (suffix or "")
+	for i = 1, #list do
+		if list[i] == pat then return end
+	end
+	list[#list + 1] = pat
+end
+
+local _statLocaleCache = nil
+local _statLocaleTag = nil
+
+local function GetLocalizedStatPatterns()
+	local loc = (GetLocale and GetLocale()) or "enUS"
+	if _statLocaleCache and _statLocaleTag == loc then
+		return _statLocaleCache
+	end
+	local t = {
+		primary = {
+			STR = {}, AGI = {}, STA = {}, INT = {}, SPI = {},
+		},
+		armor = {},
+		dps = {},
+		speed = {},
+		skipPrefixes = {},
+		secondary = {
+			HEAL = {}, SP = {}, SHADOW = {}, FROST = {}, FIRE = {}, NATURE = {}, ARCANE = {},
+			RAP = {}, AP = {}, SPELLHIT = {}, HIT = {}, SPELLCRIT = {}, CRIT = {},
+			MP5 = {}, DEF = {}, DODGE = {}, PARRY = {}, BLOCK = {},
+		},
+	}
+
+	-- Primary stats: WoW client globals first (supports all locales: enUS, deDE, frFR, esES, ruRU, zhCN, etc.) + EN/DE fallbacks
+	local primDefs = {
+		{ key = "STR", g1 = _G.ITEM_MOD_STRENGTH_SHORT, g2 = _G.SPELL_STAT1_NAME, fallbacks = { "strength", "stärke" } },
+		{ key = "AGI", g1 = _G.ITEM_MOD_AGILITY_SHORT,  g2 = _G.SPELL_STAT2_NAME, fallbacks = { "agility", "beweglichkeit" } },
+		{ key = "STA", g1 = _G.ITEM_MOD_STAMINA_SHORT,  g2 = _G.SPELL_STAT3_NAME, fallbacks = { "stamina", "ausdauer" } },
+		{ key = "INT", g1 = _G.ITEM_MOD_INTELLECT_SHORT, g2 = _G.SPELL_STAT4_NAME, fallbacks = { "intellect", "intelligenz" } },
+		{ key = "SPI", g1 = _G.ITEM_MOD_SPIRIT_SHORT,   g2 = _G.SPELL_STAT5_NAME, fallbacks = { "spirit", "willenskraft" } },
+	}
+	for _, def in ipairs(primDefs) do
+		local bucket = t.primary[def.key]
+		AddUniquePattern(bucket, "%+(%d+)%s+", def.g1)
+		AddUniquePattern(bucket, "%+(%d+)%s+", def.g2)
+		for _, fb in ipairs(def.fallbacks) do
+			AddUniquePattern(bucket, "%+(%d+)%s+", fb)
+		end
+	end
+
+	-- Armor, DPS, Speed
+	AddUniquePattern(t.armor, "^(%d+)%s+", _G.ARMOR)
+	AddUniquePattern(t.armor, "^(%d+)%s+", _G.RESISTANCE0_NAME)
+	AddUniquePattern(t.armor, "^(%d+)%s+", "armor")
+	AddUniquePattern(t.armor, "^(%d+)%s+", "rüstung")
+
+	if type(_G.DPS_TEMPLATE) == "string" then
+		local stripped = _G.DPS_TEMPLATE:gsub("%%[%.%d]*[fsd]", ""):gsub("[%(%)]", ""):match("^%s*(.-)%s*$")
+		if stripped and stripped ~= "" then
+			AddUniquePattern(t.dps, "%(([%d%.%,]+)%s+", stripped, "%)")
+		end
+	end
+	AddUniquePattern(t.dps, "%(([%d%.%,]+)%s+", "damage per second", "%)")
+	AddUniquePattern(t.dps, "%(([%d%.%,]+)%s+", "schaden pro sekunde", "%)")
+
+	AddUniquePattern(t.speed, "", _G.SPEED, "%s+([%d%.%,]+)")
+	AddUniquePattern(t.speed, "", "speed", "%s+([%d%.%,]+)")
+	AddUniquePattern(t.speed, "", "tempo", "%s+([%d%.%,]+)")
+
+	-- Skip prefixes (Set, Use, Chance on Hit)
+	AddUniqueLower(t.skipPrefixes, _G.ITEM_SPELL_TRIGGER_ONUSE)
+	AddUniqueLower(t.skipPrefixes, _G.ITEM_SPELL_TRIGGER_ONPROC)
+	AddUniqueLower(t.skipPrefixes, "set:")
+	AddUniqueLower(t.skipPrefixes, "use:")
+	AddUniqueLower(t.skipPrefixes, "benutzen:")
+	AddUniqueLower(t.skipPrefixes, "chance on hit:")
+	AddUniqueLower(t.skipPrefixes, "chance bei treffer:")
+	AddUniqueLower(t.skipPrefixes, "trefferchance:")
+
+	-- Secondary stats (localized WoW globals + EN/DE phrases)
+	local secDefs = {
+		{ key = "HEAL",      g1 = _G.ITEM_MOD_SPELL_HEALING_DONE_SHORT, vals = { "healing done by spells", "heilung durch zauber", "healing spells" } },
+		{ key = "SP",        g1 = _G.ITEM_MOD_SPELL_POWER_SHORT, g2 = _G.ITEM_MOD_SPELL_DAMAGE_DONE_SHORT, vals = { "damage and healing done by magical", "schaden und heilung durch magische", "spell power", "zaubermacht" } },
+		{ key = "SHADOW",    vals = { "shadow spells", "schattenzauber" } },
+		{ key = "FROST",     vals = { "frost spells", "frostzauber" } },
+		{ key = "FIRE",      vals = { "fire spells", "feuerzauber" } },
+		{ key = "NATURE",    vals = { "nature spells", "naturzauber" } },
+		{ key = "ARCANE",    vals = { "arcane spells", "arkanzauber" } },
+		{ key = "RAP",       g1 = _G.ITEM_MOD_RANGED_ATTACK_POWER_SHORT, vals = { "ranged attack power", "distanzangriffskraft" } },
+		{ key = "AP",        g1 = _G.ITEM_MOD_ATTACK_POWER_SHORT, g2 = _G.ATTACK_POWER, vals = { "attack power", "angriffskraft" } },
+		{ key = "SPELLHIT",  g1 = _G.ITEM_MOD_HIT_SPELL_RATING_SHORT, vals = { "chance to hit with spells", "trefferchance mit zaubern" } },
+		{ key = "HIT",       g1 = _G.ITEM_MOD_HIT_RATING_SHORT, g2 = _G.ITEM_MOD_HIT_MELEE_RATING_SHORT, vals = { "chance to hit", "trefferchance" } },
+		{ key = "SPELLCRIT", g1 = _G.ITEM_MOD_CRIT_SPELL_RATING_SHORT, vals = { "critical strike with spells", "kritischen zaubertreffer" } },
+		{ key = "CRIT",      g1 = _G.ITEM_MOD_CRIT_RATING_SHORT, g2 = _G.ITEM_MOD_CRIT_MELEE_RATING_SHORT, vals = { "critical strike", "kritischen treffer" } },
+		{ key = "MP5",       g1 = _G.ITEM_MOD_POWER_REGEN0_SHORT, vals = { "mana per 5", "mana alle 5" } },
+		{ key = "DEF",       g1 = _G.ITEM_MOD_DEFENSE_SKILL_RATING_SHORT, g2 = _G.DEFENSE, vals = { "defense", "verteidigung" } },
+		{ key = "DODGE",     g1 = _G.ITEM_MOD_DODGE_RATING_SHORT, g2 = _G.STAT_DODGE, vals = { "dodge", "auszuweichen", "ausweichwertung" } },
+		{ key = "PARRY",     g1 = _G.ITEM_MOD_PARRY_RATING_SHORT, g2 = _G.STAT_PARRY, vals = { "parry", "parieren" } },
+		{ key = "BLOCK",     g1 = _G.ITEM_MOD_BLOCK_RATING_SHORT, g2 = _G.STAT_BLOCK, vals = { "block", "blocken" } },
+	}
+	for _, def in ipairs(secDefs) do
+		local bucket = t.secondary[def.key]
+		AddUniqueLower(bucket, def.g1)
+		AddUniqueLower(bucket, def.g2)
+		for _, phrase in ipairs(def.vals) do
+			AddUniqueLower(bucket, phrase)
+		end
+	end
+
+	_statLocaleCache = t
+	_statLocaleTag = loc
+	return t
+end
+
+local function MatchAnyPhrase(low, phrases)
+	for i = 1, #phrases do
+		if low:find(phrases[i], 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+local PRIMARY_STAT_ORDER = { "STR", "AGI", "STA", "INT", "SPI" }
+local SECONDARY_STAT_ORDER = {
+	"HEAL", "SP", "SHADOW", "FROST", "FIRE", "NATURE", "ARCANE",
+	"RAP", "AP", "SPELLHIT", "HIT", "SPELLCRIT", "CRIT",
+	"MP5", "DEF", "DODGE", "PARRY", "BLOCK",
+}
+
 function PluribusGearAdvisor:ParseTooltipLine(line, stats)
 	if type(line) ~= "string" or line == "" then return end
 	local clean = line:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
 	local low = clean:lower():match("^%s*(.-)%s*$") or ""
 	if low == "" then return end
 
+	local lp = GetLocalizedStatPatterns()
+
 	-- Skip inactive Set bonuses, temporary Use/Benutzen effects, and Chance-on-Hit / Trefferchance procs
-	if low:match("^%(%d+%)%s*set:") or low:match("^set:")
-		or low:match("^use:") or low:match("^benutzen:")
-		or low:match("^chance on hit:") or low:match("^chance bei treffer:") or low:match("^trefferchance:") then
-		return
+	if low:match("^%(%d+%)%s*set:") then return end
+	for i = 1, #lp.skipPrefixes do
+		local pfx = lp.skipPrefixes[i]
+		if low:sub(1, #pfx) == pfx then
+			return
+		end
 	end
 
-	-- Primary stats (EN + DE)
-	local v = tonumber(clean:match("%+(%d+)%s+Strength")) or tonumber(clean:match("%+(%d+)%s+Stärke"))
-	if v then stats.STR = stats.STR + v return end
-	v = tonumber(clean:match("%+(%d+)%s+Agility")) or tonumber(clean:match("%+(%d+)%s+Beweglichkeit"))
-	if v then stats.AGI = stats.AGI + v return end
-	v = tonumber(clean:match("%+(%d+)%s+Stamina")) or tonumber(clean:match("%+(%d+)%s+Ausdauer"))
-	if v then stats.STA = stats.STA + v return end
-	v = tonumber(clean:match("%+(%d+)%s+Intellect")) or tonumber(clean:match("%+(%d+)%s+Intelligenz"))
-	if v then stats.INT = stats.INT + v return end
-	v = tonumber(clean:match("%+(%d+)%s+Spirit")) or tonumber(clean:match("%+(%d+)%s+Willenskraft"))
-	if v then stats.SPI = stats.SPI + v return end
-
-	-- Armor (EN + DE)
-	v = tonumber(clean:match("^(%d+)%s+Armor")) or tonumber(clean:match("^(%d+)%s+Rüstung"))
-	if v then stats.ARMOR = math.max(stats.ARMOR, v) return end
-
-	-- Weapon DPS & Speed (EN + DE, handles decimal comma in German!)
-	local dpsStr = clean:match("%(([%d%.%,]+)%s+damage per second%)") or clean:match("%(([%d%.%,]+)%s+Schaden pro Sekunde%)")
-	if dpsStr then
-		stats.DPS = math.max(stats.DPS, tonumber((dpsStr:gsub(",", "."))) or 0)
-		return
-	end
-	local spdStr = clean:match("Speed%s+([%d%.%,]+)") or clean:match("Tempo%s+([%d%.%,]+)")
-	if spdStr then
-		stats.SPEED = tonumber((spdStr:gsub(",", "."))) or stats.SPEED
-		return
+	-- Primary stats (client-localized globals + EN/DE)
+	for i = 1, #PRIMARY_STAT_ORDER do
+		local statKey = PRIMARY_STAT_ORDER[i]
+		local pats = lp.primary[statKey]
+		for j = 1, #pats do
+			local v = tonumber(low:match(pats[j]))
+			if v then
+				stats[statKey] = stats[statKey] + v
+				return
+			end
+		end
 	end
 
-	-- Equip / Anlegen secondary stats (EN + DE)
+	-- Armor
+	for i = 1, #lp.armor do
+		local v = tonumber(low:match(lp.armor[i]))
+		if v then
+			stats.ARMOR = math.max(stats.ARMOR, v)
+			return
+		end
+	end
+
+	-- Weapon DPS & Speed (handles decimal comma in German/European locales!)
+	for i = 1, #lp.dps do
+		local dpsStr = low:match(lp.dps[i])
+		if dpsStr then
+			stats.DPS = math.max(stats.DPS, tonumber((dpsStr:gsub(",", "."))) or 0)
+			return
+		end
+	end
+	for i = 1, #lp.speed do
+		local spdStr = low:match(lp.speed[i])
+		if spdStr then
+			stats.SPEED = tonumber((spdStr:gsub(",", "."))) or stats.SPEED
+			return
+		end
+	end
+
+	-- Equip / Anlegen secondary stats
 	local num = tonumber(clean:match("(%d+)"))
 	if not num then return end
 
-	if low:find("healing done by spells", 1, true) or low:find("heilung durch zauber", 1, true) or low:find("healing spells", 1, true) then
-		stats.HEAL = stats.HEAL + num
-	elseif low:find("damage and healing done by magical", 1, true) or low:find("schaden und heilung durch magische", 1, true) or low:find("spell power", 1, true) or low:find("zaubermacht", 1, true) then
-		stats.SP = stats.SP + num
-		stats.HEAL = stats.HEAL + num
-	elseif low:find("shadow spells", 1, true) or low:find("schattenzauber", 1, true) then
-		stats.SHADOW = stats.SHADOW + num
-	elseif low:find("frost spells", 1, true) or low:find("frostzauber", 1, true) then
-		stats.FROST = stats.FROST + num
-	elseif low:find("fire spells", 1, true) or low:find("feuerzauber", 1, true) then
-		stats.FIRE = stats.FIRE + num
-	elseif low:find("nature spells", 1, true) or low:find("naturzauber", 1, true) then
-		stats.NATURE = stats.NATURE + num
-	elseif low:find("arcane spells", 1, true) or low:find("arkanzauber", 1, true) then
-		stats.ARCANE = stats.ARCANE + num
-	elseif low:find("ranged attack power", 1, true) or low:find("distanzangriffskraft", 1, true) then
-		stats.RAP = stats.RAP + num
-	elseif low:find("attack power", 1, true) or low:find("angriffskraft", 1, true) then
-		stats.AP = stats.AP + num
-	elseif (low:find("chance to hit with spells", 1, true) or low:find("trefferchance mit zaubern", 1, true)) then
-		stats.SPELLHIT = stats.SPELLHIT + num
-	elseif (low:find("chance to hit", 1, true) or low:find("trefferchance", 1, true)) then
-		stats.HIT = stats.HIT + num
-	elseif (low:find("critical strike with spells", 1, true) or low:find("kritischen zaubertreffer", 1, true)) then
-		stats.SPELLCRIT = stats.SPELLCRIT + num
-	elseif (low:find("critical strike", 1, true) or low:find("kritischen treffer", 1, true)) then
-		stats.CRIT = stats.CRIT + num
-	elseif low:find("mana per 5", 1, true) or low:find("mana alle 5", 1, true) then
-		stats.MP5 = stats.MP5 + num
-	elseif low:find("defense", 1, true) or low:find("verteidigung", 1, true) then
-		stats.DEF = stats.DEF + num
-	elseif low:find("dodge", 1, true) or low:find("auszuweichen", 1, true) or low:find("ausweichwertung", 1, true) then
-		stats.DODGE = stats.DODGE + num
-	elseif low:find("parry", 1, true) or low:find("parieren", 1, true) then
-		stats.PARRY = stats.PARRY + num
-	elseif low:find("block", 1, true) or low:find("blocken", 1, true) then
-		stats.BLOCK = stats.BLOCK + num
+	for i = 1, #SECONDARY_STAT_ORDER do
+		local sKey = SECONDARY_STAT_ORDER[i]
+		if MatchAnyPhrase(low, lp.secondary[sKey]) then
+			stats[sKey] = stats[sKey] + num
+			if sKey == "SP" then
+				stats.HEAL = stats.HEAL + num
+			end
+			return
+		end
 	end
 end
 
@@ -894,11 +1054,16 @@ local function NormalizeStatCacheKey(itemLinkOrID)
 		local itemID, ench, g1, g2, g3, g4, suffix = itemLinkOrID:match("item:(%d+):([^:]*):([^:]*):([^:]*):([^:]*):([^:]*):([^:|]*)")
 		if itemID then
 			local idNum = tonumber(itemID)
+			local enchNum = tonumber(ench) or 0
+			local g1Num = tonumber(g1) or 0
+			local g2Num = tonumber(g2) or 0
+			local g3Num = tonumber(g3) or 0
+			local g4Num = tonumber(g4) or 0
 			local sufNum = tonumber(suffix) or 0
-			if sufNum ~= 0 then
-				return tostring(idNum) .. ":" .. tostring(sufNum)
+			if enchNum == 0 and g1Num == 0 and g2Num == 0 and g3Num == 0 and g4Num == 0 and sufNum == 0 then
+				return idNum
 			end
-			return idNum
+			return string.format("%d:%d:%d:%d:%d:%d:%d", idNum, enchNum, g1Num, g2Num, g3Num, g4Num, sufNum)
 		end
 		local bareID = itemLinkOrID:match("item:(%d+)") or itemLinkOrID:match("^(%d+)$")
 		if bareID then
@@ -911,13 +1076,29 @@ end
 local function StoreStatCacheEntry(advisor, key, rec)
 	if not key or not rec then return end
 	local cache = advisor.statCache
-	if not cache[key] then
-		advisor._statCacheCount = (advisor._statCacheCount or 0) + 1
-		if advisor._statCacheCount > STAT_CACHE_MAX_ENTRIES then
-			advisor.statCache = {}
-			advisor._statCacheCount = 1
-			cache = advisor.statCache
+	if cache[key] == nil then
+		local order = advisor._statCacheOrder
+		if not order then
+			order = {}
+			advisor._statCacheOrder = order
+			advisor._statCacheHead = 1
+			advisor._statCacheTail = 0
 		end
+		local tail = (advisor._statCacheTail or 0) + 1
+		advisor._statCacheTail = tail
+		order[tail] = key
+		advisor._statCacheCount = (advisor._statCacheCount or 0) + 1
+		local head = advisor._statCacheHead or 1
+		while advisor._statCacheCount > STAT_CACHE_MAX_ENTRIES and head <= tail do
+			local oldKey = order[head]
+			order[head] = nil
+			head = head + 1
+			if oldKey ~= nil and cache[oldKey] ~= nil then
+				cache[oldKey] = nil
+				advisor._statCacheCount = advisor._statCacheCount - 1
+			end
+		end
+		advisor._statCacheHead = head
 	end
 	cache[key] = rec
 end
@@ -925,6 +1106,7 @@ end
 function PluribusGearAdvisor:InvalidateGearCaches(clearStats)
 	self._gearRevision = (self._gearRevision or 1) + 1
 	self._evalCache = {}
+	self._evalCtxRev = nil
 	self._capTotalsCache = nil
 	self._capTotalsRev = 0
 	self._setCountsCache = nil
@@ -933,6 +1115,15 @@ function PluribusGearAdvisor:InvalidateGearCaches(clearStats)
 	if clearStats then
 		self.statCache = {}
 		self._statCacheCount = 0
+		self._statCacheOrder = nil
+		self._statCacheHead = 1
+		self._statCacheTail = 0
+	end
+end
+
+local function TakeMaxStat(stats, k, val)
+	if val and val > (stats[k] or 0) then
+		stats[k] = val
 	end
 end
 
@@ -1019,29 +1210,26 @@ function PluribusGearAdvisor:ExtractItemStats(itemLinkOrID)
 	if GetItemStats and target then
 		local ok, raw = pcall(GetItemStats, target)
 		if ok and type(raw) == "table" then
-			local function takeMax(k, val)
-				if val and val > (stats[k] or 0) then stats[k] = val end
-			end
-			takeMax("STR", raw["ITEM_MOD_STRENGTH_SHORT"])
-			takeMax("AGI", raw["ITEM_MOD_AGILITY_SHORT"])
-			takeMax("STA", raw["ITEM_MOD_STAMINA_SHORT"])
-			takeMax("INT", raw["ITEM_MOD_INTELLECT_SHORT"])
-			takeMax("SPI", raw["ITEM_MOD_SPIRIT_SHORT"])
-			takeMax("AP", raw["ITEM_MOD_ATTACK_POWER_SHORT"])
-			takeMax("RAP", raw["ITEM_MOD_RANGED_ATTACK_POWER_SHORT"])
-			takeMax("CRIT", (raw["ITEM_MOD_CRIT_RATING_SHORT"] or 0) + (raw["ITEM_MOD_CRIT_MELEE_RATING_SHORT"] or 0))
-			takeMax("HIT", (raw["ITEM_MOD_HIT_RATING_SHORT"] or 0) + (raw["ITEM_MOD_HIT_MELEE_RATING_SHORT"] or 0))
-			takeMax("SP", (raw["ITEM_MOD_SPELL_POWER_SHORT"] or 0) + (raw["ITEM_MOD_SPELL_DAMAGE_DONE_SHORT"] or 0))
-			takeMax("HEAL", raw["ITEM_MOD_SPELL_HEALING_DONE_SHORT"] or stats.SP)
-			takeMax("SPELLCRIT", raw["ITEM_MOD_CRIT_SPELL_RATING_SHORT"])
-			takeMax("SPELLHIT", raw["ITEM_MOD_HIT_SPELL_RATING_SHORT"])
-			takeMax("MP5", raw["ITEM_MOD_POWER_REGEN0_SHORT"])
-			takeMax("DEF", raw["ITEM_MOD_DEFENSE_SKILL_RATING_SHORT"])
-			takeMax("DODGE", raw["ITEM_MOD_DODGE_RATING_SHORT"])
-			takeMax("PARRY", raw["ITEM_MOD_PARRY_RATING_SHORT"])
-			takeMax("BLOCK", raw["ITEM_MOD_BLOCK_RATING_SHORT"])
-			takeMax("ARMOR", raw["RESISTANCE0_NAME"])
-			takeMax("DPS", raw["ITEM_MOD_DAMAGE_PER_SECOND_SHORT"])
+			TakeMaxStat(stats, "STR", raw["ITEM_MOD_STRENGTH_SHORT"])
+			TakeMaxStat(stats, "AGI", raw["ITEM_MOD_AGILITY_SHORT"])
+			TakeMaxStat(stats, "STA", raw["ITEM_MOD_STAMINA_SHORT"])
+			TakeMaxStat(stats, "INT", raw["ITEM_MOD_INTELLECT_SHORT"])
+			TakeMaxStat(stats, "SPI", raw["ITEM_MOD_SPIRIT_SHORT"])
+			TakeMaxStat(stats, "AP", raw["ITEM_MOD_ATTACK_POWER_SHORT"])
+			TakeMaxStat(stats, "RAP", raw["ITEM_MOD_RANGED_ATTACK_POWER_SHORT"])
+			TakeMaxStat(stats, "CRIT", (raw["ITEM_MOD_CRIT_RATING_SHORT"] or 0) + (raw["ITEM_MOD_CRIT_MELEE_RATING_SHORT"] or 0))
+			TakeMaxStat(stats, "HIT", (raw["ITEM_MOD_HIT_RATING_SHORT"] or 0) + (raw["ITEM_MOD_HIT_MELEE_RATING_SHORT"] or 0))
+			TakeMaxStat(stats, "SP", (raw["ITEM_MOD_SPELL_POWER_SHORT"] or 0) + (raw["ITEM_MOD_SPELL_DAMAGE_DONE_SHORT"] or 0))
+			TakeMaxStat(stats, "HEAL", raw["ITEM_MOD_SPELL_HEALING_DONE_SHORT"] or stats.SP)
+			TakeMaxStat(stats, "SPELLCRIT", raw["ITEM_MOD_CRIT_SPELL_RATING_SHORT"])
+			TakeMaxStat(stats, "SPELLHIT", raw["ITEM_MOD_HIT_SPELL_RATING_SHORT"])
+			TakeMaxStat(stats, "MP5", raw["ITEM_MOD_POWER_REGEN0_SHORT"])
+			TakeMaxStat(stats, "DEF", raw["ITEM_MOD_DEFENSE_SKILL_RATING_SHORT"])
+			TakeMaxStat(stats, "DODGE", raw["ITEM_MOD_DODGE_RATING_SHORT"])
+			TakeMaxStat(stats, "PARRY", raw["ITEM_MOD_PARRY_RATING_SHORT"])
+			TakeMaxStat(stats, "BLOCK", raw["ITEM_MOD_BLOCK_RATING_SHORT"])
+			TakeMaxStat(stats, "ARMOR", raw["RESISTANCE0_NAME"])
+			TakeMaxStat(stats, "DPS", raw["ITEM_MOD_DAMAGE_PER_SECOND_SHORT"])
 		end
 	end
 
@@ -1352,9 +1540,16 @@ function PluribusGearAdvisor:EvaluateItem(itemLinkOrID)
 	local specKey, profile = self:GetActiveProfile()
 	local myLvl = UnitLevel and UnitLevel("player") or 60
 	local simRole = self:GetSelectedSimRole()
-	local evalKey = tostring(self._gearRevision or 1) .. "|" .. tostring(specKey or "") .. "|" .. tostring(simRole or "") .. "|" .. tostring(myLvl) .. "|" .. tostring(itemLinkOrID)
-	self._evalCache = self._evalCache or {}
-	local cachedEval = self._evalCache[evalKey]
+	local rev = self._gearRevision or 1
+	if self._evalCtxRev ~= rev or self._evalCtxSpec ~= specKey or self._evalCtxRole ~= simRole or self._evalCtxLvl ~= myLvl then
+		self._evalCache = {}
+		self._evalCtxRev = rev
+		self._evalCtxSpec = specKey
+		self._evalCtxRole = simRole
+		self._evalCtxLvl = myLvl
+	end
+	local evalCache = self._evalCache
+	local cachedEval = evalCache[itemLinkOrID]
 	if cachedEval ~= nil then
 		return cachedEval ~= false and cachedEval or nil
 	end
@@ -1364,7 +1559,7 @@ function PluribusGearAdvisor:EvaluateItem(itemLinkOrID)
 	if getInstant then
 		local okI, _, _, _, instantLoc = pcall(getInstant, itemLinkOrID)
 		if okI and instantLoc ~= nil and (instantLoc == "" or not EQUIP_SLOTS[instantLoc]) then
-			self._evalCache[evalKey] = false
+			evalCache[itemLinkOrID] = false
 			return nil
 		end
 	end
@@ -1372,13 +1567,13 @@ function PluribusGearAdvisor:EvaluateItem(itemLinkOrID)
 	local capTotals = self:GetCurrentCapTotals()
 	local cand = self:ScoreItem(itemLinkOrID, profile, capTotals)
 	if not cand then
-		self._evalCache[evalKey] = false
+		evalCache[itemLinkOrID] = false
 		return nil
 	end
 
 	local slotIds = EQUIP_SLOTS[cand.equipLoc]
 	if not slotIds then
-		self._evalCache[evalKey] = false
+		evalCache[itemLinkOrID] = false
 		return nil
 	end
 
@@ -1513,7 +1708,7 @@ function PluribusGearAdvisor:EvaluateItem(itemLinkOrID)
 		isEquipped = isEquipped,
 		capWarning = capWarning,
 	}
-	self._evalCache[evalKey] = result
+	evalCache[itemLinkOrID] = result
 	return result
 end
 

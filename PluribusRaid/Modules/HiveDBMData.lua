@@ -66,6 +66,8 @@ function PluribusHiveDBMData:BuildIndex(force)
 	self.BOSS_BY_ID = {}
 	self.GENERAL_ENEMY_SPELLS = {}
 	self.SPELL_ID_RULES = {}
+	self.matchCache = {}
+	self._matchCacheCount = 0
 
 	local py = GetPythonDBM()
 	if py then
@@ -124,9 +126,20 @@ function PluribusHiveDBMData:MatchGeneralEnemySpell(spellName, spellId, scope)
 			return r
 		end
 	end
-	-- 2. Substring pattern match across Python-compiled EN+DE universal rules
+	-- 2. Cached substring pattern match across Python-compiled EN+DE universal rules
 	if type(spellName) ~= "string" or spellName == "" then return nil end
 	local low = spellName:lower()
+	local cacheKey = (scope or "any") .. ":" .. low
+	local cache = self.matchCache
+	if not cache then
+		cache = {}
+		self.matchCache = cache
+		self._matchCacheCount = 0
+	end
+	local cached = cache[cacheKey]
+	if cached ~= nil then
+		return cached ~= false and cached or nil
+	end
 	local best = nil
 	for _, entry in ipairs(self.GENERAL_ENEMY_SPELLS or {}) do
 		local okScope = (not scope) or (not entry.scope) or (entry.scope == "any") or (entry.scope == scope)
@@ -136,6 +149,15 @@ function PluribusHiveDBMData:MatchGeneralEnemySpell(spellName, spellId, scope)
 			end
 		end
 	end
+	if (self._matchCacheCount or 0) >= 1024 then
+		local oldK = next(cache)
+		if oldK ~= nil then
+			cache[oldK] = nil
+			self._matchCacheCount = self._matchCacheCount - 1
+		end
+	end
+	cache[cacheKey] = best or false
+	self._matchCacheCount = (self._matchCacheCount or 0) + 1
 	return best
 end
 

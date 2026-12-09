@@ -68,6 +68,10 @@ end
 local function ResolveUnitClass(name)
 	if not name then return "WARRIOR" end
 	local clean = CleanName(name)
+	-- Fast O(1) Hive guild/party cache lookup first before iterating up to 40 raid unit tokens
+	if _G.PluribusHive and _G.PluribusHive.members and _G.PluribusHive.members[clean] and _G.PluribusHive.members[clean].class then
+		return _G.PluribusHive.members[clean].class
+	end
 	if UnitName and UnitClass then
 		if CleanName(UnitName("player")) == clean then
 			local _, c = UnitClass("player")
@@ -94,9 +98,6 @@ local function ResolveUnitClass(name)
 				end
 			end
 		end
-	end
-	if _G.PluribusHive and _G.PluribusHive.members and _G.PluribusHive.members[clean] then
-		return _G.PluribusHive.members[clean].class or "WARRIOR"
 	end
 	return "WARRIOR"
 end
@@ -221,11 +222,33 @@ function PluribusCombatMeter:ReportToChat()
 		channel = "PARTY"
 	end
 	local inCombat = (InCombatLockdown and InCombatLockdown()) or false
-	for _, ln in ipairs(lines) do
-		if channel and SendChatMessage and not inCombat then
-			pcall(SendChatMessage, ln, channel)
-		else
+	if not (channel and SendChatMessage and not inCombat) then
+		for _, ln in ipairs(lines) do
 			print("|cff38bdf8" .. ln .. "|r")
+		end
+		return
+	end
+
+	-- Throttle multi-line reports (0.5s spacing) to avoid server chat-flood disconnects
+	local scheduleFn = nil
+	if _G.PluribusCore and _G.PluribusCore.After then
+		scheduleFn = function(delay, cb) _G.PluribusCore:After(delay, cb) end
+	elseif C_Timer and C_Timer.After then
+		scheduleFn = function(delay, cb) C_Timer.After(delay, cb) end
+	end
+
+	pcall(SendChatMessage, lines[1], channel)
+	for i = 2, #lines do
+		local lineText = lines[i]
+		local delay = (i - 1) * 0.5
+		if scheduleFn then
+			scheduleFn(delay, function()
+				if SendChatMessage and not (InCombatLockdown and InCombatLockdown()) then
+					pcall(SendChatMessage, lineText, channel)
+				end
+			end)
+		else
+			pcall(SendChatMessage, lineText, channel)
 		end
 	end
 end

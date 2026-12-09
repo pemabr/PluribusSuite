@@ -115,16 +115,100 @@ end
 -- ============================================================================
 -- PASSIVE QUEST-NPC KNOWLEDGE INDEX (Local + Guild P2P + Optional QuestieDB)
 -- ============================================================================
+local QUEST_NPC_MAX_AGE_SEC = 30 * 86400
+local QUEST_NPC_MAX_BUCKETS = 1500
+local QUEST_NPC_PRUNE_INTERVAL = 3600
+
+function PluribusHiveTooltips:PruneQuestNpcIndex(maxAgeSec, maxBuckets)
+	local idx
+	if _G.PluribusHive and _G.PluribusHive.GetDB then
+		local db = _G.PluribusHive:GetDB()
+		idx = db and db.questNpcIndex
+	else
+		idx = self._fallbackIndex
+	end
+	if type(idx) ~= "table" then return 0 end
+	idx.npcs = idx.npcs or {}
+	idx.quests = idx.quests or {}
+
+	local now = time and time() or 0
+	local cutoff = now - (tonumber(maxAgeSec) or QUEST_NPC_MAX_AGE_SEC)
+	local cap = tonumber(maxBuckets) or QUEST_NPC_MAX_BUCKETS
+	local removed = 0
+	local referencedQuests = {}
+	local npcList = {}
+
+	for npcKey, rec in pairs(idx.npcs) do
+		if type(rec) ~= "table" then
+			idx.npcs[npcKey] = nil
+			removed = removed + 1
+		else
+			local latestSeen = 0
+			local hasAny = false
+			for _, field in ipairs({ "starts", "ends", "objectives" }) do
+				local tbl = rec[field]
+				if type(tbl) == "table" then
+					for qKey, qEntry in pairs(tbl) do
+						local seenAt = (type(qEntry) == "table" and tonumber(qEntry.seenAt)) or 0
+						if seenAt > 0 and seenAt < cutoff then
+							tbl[qKey] = nil
+							removed = removed + 1
+						else
+							hasAny = true
+							referencedQuests[qKey] = true
+							if seenAt > latestSeen then latestSeen = seenAt end
+						end
+					end
+				end
+			end
+			if not hasAny then
+				idx.npcs[npcKey] = nil
+				removed = removed + 1
+			else
+				npcList[#npcList + 1] = { key = npcKey, seenAt = latestSeen }
+			end
+		end
+	end
+
+	-- Cap total NPC buckets by evicting the oldest entries first
+	if #npcList > cap then
+		table.sort(npcList, function(a, b) return a.seenAt < b.seenAt end)
+		local excess = #npcList - cap
+		for i = 1, excess do
+			idx.npcs[npcList[i].key] = nil
+			removed = removed + 1
+		end
+	end
+
+	-- Remove orphaned quest entries no longer referenced by any NPC bucket
+	for qKey in pairs(idx.quests) do
+		if not referencedQuests[qKey] then
+			idx.quests[qKey] = nil
+			removed = removed + 1
+		end
+	end
+
+	self._lastQuestNpcPruneAt = now
+	return removed
+end
+
 local function EnsureQuestNpcIndex()
+	local idx
 	if _G.PluribusHive and _G.PluribusHive.GetDB then
 		local db = _G.PluribusHive:GetDB()
 		db.questNpcIndex = db.questNpcIndex or { npcs = {}, quests = {} }
 		db.questNpcIndex.npcs = db.questNpcIndex.npcs or {}
 		db.questNpcIndex.quests = db.questNpcIndex.quests or {}
-		return db.questNpcIndex
+		idx = db.questNpcIndex
+	else
+		PluribusHiveTooltips._fallbackIndex = PluribusHiveTooltips._fallbackIndex or { npcs = {}, quests = {} }
+		idx = PluribusHiveTooltips._fallbackIndex
 	end
-	PluribusHiveTooltips._fallbackIndex = PluribusHiveTooltips._fallbackIndex or { npcs = {}, quests = {} }
-	return PluribusHiveTooltips._fallbackIndex
+	local now = time and time() or 0
+	if (now - (PluribusHiveTooltips._lastQuestNpcPruneAt or 0)) >= QUEST_NPC_PRUNE_INTERVAL then
+		PluribusHiveTooltips:PruneQuestNpcIndex()
+	end
+	return idx
 end
 
 local function ExtractNpcIdFromGUID(guid)
@@ -163,17 +247,17 @@ local function IsQuestCompletedByPlayer(questID)
 	return false
 end
 
+local OBJ_CACHE_MAX = 500
 local NORMALIZE_OBJ_CACHE = {}
+local NORMALIZE_OBJ_ORDER = {}
+local NORMALIZE_OBJ_HEAD = 1
+local NORMALIZE_OBJ_TAIL = 0
 local NORMALIZE_OBJ_CACHE_COUNT = 0
 
 local function NormalizeObjectiveName(txt)
 	if type(txt) ~= "string" then return "" end
 	local cached = NORMALIZE_OBJ_CACHE[txt]
 	if cached ~= nil then return cached end
-	if NORMALIZE_OBJ_CACHE_COUNT > 500 then
-		NORMALIZE_OBJ_CACHE = {}
-		NORMALIZE_OBJ_CACHE_COUNT = 0
-	end
 	local s = txt:lower()
 	-- Strip trailing progress counts like ": 3/10" or "(3/10)" or "3/10"
 	s = s:gsub("%s*:%s*%d+%s*/%s*%d+.*$", "")
@@ -183,24 +267,45 @@ local function NormalizeObjectiveName(txt)
 	s = s:gsub("%s+slain$", ""):gsub("%s+killed$", ""):gsub("%s+defeated$", ""):gsub("%s+collected$", ""):gsub("%s+found$", "")
 	s = s:gsub("%s+getötet$", ""):gsub("%s+getoetet$", ""):gsub("%s+besiegt$", ""):gsub("%s+gesammelt$", ""):gsub("%s+erledigt$", ""):gsub("%s+gefunden$", "")
 	s = s:gsub("^%s+", ""):gsub("%s+$", "")
+	NORMALIZE_OBJ_TAIL = NORMALIZE_OBJ_TAIL + 1
+	NORMALIZE_OBJ_ORDER[NORMALIZE_OBJ_TAIL] = txt
 	NORMALIZE_OBJ_CACHE[txt] = s
 	NORMALIZE_OBJ_CACHE_COUNT = NORMALIZE_OBJ_CACHE_COUNT + 1
+	while NORMALIZE_OBJ_CACHE_COUNT > OBJ_CACHE_MAX and NORMALIZE_OBJ_HEAD <= NORMALIZE_OBJ_TAIL do
+		local oldK = NORMALIZE_OBJ_ORDER[NORMALIZE_OBJ_HEAD]
+		NORMALIZE_OBJ_ORDER[NORMALIZE_OBJ_HEAD] = nil
+		NORMALIZE_OBJ_HEAD = NORMALIZE_OBJ_HEAD + 1
+		if oldK ~= nil and NORMALIZE_OBJ_CACHE[oldK] ~= nil then
+			NORMALIZE_OBJ_CACHE[oldK] = nil
+			NORMALIZE_OBJ_CACHE_COUNT = NORMALIZE_OBJ_CACHE_COUNT - 1
+		end
+	end
 	return s
 end
 
 local STEM_OBJ_CACHE = {}
+local STEM_OBJ_ORDER = {}
+local STEM_OBJ_HEAD = 1
+local STEM_OBJ_TAIL = 0
 local STEM_OBJ_CACHE_COUNT = 0
 
 local function StemObjectiveText(str)
 	local cached = STEM_OBJ_CACHE[str]
 	if cached ~= nil then return cached end
-	if STEM_OBJ_CACHE_COUNT > 500 then
-		STEM_OBJ_CACHE = {}
-		STEM_OBJ_CACHE_COUNT = 0
-	end
 	local stemmed = str:gsub("ies$", "y"):gsub("ves$", "f"):gsub("es$", ""):gsub("s$", ""):gsub("en$", ""):gsub("er$", "")
+	STEM_OBJ_TAIL = STEM_OBJ_TAIL + 1
+	STEM_OBJ_ORDER[STEM_OBJ_TAIL] = str
 	STEM_OBJ_CACHE[str] = stemmed
 	STEM_OBJ_CACHE_COUNT = STEM_OBJ_CACHE_COUNT + 1
+	while STEM_OBJ_CACHE_COUNT > OBJ_CACHE_MAX and STEM_OBJ_HEAD <= STEM_OBJ_TAIL do
+		local oldK = STEM_OBJ_ORDER[STEM_OBJ_HEAD]
+		STEM_OBJ_ORDER[STEM_OBJ_HEAD] = nil
+		STEM_OBJ_HEAD = STEM_OBJ_HEAD + 1
+		if oldK ~= nil and STEM_OBJ_CACHE[oldK] ~= nil then
+			STEM_OBJ_CACHE[oldK] = nil
+			STEM_OBJ_CACHE_COUNT = STEM_OBJ_CACHE_COUNT - 1
+		end
+	end
 	return stemmed
 end
 
@@ -539,9 +644,6 @@ function PluribusHiveTooltips:EnrichUnitTooltip(tooltip, unitToken, explicitGUID
 		local ok, _, ttUnit = pcall(tooltip.GetUnit, tooltip)
 		if ok and ttUnit then unit = ttUnit end
 	end
-	if not unit and UnitExists and UnitExists("mouseover") then
-		unit = "mouseover"
-	end
 
 	-- For player characters: enrich with Guild Roster Manager (GRM) Main/Alt, Join Date, Note & Ban-List info (never mob quests!)
 	if unit and UnitIsPlayer then
@@ -550,34 +652,21 @@ function PluribusHiveTooltips:EnrichUnitTooltip(tooltip, unitToken, explicitGUID
 			if _G.PluribusHiveGRM and _G.PluribusHiveGRM.GetPlayerTooltipLines and UnitName then
 				local okN, pName = pcall(UnitName, unit)
 				if okN and type(pName) == "string" and pName ~= "" then
-					-- Guard against duplicate GRM injection on same tooltip pass
-					local alreadyGRM = false
-					if tooltip.GetName and tooltip.NumLines then
-						local tName = tooltip:GetName()
-						local num = tooltip:NumLines() or 0
-						for i = math.max(1, num - 10), num do
-							local fs = _G[tName .. "TextLeft" .. i]
-							local txt = fs and fs.GetText and fs:GetText()
-							if type(txt) == "string" and (txt:find("GRM Gilde:", 1, true) or txt:find("GRM BAN-LISTE:", 1, true) or txt:find("GRM Main:", 1, true)) then
-								alreadyGRM = true
-								break
+					local playerKey = "player:" .. pName
+					if ttState.injectedUnit == playerKey then return end
+					ttState.injectedUnit = playerKey
+					ttState.enrichingUnit = true
+					pcall(function()
+						local gLines = _G.PluribusHiveGRM:GetPlayerTooltipLines(pName)
+						if gLines and #gLines > 0 then
+							tooltip:AddLine(" ")
+							for _, ln in ipairs(gLines) do
+								tooltip:AddDoubleLine(ln.left, ln.right, 1, 1, 1, 1, 1, 1)
 							end
+							SafeTooltipShow(tooltip)
 						end
-					end
-					if not alreadyGRM then
-						ttState.enrichingUnit = true
-						pcall(function()
-							local gLines = _G.PluribusHiveGRM:GetPlayerTooltipLines(pName)
-							if gLines and #gLines > 0 then
-								tooltip:AddLine(" ")
-								for _, ln in ipairs(gLines) do
-									tooltip:AddDoubleLine(ln.left, ln.right, 1, 1, 1, 1, 1, 1)
-								end
-								SafeTooltipShow(tooltip)
-							end
-						end)
-						ttState.enrichingUnit = false
-					end
+					end)
+					ttState.enrichingUnit = false
 				end
 			end
 			return
@@ -593,6 +682,7 @@ function PluribusHiveTooltips:EnrichUnitTooltip(tooltip, unitToken, explicitGUID
 			end
 		end
 	end
+	if not unitName and not explicitGUID and not unit then return end
 	if not unitName and tooltip.GetName then
 		local l1 = _G[tooltip:GetName() .. "TextLeft1"]
 		local txt = l1 and l1.GetText and l1:GetText()
@@ -607,7 +697,13 @@ function PluribusHiveTooltips:EnrichUnitTooltip(tooltip, unitToken, explicitGUID
 	local npcID = ExtractNpcIdFromGUID(guid)
 	if not unitName and not npcID then return end
 
-	if TooltipAlreadyHasUnitQuests(tooltip) then return end
+	local unitKey = tostring(npcID or "") .. ":" .. tostring(unitName or "")
+	if ttState.injectedUnit == unitKey then return end
+	if TooltipAlreadyHasUnitQuests(tooltip) then
+		ttState.injectedUnit = unitKey
+		return
+	end
+	ttState.injectedUnit = unitKey
 
 	ttState.enrichingUnit = true
 	local okErr = pcall(function()
@@ -810,8 +906,12 @@ function PluribusHiveTooltips:EnrichItemTooltip(tooltip, itemID, stackCount, ite
 	local cfg = PluribusHive:GetConfig()
 	if cfg.showTooltips == false then return end
 
-	-- Prevent duplicate injection on the exact same rendered tooltip pass (never gets stuck across rebuilds!)
+	-- Fast O(1) duplicate guard via tooltipState (reset on OnTooltipCleared/OnHide)
+	if ttState.injectedItem == itemID then
+		return
+	end
 	if TooltipAlreadyHasPluribus(tooltip) then
+		ttState.injectedItem = itemID
 		return
 	end
 	ttState.injectedItem = itemID

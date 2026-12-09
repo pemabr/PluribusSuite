@@ -684,10 +684,14 @@ function PluribusCodex:LoadConfig()
 	end
 end
 
-function PluribusCodex:HasItemAnywhere(itemID)
-	itemID = tonumber(itemID)
-	if not itemID then return false end
+local ITEM_PRESENCE_TTL = 3.0
 
+function PluribusCodex:InvalidateItemPresenceCache()
+	self._itemPresenceCache = {}
+	self._itemPresenceCacheAt = 0
+end
+
+local function ScanItemAnywhereUncached(itemID)
 	-- 1. C_Item.GetItemCount or global GetItemCount (bags + bank + equipped)
 	local countFn = (C_Item and C_Item.GetItemCount) or GetItemCount
 	if countFn then
@@ -738,6 +742,27 @@ function PluribusCodex:HasItemAnywhere(itemID)
 	end
 
 	return false
+end
+
+function PluribusCodex:HasItemAnywhere(itemID)
+	itemID = tonumber(itemID)
+	if not itemID then return false end
+
+	local now = (GetTime and GetTime()) or 0
+	local cache = self._itemPresenceCache
+	if not cache or (now - (self._itemPresenceCacheAt or 0)) > ITEM_PRESENCE_TTL then
+		cache = {}
+		self._itemPresenceCache = cache
+		self._itemPresenceCacheAt = now
+	end
+	local cached = cache[itemID]
+	if cached ~= nil then
+		return cached
+	end
+
+	local found = ScanItemAnywhereUncached(itemID)
+	cache[itemID] = found
+	return found
 end
 
 function PluribusCodex:IsQuestCompleted(questID)
@@ -2096,11 +2121,12 @@ function PluribusCodex:Initialize()
 	end
 
 	local ev = CreateFrame("Frame")
-	for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_LOG_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED" }) do
+	for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_LOG_UPDATE", "BAG_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "BANKFRAME_OPENED", "PLAYERBANKSLOTS_CHANGED" }) do
 		pcall(ev.RegisterEvent, ev, e)
 	end
 	ev:SetScript("OnEvent", function(_, event)
 		if event == "PLAYER_ENTERING_WORLD" then
+			PluribusCodex:InvalidateItemPresenceCache()
 			PluribusCodex:HookWorldMap()
 			PluribusCodex:UpdateWorldMapOverlay()
 			if C_Timer and C_Timer.After then
@@ -2109,7 +2135,10 @@ function PluribusCodex:Initialize()
 		elseif event == "ZONE_CHANGED_NEW_AREA" then
 			PluribusCodex.manualWorldMapOverride = false
 			PluribusCodex:UpdateWorldMapOverlay()
+		elseif event == "BAG_UPDATE" or event == "BANKFRAME_OPENED" or event == "PLAYERBANKSLOTS_CHANGED" then
+			PluribusCodex:InvalidateItemPresenceCache()
 		elseif event == "BAG_UPDATE_DELAYED" or event == "PLAYER_EQUIPMENT_CHANGED" then
+			PluribusCodex:InvalidateItemPresenceCache()
 			if PluribusCodex.window and PluribusCodex.window:IsVisible() and PluribusCodex.activeTab == "attune" then
 				PluribusCodex:RefreshWindow()
 			end

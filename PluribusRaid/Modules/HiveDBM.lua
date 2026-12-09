@@ -827,7 +827,27 @@ function PluribusHiveDBM:EnsureHUD()
 	self.hud.driver = driver
 end
 
+local function PaintTimerPool(pool, list, now)
+	for i, bar in ipairs(pool or {}) do
+		local t = list[i]
+		if t then
+			local rem = math.max(0, t.endTime - now)
+			local pct = math.max(0, math.min(1, rem / math.max(0.1, t.duration)))
+			local c = CAT_COLORS[t.cat] or CAT_COLORS.special
+			bar:SetValue(pct)
+			bar:SetStatusBarColor(c[1], c[2], c[3], 0.90)
+			bar.icon:SetTexture(t.icon)
+			bar.leftFS:SetText(t.label)
+			bar.rightFS:SetText(rem >= 60 and FormatClock(rem) or string.format("%.1fs", rem))
+			bar:Show()
+		else
+			bar:Hide()
+		end
+	end
+end
+
 function PluribusHiveDBM:TickBars(now)
+	now = now or (GetTime and GetTime() or 0)
 	local db = self:GetDB()
 	local emphSec = tonumber(db.prefs.emphasizeSec) or 5
 	local doEmph = (db.prefs.emphasizeHuge ~= false)
@@ -847,8 +867,22 @@ function PluribusHiveDBM:TickBars(now)
 		end
 	end
 
-	-- Prune expired timers & route into Normal vs Huge lists
-	local normList, hugeList = {}, {}
+	-- Prune expired timers & route into reusable Normal vs Huge lists (zero 25Hz table churn)
+	local normList = self._normList
+	if not normList then
+		normList = {}
+		self._normList = normList
+	else
+		for i = #normList, 1, -1 do normList[i] = nil end
+	end
+	local hugeList = self._hugeList
+	if not hugeList then
+		hugeList = {}
+		self._hugeList = hugeList
+	else
+		for i = #hugeList, 1, -1 do hugeList[i] = nil end
+	end
+
 	for i = #self.timers, 1, -1 do
 		local t = self.timers[i]
 		local rem = t.endTime - now
@@ -864,33 +898,15 @@ function PluribusHiveDBM:TickBars(now)
 				end
 			end
 			if t.forceHuge or (doEmph and rem <= emphSec) then
-				table.insert(hugeList, t)
+				hugeList[#hugeList + 1] = t
 			else
-				table.insert(normList, t)
+				normList[#normList + 1] = t
 			end
 		end
 	end
 
-	local function PaintPool(pool, list)
-		for i, bar in ipairs(pool or {}) do
-			local t = list[i]
-			if t then
-				local rem = math.max(0, t.endTime - now)
-				local pct = math.max(0, math.min(1, rem / math.max(0.1, t.duration)))
-				local c = CAT_COLORS[t.cat] or CAT_COLORS.special
-				bar:SetValue(pct)
-				bar:SetStatusBarColor(c[1], c[2], c[3], 0.90)
-				bar.icon:SetTexture(t.icon)
-				bar.leftFS:SetText(t.label)
-				bar.rightFS:SetText(rem >= 60 and FormatClock(rem) or string.format("%.1fs", rem))
-				bar:Show()
-			else
-				bar:Hide()
-			end
-		end
-	end
-	PaintPool(self.hud.normBars, normList)
-	PaintPool(self.hud.hugeBars, hugeList)
+	PaintTimerPool(self.hud.normBars, normList, now)
+	PaintTimerPool(self.hud.hugeBars, hugeList, now)
 
 	-- Update Boss HP Bar if active
 	if self.activeBoss and self.hud.bossHP and db.prefs.showBossHP ~= false then
@@ -1086,17 +1102,44 @@ function PluribusHiveDBM:HandleEnemyUnitCast(unit, isChannel, fallbackSpellName,
 	if isChannel and UnitChannelInfo then
 		local okC, n, _, tex, sMs, eMs, _, ni, sid = pcall(UnitChannelInfo, unit)
 		if okC then cName, cTex, cStart, cEnd, cNotInt, cSpellId = n, tex, sMs, eMs, ni, sid end
-	elseif UnitCastingInfo then
+	elseif not isChannel and UnitCastingInfo then
 		local okC, n, _, tex, sMs, eMs, _, _, ni, sid = pcall(UnitCastingInfo, unit)
 		if okC then cName, cTex, cStart, cEnd, cNotInt, cSpellId = n, tex, sMs, eMs, ni, sid end
 	end
 
 	local spellName = SafeStrDBM(cName)
-	if spellName == "" then spellName = SafeStrDBM(fallbackSpellName) end
-	if spellName == "" then return end
 	local spellId = (not IsSecretDBM(cSpellId) and tonumber(cSpellId)) or tonumber(fallbackSpellId) or nil
-
 	local dur = 2.5
+
+	-- Fallback when UnitCastingInfo/UnitChannelInfo is unavailable (e.g. legacy 1.12 or stripped unit API):
+	-- resolve spell metadata (name, icon, castTime) directly from event args via C_Spell / GetSpellInfo
+	if spellName == "" then
+		spellName = SafeStrDBM(fallbackSpellName)
+	end
+	local spellQuery = spellId or (spellName ~= "" and spellName or nil)
+	if spellQuery and (spellName == "" or not cStart or not cEnd or not cTex) then
+		if C_Spell and C_Spell.GetSpellInfo then
+			local okI, info = pcall(C_Spell.GetSpellInfo, spellQuery)
+			if okI and type(info) == "table" then
+				if spellName == "" then spellName = SafeStrDBM(info.name) end
+				if not cTex then cTex = info.iconID end
+				if not cStart and tonumber(info.castTime) and tonumber(info.castTime) > 0 then
+					dur = math.max(0.6, math.min(20, tonumber(info.castTime) / 1000))
+				end
+			end
+		elseif GetSpellInfo then
+			local okI, sName, _, sIcon, sCastMs = pcall(GetSpellInfo, spellQuery)
+			if okI then
+				if spellName == "" then spellName = SafeStrDBM(sName) end
+				if not cTex then cTex = sIcon end
+				if not cStart and tonumber(sCastMs) and tonumber(sCastMs) > 0 then
+					dur = math.max(0.6, math.min(20, tonumber(sCastMs) / 1000))
+				end
+			end
+		end
+	end
+	if spellName == "" then return end
+
 	local sNum = (not IsSecretDBM(cStart)) and tonumber(cStart) or nil
 	local eNum = (not IsSecretDBM(cEnd)) and tonumber(cEnd) or nil
 	if sNum and eNum and eNum > sNum then
@@ -1188,10 +1231,40 @@ function PluribusHiveDBM:CheckEnemyUnitBuffs(unit)
 	end
 end
 
+local _debuffLowerCache = {}
+local _debuffLowerCount = 0
+local _debuffKeyCache = {}
+
+local function GetCachedDebuffLower(name)
+	local s = (type(name) == "string") and name or tostring(name)
+	local low = _debuffLowerCache[s]
+	if low ~= nil then return low, _debuffKeyCache[s] end
+	if _debuffLowerCount >= 512 then
+		local oldK = next(_debuffLowerCache)
+		if oldK ~= nil then
+			_debuffLowerCache[oldK] = nil
+			_debuffKeyCache[oldK] = nil
+			_debuffLowerCount = _debuffLowerCount - 1
+		end
+	end
+	low = s:lower()
+	local dk = "univ_" .. low
+	_debuffLowerCache[s] = low
+	_debuffKeyCache[s] = dk
+	_debuffLowerCount = _debuffLowerCount + 1
+	return low, dk
+end
+
 function PluribusHiveDBM:CheckPlayerSelfDebuffs()
 	local db = self:GetDB()
 	local data = _G.PluribusHiveDBMData
-	local activeNow = {}
+	local activeNow = self._activeSelfDebuffs
+	if not activeNow then
+		activeNow = {}
+		self._activeSelfDebuffs = activeNow
+	else
+		for k in pairs(activeNow) do activeNow[k] = nil end
+	end
 	for i = 1, 24 do
 		local name, spellId
 		if C_UnitAuras and C_UnitAuras.GetDebuffDataByIndex then
@@ -1209,7 +1282,7 @@ function PluribusHiveDBM:CheckPlayerSelfDebuffs()
 		end
 		if IsSecretDBM(name) then name = nil end
 		if name then
-			local low = tostring(name):lower()
+			local low, dk = GetCachedDebuffLower(name)
 			-- 1. Active boss self-debuffs
 			if self.activeBoss and self.activeBoss.selfDebuffs then
 				for _, sd in ipairs(self.activeBoss.selfDebuffs) do
@@ -1224,9 +1297,8 @@ function PluribusHiveDBM:CheckPlayerSelfDebuffs()
 			end
 			-- 2. Universal dangerous debuffs from ANY mob (cursed, webbed, MC, bomb, deep sleep, etc.)
 			if db.prefs.trackNormalEnemies ~= false and data and data.MatchGeneralEnemySpell then
-				local m = data:MatchGeneralEnemySpell(tostring(name), spellId, "debuff")
+				local m = data:MatchGeneralEnemySpell(name, spellId, "debuff")
 				if m and (m.urgency or 1) >= 2 and m.warn and m.warn ~= "" then
-					local dk = "univ_" .. low
 					activeNow[dk] = true
 					if not self.seenSelfDebuffs[dk] then
 						self.seenSelfDebuffs[dk] = true

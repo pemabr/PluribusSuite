@@ -895,7 +895,10 @@ local HEALER_CLASSES = { PRIEST = true, PALADIN = true, DRUID = true, SHAMAN = t
 
 local function AddUnitEntry(entries, seenUnits, privateTanks, unit, subGroup, raidRole, isPet, specialTag)
 	if seenUnits[unit] then return end
+	local isSelf = (UnitIsUnit and UnitIsUnit(unit, "player")) or (unit == "player")
+	if isSelf and not specialTag and seenUnits.__playerAdded then return end
 	seenUnits[unit] = true
+	if isSelf and not specialTag then seenUnits.__playerAdded = true end
 	local name = (UnitName and UnitName(unit)) or unit
 	local short = tostring(name):gsub("%-.+$", "")
 	local cls = "WARRIOR"
@@ -907,7 +910,6 @@ local function AddUnitEntry(entries, seenUnits, privateTanks, unit, subGroup, ra
 	local assignedRole = (UnitGroupRolesAssigned and UnitGroupRolesAssigned(unit)) or nil
 	local isTank = (raidRole == "MAINTANK" or raidRole == "MAINASSIST" or assignedRole == "TANK" or isPrivTank)
 	local isHealer = (assignedRole == "HEALER") or (not isTank and not isPet and HEALER_CLASSES[cls])
-	local isSelf = (UnitIsUnit and UnitIsUnit(unit, "player")) or (unit == "player")
 	table.insert(entries, {
 		unit = unit,
 		name = short,
@@ -945,6 +947,9 @@ local function BuildUnitEntries(cfg)
 					AddUnitEntry(entries, seenUnits, privateTanks, "raidpet" .. i, subGroup, nil, true)
 				end
 			end
+		end
+		if not seenUnits.__playerAdded then
+			AddUnitEntry(entries, seenUnits, privateTanks, "player", 1, nil, false)
 		end
 	elseif inParty then
 		AddUnitEntry(entries, seenUnits, privateTanks, "player", 1, nil, false)
@@ -989,6 +994,7 @@ local function BuildUnitEntries(cfg)
 
 	return entries
 end
+PluribusHealDecursive._BuildUnitEntries = BuildUnitEntries
 
 -- ============================================================================
 -- Secure Unit Tile Creation (Pure SecureUnitButtonTemplate — Zero Taint!)

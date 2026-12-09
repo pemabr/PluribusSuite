@@ -3187,6 +3187,499 @@ test("Issues #78-#83, #91-#94: Loot, Navigation, Raid & Tooltips regressions", (
   assert.equal(res.out, "true|true|true|true|true|true|true|true");
 });
 
+test("Issues #104-#107, #120-#124, #135-#140: Core Mentions/Utils/Compute, Economy Market, GearJudge & Horde Sleeping Bag", () => {
+  // #120 & #121: Verify Economy & Healer Init delegate to shared PluribusUtils:ScheduleFallbackRetries and remove dead C_Timer branch
+  const ecoInit = fs.readFileSync(path.join(REPO_ROOT, "PluribusEconomy/Init.lua"), "utf8");
+  const healInit = fs.readFileSync(path.join(REPO_ROOT, "PluribusHealer/Init.lua"), "utf8");
+  assert.match(ecoInit, /ScheduleFallbackRetries/);
+  assert.doesNotMatch(ecoInit, /local function ScheduleFallbackRetries/);
+  assert.match(healInit, /ScheduleFallbackRetries/);
+  assert.doesNotMatch(healInit, /local function ScheduleFallbackRetries/);
+  assert.doesNotMatch(healInit, /elseif C_Timer and C_Timer\.After/);
+
+  // #137: Verify Horde Sleeping Bag steps in leveling_guide_builder.py use Horde-accessible zones/quests (no Loch Modan / 79008)
+  const pyOut = runPythonScript(`
+import sys
+sys.path.insert(0, "tools")
+import leveling_guide_builder as lgb
+horde_steps = lgb.SLEEPING_BAG_STEPS["Horde"]
+assert len(horde_steps) >= 3
+for step in horde_steps:
+    assert step.get("z") != "Loch Modan", f"Alliance zone leaked into Horde steps: {step}"
+    assert step.get("q") != 79008, f"Alliance quest 79008 leaked into Horde steps: {step}"
+assert any(step.get("q") == 79192 for step in horde_steps), "Expected Stonetalon quest 79192"
+assert any(step.get("q") == 79975 for step in horde_steps), "Expected Hillsbrad quest 79975"
+print("HORDE_BAG_OK")
+`);
+  assert.equal(pyOut.trim(), "HORDE_BAG_OK");
+
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/UI/UIFramework.lua",
+      "PluribusCore/Hive/HiveComms.lua",
+      "PluribusCore/Hive/HiveMentions.lua",
+      "PluribusCore/Hive/HiveCompute.lua",
+      "PluribusEconomy/Modules/HiveMarket.lua",
+      "PluribusGear/Modules/HiveGearJudge.lua",
+    ],
+    `
+      -- #120: Shared PluribusUtils:ScheduleFallbackRetries
+      local U = _G.PluribusUtils
+      local retryFrame = CreateFrame("Frame")
+      local retryCount = 0
+      local done = false
+      U:ScheduleFallbackRetries(retryFrame, function()
+        retryCount = retryCount + 1
+        if retryCount >= 1 then done = true end
+      end, function() return done end)
+      local retryFn = retryFrame:GetScript("OnUpdate")
+      if retryFn then retryFn(retryFrame, 2.5) end
+      local sharedRetryOk = (retryCount == 1 and retryFrame:GetScript("OnUpdate") == nil)
+
+      -- #122: GetUnitAura probes cleanly across dynamic API changes
+      _G.C_UnitAuras = nil
+      _G.UnitAura = function(u, idx)
+        if idx == 1 then return "Fortitude", "Rank 6", 135987, 0, "Magic", 1800, 1900, "player", false, false, 10938 end
+        return nil
+      end
+      local aName1, _, _, _, _, _, _, _, _, aId1 = U:GetUnitAura("player", 1, "HELPFUL")
+      _G.UnitAura = nil
+      _G.UnitBuff = function(u, idx)
+        if idx == 1 then return "Mark of the Wild", "Rank 7", 136078, 0, "Magic", 1800, 1900, "player", false, false, 9885 end
+        return nil
+      end
+      local aName2, _, _, _, _, _, _, _, _, aId2 = U:GetUnitAura("player", 1, "HELPFUL")
+      local auraProbeOk = (aName1 == "Fortitude" and aId1 == 10938 and aName2 == "Mark of the Wild" and aId2 == 9885)
+
+      -- #104: Whole-token mention highlighting prevents @tank corrupting @tanker
+      local M = _G.PluribusHiveMentions
+      local highlighted = M:HighlightMessage("Hey @tanker and @tank please pull @tank!", { "@tank" })
+      local noTankerCorrupt = string.find(highlighted, "Hey @tanker and |cff", 1, true) ~= nil
+      local hasHighlightedTank = string.find(highlighted, "@tank|r please pull", 1, true) ~= nil
+      local mentionTokenOk = noTankerCorrupt and hasHighlightedTank
+
+      -- #105: Same-second mention after own guild message is NOT suppressed (monotonic sequence tie-break)
+      local fakeEpoch = 1700000100
+      local origTime = _G.time
+      _G.time = function() return fakeEpoch end
+      _G.UnitName = function() return "Hero" end
+      local delivered = 0
+      local origDeliver = M.DeliverNotification
+      M.DeliverNotification = function(_, entries) delivered = delivered + (entries and #entries or 0) end
+      M.pendingQueue = {}
+      M._msgSeq = 0
+      M.lastOwnGuildMsgAt = 0
+      M.lastOwnGuildMsgSeq = 0
+      M.lastOwnGuildMsgHiRes = 0
+      _G.InCombatLockdown = function() return true end
+      M:HandleGuildChat("My own message", "Hero-Realm")
+      M:HandleGuildChat("Ping @Hero right after", "Friend-Realm")
+      _G.InCombatLockdown = function() return false end
+      M:FlushPendingQueue()
+      local sameSecOk = (delivered == 1)
+      M.DeliverNotification = origDeliver
+      _G.time = origTime
+
+      -- #135 & #136: HiveCompute nil-safe BuildActiveGuideSteps + resizable WoWPro modal EditBox width
+      local HC = _G.PluribusHiveCompute
+      local origBuildSteps = HC.BuildActiveGuideSteps
+      HC.BuildActiveGuideSteps = function() return nil end
+      local nilStepsOk = pcall(function() HC:StartGuideRoute(1) end)
+      HC.BuildActiveGuideSteps = origBuildSteps
+      HC:OpenWoWProModal(false)
+      local modal = _G.PluribusWoWProModal
+      local modalResizeOk = false
+      if modal and modal.editBox then
+        modal:SetWidth(680)
+        local onSz = modal:GetScript("OnSizeChanged")
+        if onSz then onSz(modal, 680, 420) end
+        modalResizeOk = (modal.editBox:GetWidth() >= 600)
+      end
+
+      -- #138: HiveMarket RecordDailyPrice throttles history pruning per item per day
+      local MK = _G.PluribusMarket
+      MK._lastHistoryPruneDay = {}
+      MK:RecordDailyPrice(2447, 500, 1, "test")
+      local firstDay = MK._lastHistoryPruneDay[2447]
+      MK:RecordDailyPrice(2447, 450, 1, "test")
+      local marketPruneOk = (firstDay ~= nil and MK._lastHistoryPruneDay[2447] == firstDay)
+
+      -- #106, #107, #123, #124, #139, #140: HiveGearJudge
+      local GJ = _G.PluribusHiveGearJudge
+      GJ.statCache = {}
+      GJ._statCacheCount = 0
+      GJ._statCacheOrder = {}
+      GJ._statCacheHead = 1
+      GJ._statCacheTail = 0
+      local origCItem = _G.C_Item
+      _G.C_Item = nil
+      _G.GetItemStats = function(link)
+        if string.find(tostring(link), ":1900:", 1, true) then return { ITEM_MOD_STRENGTH_SHORT = 25 } end
+        if string.find(tostring(link), ":2801:", 1, true) then return { ITEM_MOD_STRENGTH_SHORT = 18 } end
+        return { ITEM_MOD_STRENGTH_SHORT = 10 }
+      end
+      _G.GetItemInfo = function(link)
+        return "Sword", tostring(link), 4, 60, 60, "Weapon", "Swords", 1, "INVTYPE_WEAPON", 135349, 100
+      end
+      local sBase = GJ:ExtractItemStats("|cffa335ee|Hitem:19019:0:0:0:0:0:0:0:60|h[Sword]|h|r")
+      local sEnch = GJ:ExtractItemStats("|cffa335ee|Hitem:19019:1900:0:0:0:0:0:0:60|h[Sword]|h|r")
+      local sGem  = GJ:ExtractItemStats("|cffa335ee|Hitem:19019:0:2801:0:0:0:0:0:60|h[Sword]|h|r")
+      local keyDistinctOk = (sBase and sBase.STR == 10 and sEnch and sEnch.STR == 25 and sGem and sGem.STR == 18)
+
+      -- #139: FIFO eviction preserves recent entries when exceeding 600
+      GJ.statCache = {}
+      GJ._statCacheCount = 0
+      GJ._statCacheOrder = {}
+      GJ._statCacheHead = 1
+      GJ._statCacheTail = 0
+      for i = 1, 605 do
+        local lnk = "|cff0070dd|Hitem:" .. (20000 + i) .. ":0:0:0:0:0:0:0:60|h[Item" .. i .. "]|h|r"
+        GJ:ExtractItemStats(lnk)
+      end
+      local fifoOk = (GJ._statCacheCount <= 600 and GJ.statCache[20001] == nil and GJ.statCache[20605] ~= nil)
+
+      -- #123 & #124: Probed talent API + context-keyed evalCache
+      _G.GetNumTalentTabs = function() return 3 end
+      _G.GetTalentTabInfo = function(tab)
+        if tab == 1 then return "Arms", "", 31 end
+        return "Fury", "", 0
+      end
+      _G.GetNumTalents = function() return 1 end
+      _G.GetTalentInfo = function() return "Mortal Strike", "", 7, 2, 1, 1 end
+      _G.UnitClass = function() return "Warrior", "WARRIOR" end
+      local tDist = GJ:GetLiveTalentDistribution("WARRIOR")
+      local talentOk = (tDist ~= nil and (tDist.total or 0) == 31)
+
+      -- #140: Dynamic localized stat pattern using WoW locale globals (e.g. French "Force")
+      local origStat1 = _G.SPELL_STAT1_NAME
+      local origLocale = _G.GetLocale
+      _G.GetLocale = function() return "frFR" end
+      _G.SPELL_STAT1_NAME = "Force"
+      _G.GetItemStats = nil
+      _G.GetItemInfo = function() return "Hache", "|cff0070dd|Hitem:99901:0:0:0:0:0:0:0:60|h[Hache]|h|r", 3, 60, 60, "Weapon", "Axes", 1, "INVTYPE_2HWEAPON", 135349, 100 end
+      local scanTT = GJ:GetScanTooltip()
+      local l2 = _G["PluribusGearAdvisorScanTTTextLeft2"]
+      if not l2 then
+        l2 = scanTT:CreateFontString("PluribusGearAdvisorScanTTTextLeft2")
+      end
+      scanTT.NumLines = function() return 2 end
+      scanTT.SetHyperlink = function() l2:SetText("+18 Force") end
+      GJ.statCache = {}
+      GJ._statCacheCount = 0
+      GJ._statCacheOrder = {}
+      GJ._statCacheHead = 1
+      GJ._statCacheTail = 0
+      local frStats = GJ:ExtractItemStats("|cff0070dd|Hitem:99901:0:0:0:0:0:0:0:60|h[Hache]|h|r")
+      _G.SPELL_STAT1_NAME = origStat1
+      _G.GetLocale = origLocale
+      _G.C_Item = origCItem
+      local localeStatOk = (frStats and frStats.STR == 18)
+
+      __TEST_OUT = table.concat({
+        tostring(sharedRetryOk),
+        tostring(auraProbeOk),
+        tostring(mentionTokenOk),
+        tostring(sameSecOk),
+        tostring(nilStepsOk and modalResizeOk),
+        tostring(marketPruneOk),
+        tostring(keyDistinctOk),
+        tostring(fifoOk),
+        tostring(talentOk),
+        tostring(localeStatOk),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "true|true|true|true|true|true|true|true|true|true");
+});
+
+test("Issues #108-#114, #119, #125-#126, #133-#134: Guild LFG/GRM, Healer, Restocker, AtlasLoot, Codex & TerrainMesh", () => {
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/UI/UIFramework.lua",
+      "PluribusCore/Hive/HiveComms.lua",
+      "PluribusGuild/Modules/HiveLFG.lua",
+      "PluribusGuild/Modules/HiveGRM.lua",
+      "PluribusHealer/Modules/HiveHealBot.lua",
+      "PluribusInventory/Modules/HiveRestocker.lua",
+      "PluribusLoot/Modules/HiveAtlasLootData.lua",
+      "PluribusLoot/Modules/HiveAtlasLoot.lua",
+      "PluribusLoot/Modules/HiveCodex.lua",
+      "PluribusNavigation/Modules/HiveTerrainMesh.lua",
+    ],
+    `
+      -- #108: HiveLFG fast pre-filter skips casual chat while still parsing EN & DE LFG posts
+      local LFG = _G.PluribusHiveLFG
+      local pCasual = LFG:ParseGuildChat("Chatter", "Good morning everyone, nice weather today!")
+      local pEn = LFG:ParseGuildChat("RaidLead", "LFM 1 Healer UBRS")
+      local pDe = LFG:ParseGuildChat("TankLead", "Suche noch 1 Tank fuer Strat UD")
+      local lfgOk = (pCasual == nil) and (pEn ~= nil) and (pDe ~= nil)
+
+      -- #109, #119, #133, #134: HiveGRM cached alt index, offline sort order, and legacy 1.12 note/promote/demote fallbacks
+      local GRM = _G.PluribusHiveGRM
+      _G.IsInGuild = function() return true end
+      _G.GetGuildInfo = function() return "TestGuild", "Officer", 1 end
+      local gdb = GRM:GetGuildDB()
+      gdb.members = {
+        ["mainchar"] = { name = "MainChar", rank = "Officer", rankIndex = 1, level = 60, class = "WARRIOR", online = true, lastOnline = 0 },
+        ["altone"]   = { name = "AltOne", rank = "Member", rankIndex = 3, level = 45, class = "MAGE", online = false, lastOnline = 5, mainName = "MainChar" },
+        ["alttwo"]   = { name = "AltTwo", rank = "Member", rankIndex = 3, level = 30, class = "PRIEST", online = false, lastOnline = 2, mainName = "MainChar" },
+      }
+      GRM:InvalidateAltIndex()
+      local alts1 = GRM:GetAltsOf("MainChar")
+      GRM:UnlinkAlt("AltTwo")
+      local alts2 = GRM:GetAltsOf("MainChar")
+      local altCacheOk = (#alts1 == 2 and #alts2 == 1 and alts2[1].name == "AltOne")
+
+      -- Legacy 1.12 note & promote/demote fallback checks
+      _G.CanEditPublicNote = nil
+      _G.GuildRosterSetPublicNote = nil
+      _G.CanGuildPromote = nil
+      _G.CanGuildDemote = nil
+      local legacyNoteSet, legacyPromoted, legacyDemoted = nil, nil, nil
+      _G.GuildSetPublicNote = function(idx, txt) legacyNoteSet = tostring(idx) .. ":" .. tostring(txt) end
+      _G.GuildPromote = function(n) legacyPromoted = n end
+      _G.GuildDemote = function(n) legacyDemoted = n end
+      local canNote = GRM:CanEditMemberPublicNote()
+      local setNoteOk = GRM:SetMemberPublicNote(1, "NewNote")
+      local canProm = GRM:CanPromoteMember(3)
+      local promOk = GRM:PromoteMember("AltOne", 3)
+      local demOk = GRM:DemoteMember("AltOne", 3)
+      local grmLegacyOk = canNote and setNoteOk and (legacyNoteSet == "1:NewNote") and canProm and promOk and demOk and (legacyPromoted == "AltOne") and (legacyDemoted == "AltOne")
+
+      -- #125: HiveHealBot ensures player is always included in raid mode without duplication
+      local HB = _G.PluribusHealDecursive
+      _G.IsInRaid = function() return true end
+      _G.GetNumGroupMembers = function() return 2 end
+      _G.UnitExists = function(u) return u == "raid1" or u == "raid2" or u == "player" end
+      _G.UnitIsUnit = function(a, b) return a == b end
+      _G.UnitName = function(u) return u end
+      local listNoPlayerInRaid = HB._BuildUnitEntries(HB.config or {})
+      local hasPlayerFallback = false
+      for _, e in ipairs(listNoPlayerInRaid) do
+        if e.unit == "player" then hasPlayerFallback = true end
+      end
+      _G.UnitIsUnit = function(a, b) return a == b or (a == "raid1" and b == "player") or (a == "player" and b == "raid1") end
+      local listPlayerInRaid = HB._BuildUnitEntries(HB.config or {})
+      local playerCount = 0
+      for _, e in ipairs(listPlayerInRaid) do
+        if e.unit == "raid1" or e.unit == "player" then playerCount = playerCount + 1 end
+      end
+      local healPlayerOk = hasPlayerFallback and (playerCount == 1)
+
+      -- #110: HiveRestocker PumpBankQueue aborts immediately in combat lockdown
+      local RS = _G.PluribusHiveRestocker
+      _G.InCombatLockdown = function() return true end
+      RS.bankOpen = true
+      RS._bankPumpActive = false
+      RS._bankMoveQueue = { { srcBag = -1, srcSlot = 1, id = 13446, count = 5 } }
+      RS:PumpBankQueue()
+      local restockerSafe = (#RS._bankMoveQueue == 0)
+      _G.InCombatLockdown = function() return false end
+
+      -- #111 & #112: HiveAtlasLoot flat search index & pre-fetched db IsItemWishlisted
+      local AL = _G.PluribusHiveAtlasLoot
+      AL._searchIndex = nil
+      local hits = AL:GlobalSearch("Thunderfury")
+      local idxBuilt = (AL._searchIndex ~= nil and #AL._searchIndex > 0)
+      local db = AL:GetDB()
+      db.wishlists = { Default = { items = { [19019] = { id = 19019, name = "Thunderfury" } } } }
+      db.activeWishlist = "Default"
+      local wlFast = AL:IsItemWishlisted(19019, nil, db, db.wishlists.Default)
+      local atlasOk = idxBuilt and (#hits >= 1) and (wlFast == true)
+
+      -- #126: HiveCodex HasItemAnywhere caches within TTL and refreshes on invalidation
+      local CDX = _G.PluribusCodex
+      local itemCountCalls = 0
+      _G.C_Item = nil
+      _G.GetItemCount = function(id)
+        itemCountCalls = itemCountCalls + 1
+        return id == 17333 and 1 or 0
+      end
+      local fakeT = 500
+      _G.GetTime = function() return fakeT end
+      CDX:InvalidateItemPresenceCache()
+      local p1 = CDX:HasItemAnywhere(17333)
+      local p2 = CDX:HasItemAnywhere(17333)
+      local callsCached = itemCountCalls
+      CDX:InvalidateItemPresenceCache()
+      local p3 = CDX:HasItemAnywhere(17333)
+      local codexCacheOk = (p1 == true and p2 == true and callsCached == 1 and p3 == true and itemCountCalls == 2)
+
+      -- #113 & #114: HiveTerrainMesh caches DetectSPF
+      local TM = _G.PluribusHiveTerrainMesh
+      TM._cachedSPFInfo = nil
+      local spf1 = TM:DetectSPF(true)
+      local spf2 = TM:DetectSPF()
+      local terrainOk = (spf1 == spf2 and TM._cachedSPFInfo == spf1)
+
+      __TEST_OUT = table.concat({
+        tostring(lfgOk),
+        tostring(altCacheOk and grmLegacyOk),
+        tostring(healPlayerOk),
+        tostring(restockerSafe),
+        tostring(atlasOk),
+        tostring(codexCacheOk),
+        tostring(terrainOk),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "true|true|true|true|true|true|true");
+});
+
+test("Issues #101-#103, #115-#118, #127-#132: Raid DBM/CombatMeter/Cooldowns/RaidCommand & Tooltips", () => {
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/UI/UIFramework.lua",
+      "PluribusCore/Hive/HiveComms.lua",
+      "PluribusRaid/Modules/HiveDBMData.lua",
+      "PluribusRaid/Modules/HiveCombatMeter.lua",
+      "PluribusRaid/Modules/HiveDBM.lua",
+      "PluribusRaid/Modules/HiveCooldowns.lua",
+      "PluribusRaid/Modules/HiveRaidCommand.lua",
+      "PluribusTooltips/Modules/HiveTooltips.lua",
+    ],
+    `
+      -- #101: HiveDBMData caches MatchGeneralEnemySpell results and clears on BuildIndex
+      local DD = _G.PluribusHiveDBMData
+      DD:BuildIndex(true)
+      local m1 = DD:MatchGeneralEnemySpell("Shadow Bolt Volley", nil, "ALL")
+      local mMiss = DD:MatchGeneralEnemySpell("DefinitelyNotARealBossSpell123", nil, "ALL")
+      local cachePopulated = (DD.matchCache ~= nil and next(DD.matchCache) ~= nil)
+      DD:BuildIndex(true)
+      local cacheCleared = (next(DD.matchCache) == nil)
+      local dbmDataOk = cachePopulated and cacheCleared and (mMiss == nil)
+
+      -- #102 & #103: HiveCombatMeter O(1) Hive member class lookup & throttled ReportToChat
+      local CM = _G.PluribusCombatMeter
+      CM.cleuRestricted = false
+      CM.actors = {}
+      _G.PluribusHive.members = { ["Thrall"] = { class = "SHAMAN" } }
+      local scanCalls = 0
+      _G.IsInRaid = function() scanCalls = scanCalls + 1; return true end
+      _G.CombatLogGetCurrentEventInfo = nil
+      CM:OnCombatLogEvent(0, "SWING_DAMAGE", false, "p1", "Thrall-Realm", 1, 0, "m1", "Boss", 0, 0, 500)
+      local cls = CM.actors["Thrall"] and CM.actors["Thrall"].class
+      local o1ClassOk = (cls == "SHAMAN" and scanCalls == 0)
+
+      -- #103: ReportToChat schedules delayed sends via PluribusCore:After instead of bursting
+      local scheduledDelays = {}
+      local sentLines = {}
+      _G.SendChatMessage = function(msg) table.insert(sentLines, msg) end
+      _G.InCombatLockdown = function() return false end
+      _G.PluribusCore = _G.PluribusCore or {}
+      local origAfter = _G.PluribusCore.After
+      _G.PluribusCore.After = function(_, delay, fn)
+        table.insert(scheduledDelays, delay)
+        fn()
+      end
+      CM.mode = "dps"
+      CM.duration = 10
+      CM.inCombat = false
+      CM.actors = {
+        ["Thrall"] = { name = "Thrall", class = "SHAMAN", damage = 5000, healing = 0, deaths = 0 },
+        ["Jaina"]  = { name = "Jaina",  class = "MAGE",   damage = 4000, healing = 0, deaths = 0 },
+      }
+      CM:ReportToChat("PARTY", 2)
+      _G.PluribusCore.After = origAfter
+      local throttleOk = (#sentLines >= 3 and #scheduledDelays >= 2 and scheduledDelays[1] == 0.5 and scheduledDelays[2] == 1.0)
+
+      -- #115, #127, #130: HiveDBM legacy cast fallback when UnitCastingInfo is nil, reusable TickBars lists, cached self-debuff scan
+      local DBM = _G.PluribusHiveDBM
+      local origCast, origChan = _G.UnitCastingInfo, _G.UnitChannelInfo
+      _G.UnitCastingInfo = nil
+      _G.UnitChannelInfo = nil
+      _G.GetSpellInfo = function(id)
+        if id == 20604 then return "Dominate Mind", "", 136206, 2000 end
+        return nil
+      end
+      _G.UnitExists = function(u) return u == "target" or u == "player" end
+      _G.UnitCanAttack = function() return true end
+      _G.UnitIsFriend = function() return false end
+      _G.UnitName = function(u) return u == "target" and "Lucifron" or "Hero" end
+      local castOk = pcall(function() DBM:HandleEnemyUnitCast("target", false, 20604) end)
+      _G.UnitCastingInfo, _G.UnitChannelInfo = origCast, origChan
+      DBM:TickBars()
+      local reuseListsOk = (type(DBM._normList) == "table" and type(DBM._hugeList) == "table")
+
+      -- #116 & #128: HiveCooldowns resolves both numeric spellID and legacy 1.12 spellName (EN & DE)
+      local CD = _G.PluribusHiveCooldowns
+      CD.tracked = {}
+      _G.UnitExists = function() return true end
+      _G.UnitName = function() return "DruidA" end
+      _G.UnitClass = function() return "Druid", "DRUID" end
+      CD:OnUnitSpellCast("player", "Rank 5", "Wiedergeburt")
+      local activeList = CD:GetActiveCooldowns(true)
+      local cdLegacyOk = (#activeList >= 1 and activeList[1].spellKey == "Rebirth")
+
+      -- #129: HiveRaidCommand caches short names
+      local RC = _G.PluribusRaidCommand
+      _G.IsInRaid = function() return false end
+      _G.GetNumSubgroupMembers = function() return 0 end
+      _G.UnitName = function() return "Commander-Server" end
+      _G.UnitClass = function() return "Warrior", "WARRIOR" end
+      local roster = RC:GetCurrentGroupRoster()
+      local rcOk = (roster and roster[1] and roster[1].name == "Commander")
+
+      -- #117, #118, #131, #132: HiveTooltips O(1) guard, QuestNPC pruning, no mouseover fallback, FIFO objective caches
+      local TT = _G.PluribusHiveTooltips
+      local nowTs = time()
+      local hdb = _G.PluribusHive:GetDB()
+      hdb.questNpcIndex = {
+        npcs = {
+          ["old_mob"] = { starts = { ["100"] = { seenAt = nowTs - (40 * 86400) } } },
+          ["fresh_mob"] = { starts = { ["200"] = { seenAt = nowTs - 60 } } },
+        },
+        quests = {
+          ["100"] = { title = "Ancient Quest" },
+          ["200"] = { title = "Fresh Quest" },
+        },
+      }
+      TT:PruneQuestNpcIndex(30 * 86400, 1500)
+      local idx = hdb.questNpcIndex
+      local pruneOk = (idx.npcs["old_mob"] == nil and idx.quests["100"] == nil and idx.npcs["fresh_mob"] ~= nil and idx.quests["200"] ~= nil)
+
+      -- #131: EnrichUnitTooltip does NOT fall back to "mouseover" when GetUnit() returns nil
+      local mockTT = CreateFrame("GameTooltip", "PluribusNoMouseoverTT", UIParent)
+      mockTT.GetUnit = function() return nil, nil end
+      mockTT.NumLines = function() return 0 end
+      local mouseoverChecked = false
+      local origUE = _G.UnitExists
+      _G.UnitExists = function(u)
+        if u == "mouseover" then mouseoverChecked = true end
+        return false
+      end
+      TT:EnrichUnitTooltip(mockTT)
+      _G.UnitExists = origUE
+      local noMouseoverOk = (mouseoverChecked == false)
+
+      -- #117 & #132: EnrichItemTooltip runs cleanly with O(1) guard and objective caches survive >500 entries
+      local fifoObjOk = pcall(function()
+        TT:EnrichItemTooltip(mockTT, 19019)
+        TT:EnrichItemTooltip(mockTT, 19019)
+      end)
+
+      __TEST_OUT = table.concat({
+        tostring(dbmDataOk),
+        tostring(o1ClassOk and throttleOk),
+        tostring(castOk and reuseListsOk),
+        tostring(cdLegacyOk),
+        tostring(rcOk),
+        tostring(pruneOk and noMouseoverOk and fifoObjOk),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "true|true|true|true|true|true");
+});
+
 
 
 

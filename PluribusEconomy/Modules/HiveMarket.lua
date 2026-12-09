@@ -314,12 +314,16 @@ function PluribusMarket:RecordDailyPrice(itemID, unitCopper)
 	if not cur or unitCopper < cur then
 		hist[dayKey] = unitCopper
 	end
-	-- Opportunistic pruning beyond retention window
-	local keepDays = math.max(7, tonumber(adb.historyDays) or 21)
-	local minDay = dayKey - keepDays
-	for d in pairs(hist) do
-		if type(d) == "number" and d < minDay then
-			hist[d] = nil
+	-- Throttle retention pruning to at most once per item per day
+	self._lastHistoryPruneDay = self._lastHistoryPruneDay or {}
+	if self._lastHistoryPruneDay[itemID] ~= dayKey then
+		self._lastHistoryPruneDay[itemID] = dayKey
+		local keepDays = math.max(7, tonumber(adb.historyDays) or 21)
+		local minDay = dayKey - keepDays
+		for d in pairs(hist) do
+			if type(d) == "number" and d < minDay then
+				hist[d] = nil
+			end
 		end
 	end
 end

@@ -220,21 +220,49 @@ function PluribusHiveGRM:GetMainName(memberName)
 	return nil
 end
 
+local EMPTY_ALTS = {}
+
+function PluribusHiveGRM:InvalidateAltIndex()
+	self._altIndex = nil
+	self._altIndexGdb = nil
+end
+
+function PluribusHiveGRM:RebuildAltIndex(gdb)
+	local idx = {}
+	if gdb and type(gdb.members) == "table" then
+		for k, m in pairs(gdb.members) do
+			local resolved = self:GetMainName(m.name)
+			if resolved then
+				local rootKey = NormKey(resolved)
+				if rootKey ~= "" and rootKey ~= k then
+					local bucket = idx[rootKey]
+					if not bucket then
+						bucket = {}
+						idx[rootKey] = bucket
+					end
+					bucket[#bucket + 1] = m
+				end
+			end
+		end
+		for _, bucket in pairs(idx) do
+			if #bucket > 1 then
+				table.sort(bucket, function(a, b) return (a.name or "") < (b.name or "") end)
+			end
+		end
+	end
+	self._altIndex = idx
+	self._altIndexGdb = gdb
+	return idx
+end
+
 function PluribusHiveGRM:GetAltsOf(mainName)
 	local gdb = self:GetGuildDB()
 	if not gdb or not mainName or mainName == "" then return {} end
 	local mKey = NormKey(mainName)
-	local alts = {}
-	for k, m in pairs(gdb.members) do
-		if k ~= mKey then
-			local resolved = self:GetMainName(m.name)
-			if resolved and NormKey(resolved) == mKey then
-				table.insert(alts, m)
-			end
-		end
+	if not self._altIndex or self._altIndexGdb ~= gdb then
+		self:RebuildAltIndex(gdb)
 	end
-	table.sort(alts, function(a, b) return (a.name or "") < (b.name or "") end)
-	return alts
+	return self._altIndex[mKey] or EMPTY_ALTS
 end
 
 function PluribusHiveGRM:LinkAlt(altName, mainName, broadcast, isAuto)
@@ -258,6 +286,7 @@ function PluribusHiveGRM:LinkAlt(altName, mainName, broadcast, isAuto)
 	alt.mainName = rootMain
 	alt.mainManual = not isAuto
 	alt.updatedAt = time()
+	self:InvalidateAltIndex()
 
 	if _G.PluribusCharacterManager and _G.PluribusCharacterManager.LinkCharacterToMain then
 		pcall(_G.PluribusCharacterManager.LinkCharacterToMain, _G.PluribusCharacterManager, alt.name, rootMain)
@@ -283,6 +312,7 @@ function PluribusHiveGRM:UnlinkAlt(altName, broadcast)
 	alt.mainName = nil
 	alt.mainManual = true
 	alt.updatedAt = time()
+	self:InvalidateAltIndex()
 	self:LogEvent("ALT", alt.name, "Twink-Verknüpfung gelöst (vorher: " .. tostring(oldMain) .. ")", false)
 	if broadcast ~= false and prefs.autoSyncGuild ~= false and _G.PluribusHive and _G.PluribusHive.SendNormal then
 		local payload = string.format("%s||%d", SanitizePipe(alt.name), alt.updatedAt)
@@ -299,11 +329,15 @@ function PluribusHiveGRM:PromoteAltToMain(altName, broadcast)
 	local oldMainName = self:GetMainName(alt.name)
 	if not oldMainName then return false end
 	local oldMain = gdb.members[NormKey(oldMainName)]
-	local siblings = self:GetAltsOf(oldMainName)
+	local siblings = {}
+	for _, s in ipairs(self:GetAltsOf(oldMainName)) do
+		siblings[#siblings + 1] = s
+	end
 
 	alt.mainName = nil
 	alt.mainManual = true
 	alt.updatedAt = time()
+	self:InvalidateAltIndex()
 	if oldMain then
 		self:LinkAlt(oldMain.name, alt.name, broadcast, false)
 	end
@@ -314,6 +348,88 @@ function PluribusHiveGRM:PromoteAltToMain(altName, broadcast)
 	end
 	self:LogEvent("ALT", alt.name, "Zum neuen Main befördert (vorher: " .. oldMainName .. ")", true)
 	return true
+end
+
+local function GetPlayerGuildRankIndex()
+	if GetGuildInfo then
+		local ok, _, _, rankIdx = pcall(GetGuildInfo, "player")
+		if ok and type(rankIdx) == "number" then
+			return rankIdx
+		end
+	end
+	return nil
+end
+
+function PluribusHiveGRM:CanEditMemberPublicNote()
+	if CanEditPublicNote then
+		local ok, allowed = pcall(CanEditPublicNote)
+		return ok and allowed == true
+	end
+	local myRank = GetPlayerGuildRankIndex()
+	return myRank ~= nil and myRank <= 1
+end
+
+function PluribusHiveGRM:CanEditMemberOfficerNote()
+	if CanEditOfficerNote then
+		local ok, allowed = pcall(CanEditOfficerNote)
+		return ok and allowed == true
+	end
+	local myRank = GetPlayerGuildRankIndex()
+	return myRank ~= nil and myRank <= 1
+end
+
+function PluribusHiveGRM:SetMemberPublicNote(rosterIndex, noteText)
+	if not rosterIndex or not self:CanEditMemberPublicNote() then return false end
+	local fn = GuildRosterSetPublicNote or GuildSetPublicNote
+	if not fn then return false end
+	local ok = pcall(fn, rosterIndex, tostring(noteText or ""))
+	return ok == true
+end
+
+function PluribusHiveGRM:SetMemberOfficerNote(rosterIndex, noteText)
+	if not rosterIndex or not self:CanEditMemberOfficerNote() then return false end
+	local fn = GuildRosterSetOfficerNote or GuildSetOfficerNote
+	if not fn then return false end
+	local ok = pcall(fn, rosterIndex, tostring(noteText or ""))
+	return ok == true
+end
+
+function PluribusHiveGRM:CanPromoteMember(targetRankIndex)
+	if CanGuildPromote then
+		local ok, allowed = pcall(CanGuildPromote)
+		return ok and allowed == true
+	end
+	local myRank = GetPlayerGuildRankIndex()
+	if myRank == nil or myRank > 1 then return false end
+	if type(targetRankIndex) == "number" and targetRankIndex <= myRank then return false end
+	return true
+end
+
+function PluribusHiveGRM:CanDemoteMember(targetRankIndex)
+	if CanGuildDemote then
+		local ok, allowed = pcall(CanGuildDemote)
+		return ok and allowed == true
+	end
+	local myRank = GetPlayerGuildRankIndex()
+	if myRank == nil or myRank > 1 then return false end
+	if type(targetRankIndex) == "number" and targetRankIndex <= myRank then return false end
+	return true
+end
+
+function PluribusHiveGRM:PromoteMember(memberName, targetRankIndex)
+	if not memberName or not self:CanPromoteMember(targetRankIndex) then return false end
+	local fn = GuildPromote or (C_GuildInfo and C_GuildInfo.Promote)
+	if not fn then return false end
+	local ok = pcall(fn, memberName)
+	return ok == true
+end
+
+function PluribusHiveGRM:DemoteMember(memberName, targetRankIndex)
+	if not memberName or not self:CanDemoteMember(targetRankIndex) then return false end
+	local fn = GuildDemote or (C_GuildInfo and C_GuildInfo.Demote)
+	if not fn then return false end
+	local ok = pcall(fn, memberName)
+	return ok == true
 end
 
 function PluribusHiveGRM:AutoDetectAltsFromNotes()
@@ -665,6 +781,7 @@ function PluribusHiveGRM:ScanRoster(isManual)
 		self:CheckBirthdaysAndAnniversaries()
 	end
 
+	self:InvalidateAltIndex()
 	self:RefreshUI()
 	return true
 end
@@ -1417,8 +1534,7 @@ local function RenderMembersTab(c, w)
 		pnBox:SetText(sel.note or "")
 
 		local setPnBtn = UI:CreateButton(ed, "Setzen", 56, 20, function()
-			if CanEditPublicNote and CanEditPublicNote() and GuildRosterSetPublicNote and sel.rosterIndex then
-				pcall(GuildRosterSetPublicNote, sel.rosterIndex, pnBox:GetText() or "")
+			if grm:SetMemberPublicNote(sel.rosterIndex, pnBox:GetText() or "") then
 				UI:ShowNotification("|cff4ade80Gildennotiz aktualisiert.|r", 2.0)
 			else
 				UI:ShowNotification("|cfff87171Keine Berechtigung für Gildennotizen.|r", 2.2)
@@ -1433,8 +1549,7 @@ local function RenderMembersTab(c, w)
 		onBox:SetText(sel.officerNote or "")
 
 		local setOnBtn = UI:CreateButton(ed, "Setzen", 56, 20, function()
-			if CanEditOfficerNote and CanEditOfficerNote() and GuildRosterSetOfficerNote and sel.rosterIndex then
-				pcall(GuildRosterSetOfficerNote, sel.rosterIndex, onBox:GetText() or "")
+			if grm:SetMemberOfficerNote(sel.rosterIndex, onBox:GetText() or "") then
 				UI:ShowNotification("|cff4ade80Offiziersnotiz aktualisiert.|r", 2.0)
 			else
 				UI:ShowNotification("|cfff87171Keine Berechtigung für Offiziersnotizen.|r", 2.2)
@@ -1455,18 +1570,14 @@ local function RenderMembersTab(c, w)
 		invBtn:SetPoint("LEFT", wspBtn, "RIGHT", 6, 0)
 
 		local proBtn = UI:CreateButton(ed, "Befördern", 78, 20, function()
-			if CanGuildPromote and CanGuildPromote() and GuildPromote then
-				pcall(GuildPromote, sel.fullName or sel.name)
-			else
+			if not grm:PromoteMember(sel.fullName or sel.name, sel.rankIndex) then
 				UI:ShowNotification("|cfff87171Keine Beförderungs-Berechtigung.|r", 2.0)
 			end
 		end)
 		proBtn:SetPoint("LEFT", invBtn, "RIGHT", 6, 0)
 
 		local demBtn = UI:CreateButton(ed, "Degradieren", 86, 20, function()
-			if CanGuildDemote and CanGuildDemote() and GuildDemote then
-				pcall(GuildDemote, sel.fullName or sel.name)
-			else
+			if not grm:DemoteMember(sel.fullName or sel.name, sel.rankIndex) then
 				UI:ShowNotification("|cfff87171Keine Degradierungs-Berechtigung.|r", 2.0)
 			end
 		end)
@@ -1512,7 +1623,11 @@ local function RenderMembersTab(c, w)
 	table.sort(rows, function(a, b)
 		if grm.sortBy == "name" then return (a.name or "") < (b.name or "")
 		elseif grm.sortBy == "level" then return (a.level or 0) > (b.level or 0)
-		elseif grm.sortBy == "offline" then return (a.isOnline and -1 or (a.lastOnlineDays or 0)) > (b.isOnline and -1 or (b.lastOnlineDays or 0))
+		elseif grm.sortBy == "offline" then
+			local oa = a.isOnline and -1 or (a.lastOnlineDays or 0)
+			local ob = b.isOnline and -1 or (b.lastOnlineDays or 0)
+			if oa ~= ob then return oa < ob end
+			return (a.name or "") < (b.name or "")
 		else
 			if (a.rankIndex or 9) ~= (b.rankIndex or 9) then return (a.rankIndex or 9) < (b.rankIndex or 9) end
 			return (a.name or "") < (b.name or "")

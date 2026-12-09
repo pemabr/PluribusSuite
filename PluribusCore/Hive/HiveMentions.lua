@@ -5,9 +5,12 @@
 
 PluribusHiveMentions = {
 	initialized = false,
-	pendingQueue = {},   -- { { sender, message, tags, timestamp } }
+	pendingQueue = {},   -- { { sender, message, tags, timestamp, receivedAt, seq } }
 	recentMentions = {}, -- History for Guild Hub display
 	lastOwnGuildMsgAt = 0,
+	lastOwnGuildMsgHiRes = 0,
+	lastOwnGuildMsgSeq = 0,
+	_msgSeq = 0,
 	lastSoundPlayedAt = 0,
 }
 _G.PluribusHiveMentions = PluribusHiveMentions
@@ -209,9 +212,25 @@ function PluribusHiveMentions:FlushPendingQueue()
 	if self:IsSuppressedContext() then return end
 
 	-- Only deliver mentions that arrived AFTER the player's last guild chat message!
+	-- Uses monotonic sequence / high-res clock tie-breaking so mentions arriving within the
+	-- same 1-second time() bucket AFTER the player's own message are never silently dropped.
+	local lastTs = self.lastOwnGuildMsgAt or 0
+	local lastSeq = self.lastOwnGuildMsgSeq or 0
+	local lastHiRes = self.lastOwnGuildMsgHiRes or 0
 	local surviving = {}
 	for _, entry in ipairs(self.pendingQueue) do
-		if (entry.timestamp or 0) > (self.lastOwnGuildMsgAt or 0) then
+		local eTs = entry.timestamp or 0
+		local arrivedAfter = false
+		if eTs > lastTs then
+			arrivedAfter = true
+		elseif eTs == lastTs then
+			if entry.seq ~= nil and lastSeq > 0 then
+				arrivedAfter = entry.seq > lastSeq
+			elseif entry.receivedAt ~= nil and lastHiRes > 0 then
+				arrivedAfter = entry.receivedAt > lastHiRes
+			end
+		end
+		if arrivedAfter then
 			table.insert(surviving, entry)
 		end
 	end
@@ -229,13 +248,22 @@ function PluribusHiveMentions:HandleGuildChat(message, sender)
 	local senderShort = PluribusHive and PluribusHive:NormalizeName(sender) or tostring(sender or "")
 	local me = PluribusHive and PluribusHive:GetPlayerShortName() or ""
 	local now = time()
+	local hiResNow = (GetTime and GetTime()) or now
+	self._msgSeq = (self._msgSeq or 0) + 1
+	local seq = self._msgSeq
 
-	-- If YOU wrote in guild chat, mark timestamp so any older queued mentions are NOT played!
+	-- If YOU wrote in guild chat, mark timestamp & sequence so any older queued mentions are NOT played!
 	if PluribusHive and PluribusHive:SamePlayer(senderShort, me) then
 		self.lastOwnGuildMsgAt = now
-		-- Immediately prune any queued mentions older than/equal to now
+		self.lastOwnGuildMsgHiRes = hiResNow
+		self.lastOwnGuildMsgSeq = seq
+		-- Immediately prune any queued mentions that arrived before/at this own message
 		for i = #self.pendingQueue, 1, -1 do
-			if (self.pendingQueue[i].timestamp or 0) <= now then
+			local q = self.pendingQueue[i]
+			local qTs = q.timestamp or 0
+			local isOlderOrEqual = (qTs < now)
+				or (qTs == now and ((q.seq and q.seq <= seq) or (not q.seq)))
+			if isOlderOrEqual then
 				table.remove(self.pendingQueue, i)
 			end
 		end
@@ -252,6 +280,8 @@ function PluribusHiveMentions:HandleGuildChat(message, sender)
 		message = message,
 		tags = matchedTags,
 		timestamp = now,
+		receivedAt = hiResNow,
+		seq = seq,
 	}
 
 	table.insert(self.recentMentions, 1, entry)
@@ -272,6 +302,25 @@ function PluribusHiveMentions:HandleGuildChat(message, sender)
 	else
 		self:DeliverNotification({ entry }, false)
 	end
+end
+
+function PluribusHiveMentions:HighlightMessage(msg, tags)
+	if type(msg) ~= "string" or not tags or #tags == 0 then return msg end
+	local matchedLookup = {}
+	for _, tg in ipairs(tags) do
+		if type(tg) == "string" and tg ~= "" then
+			matchedLookup[tg] = true
+			matchedLookup[tg:lower()] = true
+		end
+	end
+	-- Whole-token Lua 5.1 replacement: prevents partial overlaps like @tank corrupting @tanker
+	local highlighted = msg:gsub("(@[%w%-_']+)", function(tok)
+		if matchedLookup[tok] or matchedLookup[tok:lower()] then
+			return "|cfffbbf24" .. tok .. "|r"
+		end
+		return tok
+	end)
+	return highlighted
 end
 
 function PluribusHiveMentions:Initialize()
@@ -312,11 +361,7 @@ function PluribusHiveMentions:Initialize()
 				if not (PluribusHive and PluribusHive:SamePlayer(senderShort, me)) then
 					local tags = PluribusHiveMentions:MatchMessageForPlayer(msg)
 					if #tags > 0 then
-						local highlighted = msg
-						for _, tg in ipairs(tags) do
-							local esc = tg:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
-							highlighted = highlighted:gsub(esc, "|cfffbbf24" .. tg .. "|r")
-						end
+						local highlighted = PluribusHiveMentions:HighlightMessage(msg, tags)
 						return false, highlighted, author, ...
 					end
 				end

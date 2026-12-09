@@ -219,15 +219,15 @@ function PluribusHiveAtlasLoot:GetTotalWishlistCount()
 	return total
 end
 
-function PluribusHiveAtlasLoot:IsItemWishlisted(itemID, listId)
+function PluribusHiveAtlasLoot:IsItemWishlisted(itemID, listId, db, activeWL)
 	itemID = tonumber(itemID)
 	if not itemID or itemID <= 0 then return false end
-	local db = self:GetDB()
+	db = db or self:GetDB()
 	if listId then
 		local list = db.wishlists[listId]
 		return list and list.items and list.items[itemID] ~= nil or false
 	end
-	local active = self:GetActiveWishlist()
+	local active = activeWL or (db.wishlists and db.wishlists[db.activeWishlistId]) or self:GetActiveWishlist()
 	return active and active.items and active.items[itemID] ~= nil or false
 end
 
@@ -526,20 +526,14 @@ function PluribusHiveAtlasLoot:PassesFilters(itemID, fallbackName, quality, clas
 	return true
 end
 
-function PluribusHiveAtlasLoot:GlobalSearch(query)
-	local q = tostring(query or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
-	if q == "" then return {} end
-	local data = _G.PluribusHiveAtlasLootData
+function PluribusHiveAtlasLoot:BuildSearchIndex(data)
+	data = data or _G.PluribusHiveAtlasLootData
 	if not data then return {} end
 	if not data.indexed then data:BuildIndex() end
-
-	local numericId = tonumber(q)
-	local results = {}
-	local seen = {}
-
-	self._liveNameLowerCache = self._liveNameLowerCache or {}
-	local liveCache = self._liveNameLowerCache
-
+	if self._searchIndex and self._searchIndexDataRef == data then
+		return self._searchIndex
+	end
+	local flat = {}
 	for _, modKey in ipairs(data.MODULE_ORDER) do
 		local mod = data.MODULES[modKey]
 		if mod then
@@ -547,49 +541,88 @@ function PluribusHiveAtlasLoot:GlobalSearch(query)
 				local inst = mod.instances[instKey]
 				if inst then
 					local instLow = (inst.name or ""):lower()
-					local instHit = instLow:find(q, 1, true) ~= nil
 					for pIdx, page in ipairs(inst.pages or {}) do
 						local bossLow = (page.name or ""):lower()
-						local bossHit = instHit or (bossLow:find(q, 1, true) ~= nil)
 						for _, tup in ipairs(page.items or {}) do
 							local itemID = tonumber(tup[1]) or 0
-							local fbLow = (tup[2] or ""):lower()
-							local slotLow = (tup[4] or ""):lower()
-							local cachedLiveLow = liveCache[itemID]
-							local hit = bossHit
-								or (numericId and itemID == numericId)
-								or (fbLow:find(q, 1, true) ~= nil)
-								or (slotLow:find(q, 1, true) ~= nil)
-								or (cachedLiveLow ~= nil and cachedLiveLow:find(q, 1, true) ~= nil)
-							if hit then
-								local liveName, _, liveQ = GetItemDisplayData(itemID, tup[2], tup[3])
-								if liveName and liveName ~= "" then
-									liveCache[itemID] = liveName:lower()
-								end
-								if self:PassesFilters(itemID, tup[2], liveQ or tup[3], tup[6]) then
-									local dedup = tostring(itemID) .. "_" .. instKey .. "_" .. tostring(pIdx)
-									if not seen[dedup] then
-										seen[dedup] = true
-										table.insert(results, {
-											itemID = itemID,
-											fallbackName = tup[2],
-											quality = liveQ or tup[3] or 3,
-											slot = tup[4] or "",
-											dropRate = tup[5] or "",
-											classToken = tup[6],
-											moduleKey = modKey,
-											moduleName = mod.name,
-											instKey = instKey,
-											instName = inst.name,
-											pageIdx = pIdx,
-											bossName = page.name,
-										})
-										if #results >= 80 then return results end
-									end
-								end
-							end
+							flat[#flat + 1] = {
+								itemID = itemID,
+								fallbackName = tup[2],
+								fbLow = (tup[2] or ""):lower(),
+								quality = tup[3],
+								slot = tup[4] or "",
+								slotLow = (tup[4] or ""):lower(),
+								dropRate = tup[5] or "",
+								classToken = tup[6],
+								moduleKey = modKey,
+								moduleName = mod.name,
+								instKey = instKey,
+								instName = inst.name,
+								instLow = instLow,
+								pageIdx = pIdx,
+								bossName = page.name,
+								bossLow = bossLow,
+								dedup = tostring(itemID) .. "_" .. instKey .. "_" .. tostring(pIdx),
+							}
 						end
 					end
+				end
+			end
+		end
+	end
+	self._searchIndex = flat
+	self._searchIndexDataRef = data
+	return flat
+end
+
+function PluribusHiveAtlasLoot:GlobalSearch(query)
+	local q = tostring(query or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+	if q == "" then return {} end
+	local data = _G.PluribusHiveAtlasLootData
+	if not data then return {} end
+
+	local flatIndex = self:BuildSearchIndex(data)
+	local numericId = tonumber(q)
+	local results = {}
+	local seen = {}
+
+	self._liveNameLowerCache = self._liveNameLowerCache or {}
+	local liveCache = self._liveNameLowerCache
+
+	for i = 1, #flatIndex do
+		local entry = flatIndex[i]
+		local itemID = entry.itemID
+		local cachedLiveLow = liveCache[itemID]
+		local hit = (numericId and itemID == numericId)
+			or (entry.fbLow:find(q, 1, true) ~= nil)
+			or (entry.slotLow:find(q, 1, true) ~= nil)
+			or (entry.bossLow:find(q, 1, true) ~= nil)
+			or (entry.instLow:find(q, 1, true) ~= nil)
+			or (cachedLiveLow ~= nil and cachedLiveLow:find(q, 1, true) ~= nil)
+		if hit then
+			local liveName, _, liveQ = GetItemDisplayData(itemID, entry.fallbackName, entry.quality)
+			if liveName and liveName ~= "" then
+				liveCache[itemID] = liveName:lower()
+			end
+			if self:PassesFilters(itemID, entry.fallbackName, liveQ or entry.quality, entry.classToken) then
+				local dedup = entry.dedup
+				if not seen[dedup] then
+					seen[dedup] = true
+					results[#results + 1] = {
+						itemID = itemID,
+						fallbackName = entry.fallbackName,
+						quality = liveQ or entry.quality or 3,
+						slot = entry.slot,
+						dropRate = entry.dropRate,
+						classToken = entry.classToken,
+						moduleKey = entry.moduleKey,
+						moduleName = entry.moduleName,
+						instKey = entry.instKey,
+						instName = entry.instName,
+						pageIdx = entry.pageIdx,
+						bossName = entry.bossName,
+					}
+					if #results >= 80 then return results end
 				end
 			end
 		end
@@ -1194,12 +1227,12 @@ function PluribusHiveAtlasLoot:RenderCompareBar()
 	clrBtn:SetPoint("RIGHT", bar, "RIGHT", -6, 0)
 end
 
-function PluribusHiveAtlasLoot:RenderLootRow(parent, y, rowW, idx, entry, isWishlistMode, isSearchMode)
+function PluribusHiveAtlasLoot:RenderLootRow(parent, y, rowW, idx, entry, isWishlistMode, isSearchMode, db, activeWL)
 	local UI = _G.PluribusUIFramework
 	local itemID = tonumber(entry.itemID) or 0
 	local name, link, quality, icon = GetItemDisplayData(itemID, entry.fallbackName, entry.quality)
-	local db = self:GetDB()
-	local isWish = self:IsItemWishlisted(itemID)
+	db = db or self:GetDB()
+	local isWish = self:IsItemWishlisted(itemID, nil, db, activeWL)
 
 	local row = UI:CreateListRow(parent, rowW, 42, idx, nil)
 	row:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, y)
@@ -1455,9 +1488,10 @@ function PluribusHiveAtlasLoot:RefreshUI()
 			empty:SetPoint("TOPLEFT", f.lootContent, "TOPLEFT", 10, -12)
 			empty:SetWidth(lootW - 20)
 		else
+			local activeWL = self:GetActiveWishlist()
 			for idx, r in ipairs(results) do
 				r.sourceText = string.format("%s (%s)", r.bossName or "", r.instName or "")
-				lootY = self:RenderLootRow(f.lootContent, lootY, lootW, idx, r, false, true)
+				lootY = self:RenderLootRow(f.lootContent, lootY, lootW, idx, r, false, true, db, activeWL)
 			end
 		end
 
@@ -1549,7 +1583,7 @@ function PluribusHiveAtlasLoot:RefreshUI()
 			empty:SetWidth(lootW - 20)
 		else
 			for idx, e in ipairs(wlEntries) do
-				lootY = self:RenderLootRow(f.lootContent, lootY, lootW, idx, e, true, false)
+				lootY = self:RenderLootRow(f.lootContent, lootY, lootW, idx, e, true, false, db, activeWL)
 			end
 		end
 
@@ -1610,6 +1644,7 @@ function PluribusHiveAtlasLoot:RefreshUI()
 				activeInst.levelRange or "", activePage.info or "", self.activePageIdx, #pages))
 
 			local shown = 0
+			local activeWL = self:GetActiveWishlist()
 			for _, tup in ipairs(activePage.items or {}) do
 				local itemID = tonumber(tup[1]) or 0
 				local _, _, liveQ = GetItemDisplayData(itemID, tup[2], tup[3])
@@ -1623,7 +1658,7 @@ function PluribusHiveAtlasLoot:RefreshUI()
 						dropRate = tup[5] or "",
 						classToken = tup[6],
 						sourceText = string.format("%s (%s)", activePage.name, activeInst.name),
-					}, false, false)
+					}, false, false, db, activeWL)
 				end
 			end
 			if shown == 0 then

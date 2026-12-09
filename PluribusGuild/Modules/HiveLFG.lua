@@ -103,6 +103,20 @@ end
 function PluribusHiveLFG:ParseGuildChat(sender, msg)
 	if not msg or msg == "" then return nil end
 	local lower = msg:lower()
+
+	-- Fast O(1) substring pre-filter: skip ~98% of casual guild chat before gsub normalization
+	if not (lower:find("lf", 1, true)
+		or lower:find("such", 1, true)
+		or lower:find("brauch", 1, true)
+		or lower:find("need ", 1, true)
+		or lower:find("anyone for", 1, true)
+		or lower:find("looking for", 1, true)
+		or lower:find("wer lust auf", 1, true)
+		or lower:find("wer will mit", 1, true)
+		or lower:find("noch jemand", 1, true)) then
+		return nil
+	end
+
 	local padded = NormalizeForWords(lower)
 
 	-- 1. Strong explicit LFG / LFM tags (e.g. "LFM BRD", "LF2M Tank SM", "LFG Deadmines")

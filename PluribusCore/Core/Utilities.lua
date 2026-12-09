@@ -377,25 +377,70 @@ local function NormalizeAuraTuple(utils, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10
 	return SanitizeAuraTuple(utils, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14)
 end
 
+local _probedAuraDataFn = nil
+local _probedUnitAuraFn = nil
+local _probedUnitDebuffFn = nil
+local _probedUnitBuffFn = nil
+
 function PluribusUtils:GetUnitAura(unit, index, filter)
 	if not unit or not index then return nil end
-	if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
-		local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, unit, index, filter)
-		if ok and aura then
+	local cUnitAuras = C_UnitAuras
+	if cUnitAuras and cUnitAuras.GetAuraDataByIndex then
+		local fn = cUnitAuras.GetAuraDataByIndex
+		local aura
+		if _probedAuraDataFn == fn then
+			aura = fn(unit, index, filter)
+		else
+			local ok, res = pcall(fn, unit, index, filter)
+			if not ok then return nil end
+			_probedAuraDataFn = fn
+			aura = res
+		end
+		if aura then
 			return SanitizeAuraTuple(self, aura.name, aura.icon, aura.applications, aura.dispelName, aura.duration, aura.expirationTime, aura.sourceUnit, aura.isStealable, aura.nameplateShowPersonal, aura.spellId, aura.canApplyAura, aura.isBossAura, aura.isFromPlayerOrPlayerPet, aura.nameplateShowAll)
 		end
 		return nil
-	elseif UnitAura then
-		local ok, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15 = pcall(UnitAura, unit, index, filter)
-		if ok and a1 ~= nil then return NormalizeAuraTuple(self, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15) end
+	end
+	local unitAuraFn = UnitAura
+	if unitAuraFn then
+		if _probedUnitAuraFn == unitAuraFn then
+			local a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15 = unitAuraFn(unit, index, filter)
+			if a1 ~= nil then return NormalizeAuraTuple(self, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15) end
+			return nil
+		end
+		local ok, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15 = pcall(unitAuraFn, unit, index, filter)
+		if ok then
+			_probedUnitAuraFn = unitAuraFn
+			if a1 ~= nil then return NormalizeAuraTuple(self, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15) end
+		end
 		return nil
-	elseif filter == "HARMFUL" and UnitDebuff then
-		local ok, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15 = pcall(UnitDebuff, unit, index)
-		if ok and a1 ~= nil then return NormalizeAuraTuple(self, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15) end
+	end
+	local unitDebuffFn = UnitDebuff
+	if filter == "HARMFUL" and unitDebuffFn then
+		if _probedUnitDebuffFn == unitDebuffFn then
+			local a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15 = unitDebuffFn(unit, index)
+			if a1 ~= nil then return NormalizeAuraTuple(self, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15) end
+			return nil
+		end
+		local ok, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15 = pcall(unitDebuffFn, unit, index)
+		if ok then
+			_probedUnitDebuffFn = unitDebuffFn
+			if a1 ~= nil then return NormalizeAuraTuple(self, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15) end
+		end
 		return nil
-	elseif UnitBuff then
-		local ok, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15 = pcall(UnitBuff, unit, index)
-		if ok and a1 ~= nil then return NormalizeAuraTuple(self, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15) end
+	end
+	local unitBuffFn = UnitBuff
+	if unitBuffFn then
+		if _probedUnitBuffFn == unitBuffFn then
+			local a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15 = unitBuffFn(unit, index)
+			if a1 ~= nil then return NormalizeAuraTuple(self, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15) end
+			return nil
+		end
+		local ok, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15 = pcall(unitBuffFn, unit, index)
+		if ok then
+			_probedUnitBuffFn = unitBuffFn
+			if a1 ~= nil then return NormalizeAuraTuple(self, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15) end
+		end
 		return nil
 	end
 	return nil
@@ -556,6 +601,52 @@ function PluribusUtils:TableSize(tbl)
 	local n = 0
 	for _ in pairs(tbl) do n = n + 1 end
 	return n
+end
+
+-- Shared bootstrap fallback retry helper for sub-addons (avoids duplicating retry OnUpdate loops)
+function PluribusUtils:ScheduleFallbackRetries(frame, initFn, isInitializedFn)
+	if type(initFn) ~= "function" then return end
+	local function isDone()
+		return type(isInitializedFn) == "function" and isInitializedFn() == true
+	end
+	if isDone() then return end
+	if frame and frame._plbRetryScheduled then return end
+	if frame then frame._plbRetryScheduled = true end
+
+	if _G.PluribusCore and _G.PluribusCore.After then
+		_G.PluribusCore:After(0.5, function()
+			if not isDone() then initFn() end
+			if isDone() and frame and frame.UnregisterAllEvents then
+				frame:UnregisterAllEvents()
+			end
+		end)
+		_G.PluribusCore:After(2.0, function()
+			if not isDone() then initFn() end
+			if isDone() and frame and frame.UnregisterAllEvents then
+				frame:UnregisterAllEvents()
+			end
+		end)
+	elseif frame and frame.SetScript then
+		local retryElapsed = 0
+		frame:SetScript("OnUpdate", function(selfFrame, elapsed)
+			retryElapsed = retryElapsed + (elapsed or 0)
+			if isDone() or retryElapsed >= 2.5 then
+				if not isDone() then initFn() end
+				selfFrame:SetScript("OnUpdate", nil)
+				if isDone() and selfFrame.UnregisterAllEvents then
+					selfFrame:UnregisterAllEvents()
+				end
+			elseif retryElapsed >= 0.5 then
+				initFn()
+				if isDone() then
+					selfFrame:SetScript("OnUpdate", nil)
+					if selfFrame.UnregisterAllEvents then
+						selfFrame:UnregisterAllEvents()
+					end
+				end
+			end
+		end)
+	end
 end
 
 return PluribusUtils
