@@ -3860,6 +3860,188 @@ test("Custom @Mention Aliases: supports Discord usernames, account-wide persiste
   assert.equal(res.out, "true|true|true|true|true|true|true|true|true");
 });
 
+test("Swarm Decisions (PluribusHiveVotes): per-rank vote weights, creator permissions, weighted & split ballots, rank-verified P2P sync, and Guild Hub UI", () => {
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/UI/UIFramework.lua",
+      "PluribusCore/Hive/HiveComms.lua",
+      "PluribusGuild/Modules/HiveVotes.lua",
+      "PluribusCore/UI/MainFrame.lua",
+      "PluribusCore/Init.lua",
+    ],
+    `
+      local V = _G.PluribusHiveVotes
+      local H = _G.PluribusHive
+      _G.PluribusCoreDB = nil
+
+      -- Mock a 4-rank guild roster: GuildLead (rank 0 GM), OfficerBob (rank 1), RaiderCat (rank 2), TrialDan (rank 3)
+      local mockRoster = {
+        { "GuildLead-Realm",  "Guild Master", 0 },
+        { "OfficerBob-Realm", "Officer",      1 },
+        { "RaiderCat-Realm",  "Raider",       2 },
+        { "TrialDan-Realm",   "Trial",        3 },
+      }
+      local currentPlayer = "GuildLead"
+      local currentRank = 0
+
+      _G.IsInGuild = function() return true end
+      _G.IsGuildLeader = function() return currentRank == 0 end
+      _G.UnitName = function() return currentPlayer end
+      _G.GetGuildInfo = function() return "The Hive", mockRoster[currentRank + 1][2], currentRank end
+      _G.GuildControlGetNumRanks = function() return 4 end
+      _G.GuildControlGetRankName = function(i) return mockRoster[i] and mockRoster[i][2] or nil end
+      _G.GetNumGuildMembers = function() return #mockRoster end
+      _G.GetGuildRosterInfo = function(i)
+        local r = mockRoster[i]
+        if not r then return nil end
+        return r[1], r[2], r[3], 60, "Warrior", "Orgrimmar", "", "", true, 0, "WARRIOR"
+      end
+
+      -- 1. Rank discovery + configurable votes per rank & creator rights (including disabling canCreate=false)
+      local ranks = V:GetGuildRanks()
+      local rankDiscoveryOk = (#ranks == 4 and ranks[1].name == "Guild Master" and ranks[4].name == "Trial")
+
+      local okR0 = V:SetRankRule(0, 5, true, false)
+      local okR1 = V:SetRankRule(1, 3, true, false)
+      local okR2 = V:SetRankRule(2, 2, true, false)
+      local okR3 = V:SetRankRule(3, 0, false, false)
+      -- Verify toggling canCreate back to false works (regression against Lua ternary bug)
+      local okR2Disable = V:SetRankRule(2, nil, false, false)
+      local r0 = V:GetRankRule(0)
+      local r2 = V:GetRankRule(2)
+      local r3 = V:GetRankRule(3)
+      local rulesOk = okR0 and okR1 and okR2 and okR3 and okR2Disable
+        and (r0.votes == 5 and r0.canCreate == true)
+        and (r2.votes == 2 and r2.canCreate == false)
+        and (r3.votes == 0 and r3.canCreate == false)
+
+      -- 2. Enforcement of creator permissions & config permissions by rank
+      currentPlayer, currentRank = "RaiderCat", 2
+      local raiderBlockedCreate = (V:CanPlayerCreateVote() == false)
+      local pBlocked, pBlockedErr = V:CreatePoll({ title = "Should fail", options = { "A", "B" } }, false)
+      local raiderBlockedCfg, cfgErr = V:SetRankRule(2, 10, true, false)
+      local permsOk = raiderBlockedCreate and (pBlocked == nil and pBlockedErr == "no_permission")
+        and (raiderBlockedCfg == false and cfgErr == "no_permission")
+
+      -- 3. Officer creates a weighted single-choice poll; GM (5), Officer (3), Raider (2) vote; Trial (0) is rejected
+      currentPlayer, currentRank = "OfficerBob", 1
+      local poll1, err1 = V:CreatePoll({
+        title = "Next Raid Target: BWL or MC?",
+        description = "Friday 20:00 server time",
+        options = { "Blackwing Lair", "Molten Core", "Zul'Gurub" },
+        durationSec = 3600,
+        mode = "single",
+      }, false)
+      local castOff = V:CastVote(poll1.id, 1, false) -- OfficerBob: +3 to BWL
+
+      currentPlayer, currentRank = "GuildLead", 0
+      local castGM = V:CastVote(poll1.id, 2, false) -- GuildLead: +5 to MC
+
+      currentPlayer, currentRank = "RaiderCat", 2
+      local castRaider = V:CastVote(poll1.id, 1, false) -- RaiderCat: +2 to BWL (total BWL=5, MC=5 -> tie!)
+
+      currentPlayer, currentRank = "TrialDan", 3
+      local castTrial, trialErr = V:CastVote(poll1.id, 1, false) -- TrialDan has 0 votes -> rejected!
+
+      local tally1 = V:TallyPoll(poll1)
+      local weightedTallyOk = (poll1 ~= nil and err1 == nil)
+        and castOff and castGM and castRaider
+        and (castTrial == false and trialErr == "no_vote_weight")
+        and (tally1.totalVotes == 10 and tally1.voterCount == 3)
+        and (tally1.options[1].votes == 5 and tally1.options[2].votes == 5 and #tally1.winners == 2)
+
+      -- 4. Split-vote mode: GM with 5 votes allocates 3 to opt 1 and 2 to opt 2, cannot exceed 5
+      currentPlayer, currentRank = "GuildLead", 0
+      local poll2 = V:CreatePoll({
+        title = "Guild Bank Budget Allocation",
+        options = { "Raid Consumables", "Flask Fund", "Repair Gold" },
+        durationSec = 0,
+        mode = "split",
+      }, false)
+      V:AdjustSplitVote(poll2.id, 1, 1, false)
+      V:AdjustSplitVote(poll2.id, 1, 1, false)
+      V:AdjustSplitVote(poll2.id, 1, 1, false) -- 3 on opt 1
+      V:AdjustSplitVote(poll2.id, 2, 1, false)
+      V:AdjustSplitVote(poll2.id, 2, 1, false) -- 2 on opt 2 (5/5 used)
+      local overOk, overErr = V:AdjustSplitVote(poll2.id, 3, 1, false) -- must fail budget_exhausted
+      local tally2 = V:TallyPoll(poll2)
+      local splitVoteOk = (overOk == false and overErr == "budget_exhausted")
+        and (tally2.totalVotes == 5 and tally2.options[1].votes == 3 and tally2.options[2].votes == 2 and tally2.options[3].votes == 0)
+
+      -- 5. Anti-spoof P2P comms: unauthorized TrialDan cannot push policy or forge OfficerBob's ballot,
+      --    while legitimate OfficerBob policy & RaiderCat ballot round-trip cleanly (even with punctuation in title!)
+      local captured = {}
+      local origSend = H.Send
+      H.Send = function(_, msgType, body, ch)
+        table.insert(captured, { msgType = msgType, body = body, ch = ch })
+        return true
+      end
+      currentPlayer, currentRank = "OfficerBob", 1
+      V:SetRankRule(2, 2, true, true) -- broadcasts VOTE_CFG
+      local poll3 = V:CreatePoll({
+        title = "Loot Rules: LC, DKP = Soft-Res; Raid: 100%!",
+        options = { "LC | Fast", "DKP; Fair" },
+        mode = "single",
+      }, true) -- broadcasts VOTE_NEW
+      H.Send = origSend
+
+      local cfgPkt, pollPkt
+      for _, c in ipairs(captured) do
+        if c.msgType == "VOTE_CFG" then cfgPkt = c.body end
+        if c.msgType == "VOTE_NEW" then pollPkt = c.body end
+      end
+
+      -- Simulate another client receiving packets
+      _G.PluribusCoreDB = nil
+      local spoofCfgOk, spoofCfgErr = V:OnReceivePolicy("TrialDan", cfgPkt)
+      local legitCfgOk = V:OnReceivePolicy("OfficerBob", cfgPkt)
+      local legitPollOk = V:OnReceivePoll("OfficerBob", pollPkt, false)
+      local receivedPoll = V:GetGuildDB().polls[poll3.id]
+      -- Verify RaiderCat cannot inflate their ballot to 99 votes over the wire (clamped to rank weight = 2)
+      local forgedBody = poll3.id .. "|raidercat|RaiderCat|RaiderCat|0|" .. tostring(time()) .. "|1=99"
+      local rxBallotOk = V:OnReceiveBallot("RaiderCat", forgedBody, "GUILD")
+      local forgedOtherBody = poll3.id .. "|officerbob|OfficerBob|OfficerBob|1|" .. tostring(time()) .. "|2=3"
+      local spoofOtherOk, spoofOtherErr = V:OnReceiveBallot("RaiderCat", forgedOtherBody, "GUILD")
+      local tally3 = V:TallyPoll(receivedPoll)
+
+      local syncSecurityOk = (spoofCfgOk == false and spoofCfgErr == "unauthorized_sender")
+        and (legitCfgOk == true)
+        and (legitPollOk == true and receivedPoll ~= nil and receivedPoll.title == "Loot Rules: LC, DKP = Soft-Res; Raid: 100%!" and receivedPoll.options[1] == "LC | Fast")
+        and (rxBallotOk == true and tally3.options[1].votes == 2)
+        and (spoofOtherOk == false and spoofOtherErr == "forged_voter")
+
+      -- 6. Presets (Flat Swarm -> every rank has 1 vote & canCreate=true)
+      currentPlayer, currentRank = "GuildLead", 0
+      local presetOk = V:ApplyPreset("flat_swarm", false)
+        and (V:GetRankRule(0).votes == 1 and V:GetRankRule(3).votes == 1 and V:GetRankRule(3).canCreate == true)
+
+      -- 7. Render all 3 UI subviews ("polls", "create", "rules") inside Guild Hub without Lua errors
+      local host = CreateFrame("Frame", "PluribusVotesTestHost", UIParent)
+      host:SetSize(728, 412)
+      local uiPollsOk = pcall(function() V.subView = "polls"; V:RenderInto(host, 728, 412) end)
+      local uiCreateOk = pcall(function() V.subView = "create"; V:RenderInto(host, 728, 412) end)
+      local uiRulesOk = pcall(function() V.subView = "rules"; V:RenderInto(host, 728, 412) end)
+      local uiOk = uiPollsOk and uiCreateOk and uiRulesOk
+
+      __TEST_OUT = table.concat({
+        tostring(rankDiscoveryOk),
+        tostring(rulesOk),
+        tostring(permsOk),
+        tostring(weightedTallyOk),
+        tostring(splitVoteOk),
+        tostring(syncSecurityOk),
+        tostring(presetOk),
+        tostring(uiOk),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "true|true|true|true|true|true|true|true");
+});
+
+
 
 
 

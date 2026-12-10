@@ -278,6 +278,16 @@ local function InitializePluribusCore()
 				if _G.PluribusHiveMentions and _G.PluribusHiveMentions.HandleSlashCommand then
 					_G.PluribusHiveMentions:HandleSlashCommand(args)
 				end
+			elseif sub == "vote" or sub == "votes" or sub == "poll" or sub == "polls" or sub == "swarmvote" then
+				if _G.PluribusHiveVotes and _G.PluribusHiveVotes.HandleSlashCommand then
+					local subArgs = {}
+					if args then
+						for i = 2, #args do table.insert(subArgs, args[i]) end
+					end
+					_G.PluribusHiveVotes:HandleSlashCommand(subArgs)
+				else
+					NotifyModuleDisabled("PluribusGuild")
+				end
 			elseif sub == "bags" or sub == "bank" then
 				if _G.PluribusMainFrame and _G.PluribusMainFrame.OpenToTab then
 					_G.PluribusMainFrame:OpenToTab("Bags & Bank")
@@ -438,6 +448,16 @@ local function InitializePluribusCore()
 				if _G.PluribusHiveMentions and _G.PluribusHiveMentions.HandleSlashCommand then
 					_G.PluribusHiveMentions:HandleSlashCommand(args)
 				end
+			elseif sub == "vote" or sub == "votes" or sub == "poll" or sub == "polls" or sub == "swarmvote" then
+				if _G.PluribusHiveVotes and _G.PluribusHiveVotes.HandleSlashCommand then
+					local subArgs = {}
+					if args then
+						for i = 2, #args do table.insert(subArgs, args[i]) end
+					end
+					_G.PluribusHiveVotes:HandleSlashCommand(subArgs)
+				else
+					NotifyModuleDisabled("PluribusGuild")
+				end
 			elseif sub == "cmds" or sub == "commands" or sub == "help" then
 				local fn = PluribusCommandRegistry:GetCommand("plbcmds")
 				if type(fn) == "function" then fn() end
@@ -592,6 +612,12 @@ local function InitializePluribusCore()
 				grm:Toggle()
 			end
 		end, { "guildrostermanager", "rostermgr", "alts" })
+
+		PluribusCommandRegistry:RegisterCommand("vote", function(args)
+			local hv = _G.PluribusHiveVotes
+			if not hv then NotifyModuleDisabled("PluribusGuild") return end
+			hv:HandleSlashCommand(type(args) == "table" and args or { args })
+		end, { "votes", "hivevote", "swarmvote", "poll", "polls" })
 
 		PluribusCommandRegistry:RegisterCommand("atlasloot", function(args)
 			if not _G.PluribusHiveAtlasLoot then NotifyModuleDisabled("PluribusLoot") return end

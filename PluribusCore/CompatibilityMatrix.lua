@@ -102,6 +102,7 @@ local CompatibilityMatrix = {
 		PluribusHiveGRM = true,
 		PluribusHiveGuildTransit = true,
 		PluribusHiveLFG = true,
+		PluribusHiveVotes = true,
 		PluribusHiveDistress = true,
 		PluribusRosterChronicle = true,
 		PluribusHealDecursive = true,

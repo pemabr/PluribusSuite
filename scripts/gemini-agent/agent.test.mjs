@@ -1129,7 +1129,7 @@ test("Suite Release workflow & TOCs: all 11 addons default-enabled, Classic Era 
     assert.match(raw, /^##\s*LoadOnDemand:\s*0\s*$/im, `${addon}.toc missing LoadOnDemand: 0`);
   }
 
-  // 2. CurseForge gameVersion selector prefers live Classic Era (67408) over PTR/beta or higher raw IDs
+  // 2. CurseForge gameVersion selector prefers newest live Classic 1.x.y (e.g. 1.16.1 over 1.15.9) over PTR/beta or Retail
   const mockVersions = [
     { id: 12000, gameVersionTypeID: 67408, name: "1.15.7", slug: "1-15-7" },
     { id: 12005, gameVersionTypeID: 67408, name: "1.15.8 PTR", slug: "1-15-8-ptr" },
@@ -1140,6 +1140,29 @@ test("Suite Release workflow & TOCs: all 11 addons default-enabled, Classic Era 
   assert.deepEqual(selectCurseForgeGameVersions(mockVersions, {}), [12000]);
   assert.deepEqual(selectCurseForgeGameVersions(mockVersions, { CURSEFORGE_GAME_VERSION_IDS: "9999, 10000" }), [9999, 10000]);
   assert.deepEqual(selectCurseForgeGameVersions(mockVersions, { CURSEFORGE_GAME_VERSION_NAME: "1.15.6" }), [11990]);
+
+  // Regression: 1.16.1 must be chosen over 1.15.9 (both under 67408 and under a new Classic type ID), while ignoring 1.16.2 PTR/Beta
+  const mock116Versions = [
+    { id: 12100, gameVersionTypeID: 67408, name: "1.15.9", slug: "1-15-9" },
+    { id: 12150, gameVersionTypeID: 67408, name: "1.16.1", slug: "1-16-1" },
+    { id: 12155, gameVersionTypeID: 67408, name: "1.16.2 PTR", slug: "1-16-2-ptr" },
+    { id: 12160, gameVersionTypeID: 77522, name: "1.16.2 Beta", slug: "1-16-2-beta" },
+    { id: 13200, gameVersionTypeID: 517, name: "11.2.0", slug: "11-2-0" },
+  ];
+  assert.deepEqual(selectCurseForgeGameVersions(mock116Versions, {}), [12150]);
+  // Even if CurseForge lists 1.16.1 under a distinct non-67408 live Classic type ID while 1.15.9 is 67408, 1.16.1 still wins
+  const mock116NewType = [
+    { id: 12100, gameVersionTypeID: 67408, name: "1.15.9", slug: "1-15-9" },
+    { id: 12200, gameVersionTypeID: 81000, name: "1.16.1", slug: "1-16-1" },
+    { id: 12210, gameVersionTypeID: 81000, name: "1.16.1 XPTR", slug: "1-16-1-xptr" },
+  ];
+  assert.deepEqual(selectCurseForgeGameVersions(mock116NewType, {}), [12200]);
+  // On exact version tie, official Classic Era (67408) wins over other type IDs
+  const mock116Tie = [
+    { id: 12299, gameVersionTypeID: 81000, name: "1.16.1", slug: "1-16-1-alt" },
+    { id: 12150, gameVersionTypeID: 67408, name: "1.16.1", slug: "1-16-1" },
+  ];
+  assert.deepEqual(selectCurseForgeGameVersions(mock116Tie, {}), [12150]);
 
   // 3. Workflow fixes: checkout requested tag ref, non-blocking CF upload before GH release, versionsort.suffix=-
   const relWf = fs.readFileSync(path.join(REPO_ROOT, ".github", "workflows", "release-curseforge.yml"), "utf8");

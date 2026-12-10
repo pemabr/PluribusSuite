@@ -211,6 +211,7 @@ PluribusHive.DEFAULT_CONFIG = {
 	mentionsEnabled = true,
 	mentionSoundEnabled = true,
 	mentionAliases = {},
+	voteAlertsEnabled = true,
 	-- Pluribus GearAdvisor Tooltip & Cap Guardian settings
 	showGearJudgeTooltips = true,
 	-- Quality-of-Life: Auto-sell Poor (gray) junk items upon opening any vendor (hold Shift to bypass)
@@ -341,6 +342,7 @@ function PluribusHive:GetDB()
 	db.prices = db.prices or {}
 	db.gameDB = db.gameDB or { revision = 1, items = {}, quests = {}, npcs = {} }
 	db.lfgPosts = db.lfgPosts or {}
+	db.votes = db.votes or {}
 	db.rares = db.rares or {}
 	db.questZones = db.questZones or {}
 	db.knownPeers = db.knownPeers or {}

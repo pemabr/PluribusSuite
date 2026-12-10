@@ -422,9 +422,23 @@ function compareGameVersionsDesc(a, b) {
   return Number(b?.id || 0) - Number(a?.id || 0);
 }
 
+function compareClassicGameVersionsDesc(a, b) {
+  const ta = parseGameVersionTuple(a?.name);
+  const tb = parseGameVersionTuple(b?.name);
+  for (let i = 0; i < 3; i++) {
+    if (ta[i] !== tb[i]) return tb[i] - ta[i];
+  }
+  // Prefer official WoW Classic Era (gameVersionTypeID === 67408) on equal semver tuple
+  const aEra = Number(a?.gameVersionTypeID) === 67408 ? 1 : 0;
+  const bEra = Number(b?.gameVersionTypeID) === 67408 ? 1 : 0;
+  if (aEra !== bEra) return bEra - aEra;
+  return Number(b?.id || 0) - Number(a?.id || 0);
+}
+
 /**
  * Pure selector for CurseForge WoW Classic Era / Warcraft Forever gameVersion IDs.
- * Excludes PTR/Beta/Alpha test builds and prefers live Classic Era (gameVersionTypeID 67408).
+ * Excludes PTR/XPTR/Beta/Alpha/Test builds and picks the newest live 1.x.y Classic build
+ * (e.g. 1.16.1 over 1.15.9, or 1.60.1 if listed), preferring Classic Era (67408) on ties.
  */
 export function selectCurseForgeGameVersions(versions = [], env = process.env) {
   const explicit = (env.CURSEFORGE_GAME_VERSION_IDS || "").trim();
@@ -445,29 +459,21 @@ export function selectCurseForgeGameVersions(versions = [], env = process.env) {
 
   const isLiveBuild = (v) => {
     const label = `${v?.name || ""} ${v?.slug || ""}`;
-    return !/\b(ptr|beta|alpha|test)\b/i.test(label);
+    return !/\b(ptr|xptr|beta|alpha|test)\b/i.test(label);
   };
 
-  // Prefer official WoW Classic Era (gameVersionTypeID === 67408) live 1.15.x / 1.14.x / 1.60.x builds
-  const classicEraLive = list
-    .filter(
-      (v) =>
-        isLiveBuild(v) &&
-        Number(v?.gameVersionTypeID) === 67408 &&
-        /^1\.(15|14|60)\.\d+/.test(String(v?.name || "").trim())
-    )
-    .sort(compareGameVersionsDesc);
-  if (classicEraLive.length > 0) return [Number(classicEraLive[0].id)];
+  const isClassicMajor = (v) => /^1\.\d+\.\d+/.test(String(v?.name || "").trim());
 
-  // Fallback: any non-PTR 1.15.x / 1.14.x / 1.60.x version
+  // Prefer the newest live 1.x.y WoW Classic build (1.16.1, 1.15.9, 1.60.1, etc.)
   const classicLive = list
-    .filter((v) => isLiveBuild(v) && /^1\.(15|14|60)\.\d+/.test(String(v?.name || "").trim()))
-    .sort(compareGameVersionsDesc);
+    .filter((v) => isLiveBuild(v) && isClassicMajor(v) && Number.isFinite(Number(v?.id)))
+    .sort(compareClassicGameVersionsDesc);
   if (classicLive.length > 0) return [Number(classicLive[0].id)];
 
+  // Fallback: any 1.x.y version if only PTR/beta entries exist
   const classicAny = list
-    .filter((v) => /^1\.(15|14|60)\./.test(String(v?.name || "").trim()))
-    .sort(compareGameVersionsDesc);
+    .filter((v) => isClassicMajor(v) && Number.isFinite(Number(v?.id)))
+    .sort(compareClassicGameVersionsDesc);
   if (classicAny.length > 0) return [Number(classicAny[0].id)];
 
   const sorted = [...list].filter((v) => Number.isFinite(Number(v?.id))).sort(compareGameVersionsDesc);
@@ -492,7 +498,14 @@ async function resolveCurseForgeGameVersions(apiToken) {
     throw new Error(`CurseForge /api/game/versions lookup failed (${res.status})`);
   }
   const versions = await res.json();
-  return selectCurseForgeGameVersions(versions, process.env);
+  const selectedIds = selectCurseForgeGameVersions(versions, process.env);
+  const byId = new Map((Array.isArray(versions) ? versions : []).map((v) => [Number(v?.id), v]));
+  const labels = selectedIds.map((id) => {
+    const v = byId.get(id);
+    return v ? `${v.name} (id=${id}, type=${v.gameVersionTypeID})` : `id=${id}`;
+  });
+  console.log(`[CurseForge] Resolved gameVersions: ${labels.join(", ")}`);
+  return selectedIds;
 }
 
 function sleep(ms) {

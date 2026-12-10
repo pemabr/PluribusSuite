@@ -18,12 +18,15 @@ local function InitModule()
 	if _G.PluribusHiveLFG and _G.PluribusHiveLFG.Initialize then
 		pcall(function() _G.PluribusHiveLFG:Initialize() end)
 	end
+	if _G.PluribusHiveVotes and _G.PluribusHiveVotes.Initialize then
+		pcall(function() _G.PluribusHiveVotes:Initialize() end)
+	end
 
 	_G.PluribusCore:RegisterAddon(ADDON_NAME, {
 		version = _G.PLURIBUS_SUITE_VERSION or "2.2.0",
 		author = "Pluribus",
 		category = "Guild",
-		description = "Guild Roster Manager (/grm): alt linking, chronicle, inactivity tracker, calendar & Smart Guild LFG",
+		description = "Guild Roster Manager (/grm), Swarm Votes (/vote), alt linking, chronicle, inactivity tracker, calendar & Smart Guild LFG",
 		enabled = true,
 	})
 end

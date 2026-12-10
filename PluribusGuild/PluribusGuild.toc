@@ -11,4 +11,5 @@
 
 Modules\HiveGRM.lua
 Modules\HiveLFG.lua
+Modules\HiveVotes.lua
 Init.lua

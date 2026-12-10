@@ -1735,6 +1735,10 @@ function PluribusSettingsPanel:ShowCategory(shell, category)
 
 		y = AddMentionAliasesCard(c, rowW, y, shell, category)
 
+		y = AddCheckboxRow(c, rowW, y, "Enable Guild Swarm Vote Alerts", "Notify when a guildmate launches a new Swarm Vote (/vote · configure rank weights in Guild Hub → Votes)", cfg.voteAlertsEnabled ~= false, function(v)
+			SetCfg("voteAlertsEnabled", v)
+		end)
+
 		y = AddCheckboxRow(c, rowW, y, "Enable Suite Toast Notifications", "Show clean auto-fading notices for auctions, syncs, and reminders", cfg.enableNotifications ~= false, function(v)
 			SetCfg("enableNotifications", v)
 		end)

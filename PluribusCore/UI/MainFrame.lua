@@ -8,7 +8,7 @@
 
 PluribusMainFrame = {
 	currentTab = "Guild Hub",
-	hubSubTab = "overview",       -- overview | roster | mail | clm
+	hubSubTab = "overview",       -- overview | roster | mail | clm | votes
 	rosterFilter = "ALL",         -- ALL | ONLINE | ALTS | CURRENT | OUTDATED | NONE
 	rosterSearchQuery = "",
 	rosterSelectedGrm = nil,
@@ -651,13 +651,13 @@ function PluribusMainFrame:ShowGuildHubTab(frame)
 		PluribusMainFrame:ShowTab(frame, "Guild Hub")
 	end
 
-	-- Clean top subtab bar: Übersicht | Roster & GRM | Gilden-Post | CLM & DKP + Officer Console + SOS
-	local bOverview = UI:CreateButton(p, L("HUB_SUB_OVERVIEW"), 102, 24, function() SwitchHub("overview") end)
+	-- Clean top subtab bar: Übersicht | Roster & GRM | Gilden-Post | CLM & DKP | Votes + Officer Console + SOS
+	local bOverview = UI:CreateButton(p, L("HUB_SUB_OVERVIEW"), 86, 24, function() SwitchHub("overview") end)
 	bOverview:SetPoint("TOPLEFT", p, "TOPLEFT", 12, -10)
-	bOverview:SetActiveState(self.hubSubTab ~= "roster" and self.hubSubTab ~= "mail" and self.hubSubTab ~= "clm")
+	bOverview:SetActiveState(self.hubSubTab ~= "roster" and self.hubSubTab ~= "mail" and self.hubSubTab ~= "clm" and self.hubSubTab ~= "votes")
 
 	local rosterBtnLabel = string.format("Roster (%d/%d)", rStats.withAddon or 0, rStats.total or 0)
-	local bRoster = UI:CreateButton(p, rosterBtnLabel, 134, 24, function()
+	local bRoster = UI:CreateButton(p, rosterBtnLabel, 118, 24, function()
 		if _G.PluribusHive and _G.PluribusHive.RequestVersionCheck then
 			_G.PluribusHive:RequestVersionCheck()
 		end
@@ -668,21 +668,30 @@ function PluribusMainFrame:ShowGuildHubTab(frame)
 
 	local unreadMail = (_G.PluribusHiveMail and _G.PluribusHiveMail.GetUnreadCount) and _G.PluribusHiveMail:GetUnreadCount() or 0
 	local mailLbl = unreadMail > 0 and string.format("Post |cfffbbf24(%d)|r", unreadMail) or "Gilden-Post"
-	local bMail = UI:CreateButton(p, mailLbl, 102, 24, function() SwitchHub("mail") end)
+	local bMail = UI:CreateButton(p, mailLbl, 90, 24, function() SwitchHub("mail") end)
 	bMail:SetPoint("LEFT", bRoster, "RIGHT", 5, 0)
 	bMail:SetActiveState(self.hubSubTab == "mail")
 	if UI.ApplyModuleAvailabilityToButton then
 		UI:ApplyModuleAvailabilityToButton(bMail, "PluribusGuild", "Gilden-Post", { allowClick = true })
 	end
 
-	local bClm = UI:CreateButton(p, "CLM & DKP", 92, 24, function() SwitchHub("clm") end)
+	local bClm = UI:CreateButton(p, "CLM & DKP", 82, 24, function() SwitchHub("clm") end)
 	bClm:SetPoint("LEFT", bMail, "RIGHT", 5, 0)
 	bClm:SetActiveState(self.hubSubTab == "clm")
 	if UI.ApplyModuleAvailabilityToButton then
 		UI:ApplyModuleAvailabilityToButton(bClm, "PluribusGuild", "CLM & DKP", { allowClick = true })
 	end
 
-	local sosBtn = UI:CreateButton(p, "SOS", 54, 24, function()
+	local pendingVotes = (_G.PluribusHiveVotes and _G.PluribusHiveVotes.GetPendingVoteCount) and _G.PluribusHiveVotes:GetPendingVoteCount() or 0
+	local votesLbl = pendingVotes > 0 and string.format("Votes |cfffbbf24(%d)|r", pendingVotes) or "Votes"
+	local bVotes = UI:CreateButton(p, votesLbl, 92, 24, function() SwitchHub("votes") end)
+	bVotes:SetPoint("LEFT", bClm, "RIGHT", 5, 0)
+	bVotes:SetActiveState(self.hubSubTab == "votes")
+	if UI.ApplyModuleAvailabilityToButton then
+		UI:ApplyModuleAvailabilityToButton(bVotes, "PluribusGuild", "Swarm Votes", { allowClick = true })
+	end
+
+	local sosBtn = UI:CreateButton(p, "SOS", 52, 24, function()
 		if _G.PluribusHiveDistress then
 			local sent = _G.PluribusHiveDistress:BroadcastSOS(true)
 			if not sent and _G.PluribusUtils then
@@ -693,7 +702,7 @@ function PluribusMainFrame:ShowGuildHubTab(frame)
 	end)
 	sosBtn:SetPoint("TOPRIGHT", p, "TOPRIGHT", -12, -10)
 
-	local officerBtn = UI:CreateButton(p, "Officer Console", 106, 24, function()
+	local officerBtn = UI:CreateButton(p, "Officer Console", 104, 24, function()
 		if _G.PluribusOfficerDashboard and _G.PluribusOfficerDashboard.Show then
 			_G.PluribusOfficerDashboard:Show()
 		end
@@ -708,6 +717,23 @@ function PluribusMainFrame:ShowGuildHubTab(frame)
 		mailHost:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -34)
 		mailHost:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", 0, 0)
 		self:ShowGuildMailTab(frame, mailHost)
+		return
+	end
+
+	-- ========================================================================
+	-- SUBTAB D: SWARM DECISIONS (WEIGHTED GUILD VOTING BY RANK)
+	-- ========================================================================
+	if self.hubSubTab == "votes" then
+		if _G.PluribusHiveVotes and _G.PluribusHiveVotes.RenderInto then
+			local voteHost = CreateFrame("Frame", nil, p)
+			voteHost:SetPoint("TOPLEFT", p, "TOPLEFT", 12, -40)
+			voteHost:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -12, 8)
+			_G.PluribusHiveVotes:RenderInto(voteHost, 728, 412, function()
+				PluribusMainFrame:ShowTab(frame, "Guild Hub")
+			end)
+		else
+			RenderDisabledAddonNotice(p, "PluribusGuild", "Swarm Votes")
+		end
 		return
 	end
 
@@ -1159,6 +1185,7 @@ function PluribusMainFrame:ShowGuildHubTab(frame)
 			or (ev.category == "RARE" and "|cfffbbf24")
 			or (ev.category == "TAX" and "|cff4ade80")
 			or (ev.category == "MAIL" and "|cfffbbf24")
+			or (ev.category == "VOTE" and "|cffa78bfa")
 			or "|cff38bdf8"
 		local lbl = UI:CreateLabel(rightScroll.content, col .. "[" .. ev.category .. "]|r " .. tostring(ev.text):sub(1, 48))
 		lbl:SetPoint("TOPLEFT", rightScroll.content, "TOPLEFT", 4, ry)
