@@ -4,7 +4,7 @@
 ## Title: |cff00ccffPluribus|r Loot & Codex
 ## Notes: Pluribus Loot Vault dungeon, raid, PvP & crafting browser plus Codex Attunement Tracker, Dungeon Journal & Instance Atlas (/codex).
 ## Author: Pluribus Suite Team
-## Version: 2.3.4-beta.1
+## Version: 2.4.0
 ## Dependencies: PluribusCore
 ## OptionalDeps: PluribusDB
 ## X-Category: Loot

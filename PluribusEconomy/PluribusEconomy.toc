@@ -4,7 +4,7 @@
 ## Title: |cff00ccffPluribus|r Economy & Professions
 ## Notes: Guild-synced Auction House pricing, Pluribus Market selling & shopping lists, Guild Professions & To-Do crafting planner (/todo), and Guild Treasury ledger (/tax).
 ## Author: Pluribus Suite Team
-## Version: 2.3.4-beta.1
+## Version: 2.4.0
 ## Dependencies: PluribusCore
 ## OptionalDeps: PluribusDB
 ## X-Category: Auctions & Economy
