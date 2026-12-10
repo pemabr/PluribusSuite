@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-10T11:29:14.198Z",
+  "updatedAt": "2026-12-10T11:45:30.102Z",
   "files": {
     "PluribusCore/CompatibilityMatrix.lua": {
       "hash": "49463dadc2499ec3171d8f600542d1603afa2c6695dfdbed3a7507ecf3bdfccc",
@@ -291,10 +291,10 @@
       ]
     },
     "PluribusCore/Core/Constants.lua": {
-      "hash": "1fe3cafd415cd4116bb431ec3aac626d216e1e56e90cd3f1421d1eedaa4a7b68",
+      "hash": "7525c558820256e2ef39a2e2a319e5fea0fb555fdc481cbd3b1d1fe958bf480a",
       "addon": "PluribusCore",
       "lang": "lua",
-      "bytes": 2098,
+      "bytes": 2094,
       "lines": 75,
       "summary": "PluribusCore Constants — Global constants used throughout the suite",
       "globals": [],
@@ -1091,11 +1091,11 @@
       "symbols": []
     },
     "PluribusCore/Hive/HiveComms.lua": {
-      "hash": "f4078d24c23959fa7f29d99404e3bb0da09a9022ff9010bbb53d093a43c1481c",
+      "hash": "ca5d9c26ea04dba33b96e012a86e60240dbc4c2469b4f3f9f460689fa66fc15d",
       "addon": "PluribusCore",
       "lang": "lua",
-      "bytes": 47650,
-      "lines": 1379,
+      "bytes": 47810,
+      "lines": 1386,
       "summary": "PluribusHive Comms & Core State — Unified, rate-limited, chunked guild hive-mind networking over C_ChatInfo (\"PLBHIVE\")",
       "globals": [
         "PluribusHive"
@@ -1117,259 +1117,259 @@
         {
           "name": "PluribusHive:Decompress",
           "startLine": 104,
-          "endLine": 246,
+          "endLine": 247,
           "local": 0
         },
         {
           "name": "ExtractFirstToken",
-          "startLine": 247,
-          "endLine": 254,
+          "startLine": 248,
+          "endLine": 255,
           "local": 1
         },
         {
           "name": "PluribusHive:NormalizeName",
-          "startLine": 255,
-          "endLine": 279,
+          "startLine": 256,
+          "endLine": 280,
           "local": 0
         },
         {
           "name": "PluribusHive:CanonicalKey",
-          "startLine": 280,
-          "endLine": 283,
+          "startLine": 281,
+          "endLine": 284,
           "local": 0
         },
         {
           "name": "PluribusHive:SamePlayer",
-          "startLine": 284,
-          "endLine": 289,
+          "startLine": 285,
+          "endLine": 290,
           "local": 0
         },
         {
           "name": "PluribusHive:GetPlayerShortName",
-          "startLine": 290,
-          "endLine": 294,
+          "startLine": 291,
+          "endLine": 295,
           "local": 0
         },
         {
           "name": "PluribusHive:GetRealmKey",
-          "startLine": 295,
-          "endLine": 298,
+          "startLine": 296,
+          "endLine": 299,
           "local": 0
         },
         {
           "name": "PluribusHive:GetPlayerClass",
-          "startLine": 299,
-          "endLine": 306,
+          "startLine": 300,
+          "endLine": 307,
           "local": 0
         },
         {
           "name": "PluribusHive:GetPlayerRole",
-          "startLine": 307,
-          "endLine": 319,
+          "startLine": 308,
+          "endLine": 320,
           "local": 0
         },
         {
           "name": "PluribusHive:GetDB",
-          "startLine": 320,
-          "endLine": 343,
+          "startLine": 321,
+          "endLine": 350,
           "local": 0
         },
         {
           "name": "PluribusHive:IsPreReleaseVersion",
-          "startLine": 344,
-          "endLine": 353,
+          "startLine": 351,
+          "endLine": 360,
           "local": 0
         },
         {
           "name": "PluribusHive:IsReleaseBuild",
-          "startLine": 354,
-          "endLine": 361,
-          "local": 0
-        },
-        {
-          "name": "PluribusHive:GetBroadcastVersion",
-          "startLine": 362,
-          "endLine": 367,
-          "local": 0
-        },
-        {
-          "name": "PluribusHive:CompareVersions",
-          "startLine": 368,
+          "startLine": 361,
           "endLine": 368,
           "local": 0
         },
         {
-          "name": "parse",
+          "name": "PluribusHive:GetBroadcastVersion",
           "startLine": 369,
-          "endLine": 390,
+          "endLine": 374,
+          "local": 0
+        },
+        {
+          "name": "PluribusHive:CompareVersions",
+          "startLine": 375,
+          "endLine": 375,
+          "local": 0
+        },
+        {
+          "name": "parse",
+          "startLine": 376,
+          "endLine": 397,
           "local": 1
         },
         {
           "name": "PluribusHive:GetLatestKnownVersion",
-          "startLine": 391,
-          "endLine": 412,
+          "startLine": 398,
+          "endLine": 419,
           "local": 0
         },
         {
           "name": "PluribusHive:RecordPeerVersion",
-          "startLine": 413,
-          "endLine": 442,
+          "startLine": 420,
+          "endLine": 449,
           "local": 0
         },
         {
           "name": "PluribusHive:EnsurePrefixRegistered",
-          "startLine": 443,
-          "endLine": 471,
+          "startLine": 450,
+          "endLine": 478,
           "local": 0
         },
         {
           "name": "PluribusHive:GetConfig",
-          "startLine": 472,
-          "endLine": 475,
+          "startLine": 479,
+          "endLine": 482,
           "local": 0
         },
         {
           "name": "PluribusHive:SetConfig",
-          "startLine": 476,
-          "endLine": 483,
+          "startLine": 483,
+          "endLine": 490,
           "local": 0
         },
         {
           "name": "PluribusHive:AddFeedEvent",
-          "startLine": 484,
-          "endLine": 495,
+          "startLine": 491,
+          "endLine": 502,
           "local": 0
         },
         {
           "name": "PluribusHive:RegisterHandler",
-          "startLine": 496,
-          "endLine": 501,
+          "startLine": 503,
+          "endLine": 508,
           "local": 0
         },
         {
           "name": "PluribusHive:CanSendChannel",
-          "startLine": 502,
-          "endLine": 512,
+          "startLine": 509,
+          "endLine": 519,
           "local": 0
         },
         {
           "name": "SanitizeWireText",
-          "startLine": 513,
-          "endLine": 518,
+          "startLine": 520,
+          "endLine": 525,
           "local": 1
         },
         {
           "name": "PluribusHive:SendRaw",
-          "startLine": 519,
-          "endLine": 569,
+          "startLine": 526,
+          "endLine": 576,
           "local": 0
         },
         {
           "name": "PluribusHive:Send",
-          "startLine": 570,
-          "endLine": 580,
+          "startLine": 577,
+          "endLine": 587,
           "local": 0
         },
         {
           "name": "PluribusHive:SendBackground",
-          "startLine": 581,
-          "endLine": 586,
+          "startLine": 588,
+          "endLine": 593,
           "local": 0
         },
         {
           "name": "PluribusHive:SendNormal",
-          "startLine": 587,
-          "endLine": 590,
+          "startLine": 594,
+          "endLine": 597,
           "local": 0
         },
         {
           "name": "PluribusHive:SendUrgent",
-          "startLine": 591,
-          "endLine": 594,
+          "startLine": 598,
+          "endLine": 601,
           "local": 0
         },
         {
           "name": "PluribusHive:GetPlayerKey",
-          "startLine": 595,
-          "endLine": 598,
+          "startLine": 602,
+          "endLine": 605,
           "local": 0
         },
         {
           "name": "PluribusHive:Print",
-          "startLine": 599,
-          "endLine": 608,
+          "startLine": 606,
+          "endLine": 615,
           "local": 0
         },
         {
           "name": "PluribusHive:UnpackAndDispatch",
-          "startLine": 609,
-          "endLine": 623,
+          "startLine": 616,
+          "endLine": 630,
           "local": 0
         },
         {
           "name": "PluribusHive:DispatchMessage",
-          "startLine": 624,
-          "endLine": 648,
+          "startLine": 631,
+          "endLine": 655,
           "local": 0
         },
         {
           "name": "PluribusHive:OnAddonMessage",
-          "startLine": 649,
-          "endLine": 690,
+          "startLine": 656,
+          "endLine": 697,
           "local": 0
         },
         {
           "name": "PluribusHive:SendHeartbeat",
-          "startLine": 691,
-          "endLine": 728,
+          "startLine": 698,
+          "endLine": 735,
           "local": 0
         },
         {
           "name": "PluribusHive:RequestFullGuildSync",
-          "startLine": 729,
-          "endLine": 738,
+          "startLine": 736,
+          "endLine": 745,
           "local": 0
         },
         {
           "name": "PluribusHive:RequestVersionCheck",
-          "startLine": 739,
-          "endLine": 753,
+          "startLine": 746,
+          "endLine": 760,
           "local": 0
         },
         {
           "name": "PluribusHive:GetGuildMemberRoster",
-          "startLine": 754,
-          "endLine": 778,
+          "startLine": 761,
+          "endLine": 785,
           "local": 0
         },
         {
           "name": "UpsertMember",
-          "startLine": 779,
-          "endLine": 941,
+          "startLine": 786,
+          "endLine": 948,
           "local": 1
         },
         {
           "name": "PluribusHive:GetNetworkHealth",
-          "startLine": 942,
-          "endLine": 1059,
+          "startLine": 949,
+          "endLine": 1066,
           "local": 0
         },
         {
           "name": "PluribusHive:GetOnlineMembers",
-          "startLine": 1060,
-          "endLine": 1105,
+          "startLine": 1067,
+          "endLine": 1112,
           "local": 0
         },
         {
           "name": "PluribusHive:ForcePeerDiscovery",
-          "startLine": 1106,
-          "endLine": 1131,
+          "startLine": 1113,
+          "endLine": 1138,
           "local": 0
         },
         {
           "name": "PluribusHive:Initialize",
-          "startLine": 1132,
-          "endLine": 1379,
+          "startLine": 1139,
+          "endLine": 1386,
           "local": 0
         }
       ]
@@ -1890,12 +1890,12 @@
       ]
     },
     "PluribusCore/Hive/HiveMentions.lua": {
-      "hash": "49e426731b616cabe09199f51710d5889cf7af04d0e821423b56fa1167562c07",
+      "hash": "c6b877fbe02508d860e0efad14aa97c8f865f2870c4e4c505d484f312fd6adc9",
       "addon": "PluribusCore",
       "lang": "lua",
-      "bytes": 13250,
-      "lines": 377,
-      "summary": "PluribusHive Guild Chat @Mention & Smart Sound Ping System — Supports @PlayerName, @Profession, @Class, @Race, @Role, and @guild/@all in Guild & Officer chat.",
+      "bytes": 18268,
+      "lines": 553,
+      "summary": "PluribusHive Guild Chat @Mention & Smart Sound Ping System — Supports @PlayerName, custom @Aliases (e.g. Discord usernames), @Profession, @Class, @Race, @Role, and @guild/@all in G",
       "globals": [
         "PluribusHiveMentions"
       ],
@@ -1907,74 +1907,134 @@
       "symbols": [
         {
           "name": "CleanToken",
-          "startLine": 67,
-          "endLine": 71,
+          "startLine": 69,
+          "endLine": 73,
           "local": 1
         },
         {
-          "name": "PluribusHiveMentions:GetPlayerProfile",
-          "startLine": 72,
-          "endLine": 106,
+          "name": "NormalizeAliasDisplay",
+          "startLine": 74,
+          "endLine": 91,
+          "local": 1
+        },
+        {
+          "name": "GetAliasListRef",
+          "startLine": 92,
+          "endLine": 103,
+          "local": 1
+        },
+        {
+          "name": "PluribusHiveMentions:GetAliases",
+          "startLine": 104,
+          "endLine": 107,
           "local": 0
         },
         {
-          "name": "PluribusHiveMentions:ExtractTokens",
-          "startLine": 107,
+          "name": "PluribusHiveMentions:GetAliasLookup",
+          "startLine": 108,
           "endLine": 119,
           "local": 0
         },
         {
-          "name": "PluribusHiveMentions:MatchMessageForPlayer",
+          "name": "PluribusHiveMentions:AddAlias",
           "startLine": 120,
-          "endLine": 150,
+          "endLine": 137,
+          "local": 0
+        },
+        {
+          "name": "PluribusHiveMentions:AddAliasesFromText",
+          "startLine": 138,
+          "endLine": 149,
+          "local": 0
+        },
+        {
+          "name": "PluribusHiveMentions:RemoveAlias",
+          "startLine": 150,
+          "endLine": 162,
+          "local": 0
+        },
+        {
+          "name": "PluribusHiveMentions:ClearAliases",
+          "startLine": 163,
+          "endLine": 170,
+          "local": 0
+        },
+        {
+          "name": "PluribusHiveMentions:HandleSlashCommand",
+          "startLine": 171,
+          "endLine": 172,
+          "local": 0
+        },
+        {
+          "name": "Print",
+          "startLine": 173,
+          "endLine": 236,
+          "local": 1
+        },
+        {
+          "name": "PluribusHiveMentions:GetPlayerProfile",
+          "startLine": 237,
+          "endLine": 272,
+          "local": 0
+        },
+        {
+          "name": "PluribusHiveMentions:ExtractTokens",
+          "startLine": 273,
+          "endLine": 286,
+          "local": 0
+        },
+        {
+          "name": "PluribusHiveMentions:MatchMessageForPlayer",
+          "startLine": 287,
+          "endLine": 319,
           "local": 0
         },
         {
           "name": "PluribusHiveMentions:IsSuppressedContext",
-          "startLine": 151,
-          "endLine": 163,
+          "startLine": 320,
+          "endLine": 332,
           "local": 0
         },
         {
           "name": "PluribusHiveMentions:PlayPingSound",
-          "startLine": 164,
-          "endLine": 186,
+          "startLine": 333,
+          "endLine": 355,
           "local": 0
         },
         {
           "name": "PluribusHiveMentions:DeliverNotification",
-          "startLine": 187,
-          "endLine": 209,
+          "startLine": 356,
+          "endLine": 378,
           "local": 0
         },
         {
           "name": "PluribusHiveMentions:FlushPendingQueue",
-          "startLine": 210,
-          "endLine": 243,
+          "startLine": 379,
+          "endLine": 412,
           "local": 0
         },
         {
           "name": "PluribusHiveMentions:HandleGuildChat",
-          "startLine": 244,
-          "endLine": 306,
+          "startLine": 413,
+          "endLine": 475,
           "local": 0
         },
         {
           "name": "PluribusHiveMentions:HighlightMessage",
-          "startLine": 307,
-          "endLine": 325,
+          "startLine": 476,
+          "endLine": 501,
           "local": 0
         },
         {
           "name": "PluribusHiveMentions:Initialize",
-          "startLine": 326,
-          "endLine": 356,
+          "startLine": 502,
+          "endLine": 532,
           "local": 0
         },
         {
           "name": "MentionFilter",
-          "startLine": 357,
-          "endLine": 377,
+          "startLine": 533,
+          "endLine": 553,
           "local": 1
         }
       ]
@@ -2380,11 +2440,11 @@
       ]
     },
     "PluribusCore/Init.lua": {
-      "hash": "76690c4fcf3fcacfd201ad594b285a22b5e1da77f78c063f728025fac5073c57",
+      "hash": "8836e8e17133c4415dedacc0518f5495994732346d3d9eebf00a7af5b7954bec",
       "addon": "PluribusCore",
       "lang": "lua",
-      "bytes": 52965,
-      "lines": 1197,
+      "bytes": 53437,
+      "lines": 1205,
       "summary": "PluribusCore Initialization — Central bootstrap, addon registry, command routing, and minimap launcher for WoW Forever",
       "globals": [],
       "events": [
@@ -2489,19 +2549,19 @@
         {
           "name": "_G.PluribusCore.NotifyModuleDisabled",
           "startLine": 259,
-          "endLine": 941,
+          "endLine": 949,
           "local": 0
         },
         {
           "name": "ParseCoord",
-          "startLine": 942,
-          "endLine": 1088,
+          "startLine": 950,
+          "endLine": 1096,
           "local": 1
         },
         {
           "name": "p",
-          "startLine": 1089,
-          "endLine": 1197,
+          "startLine": 1097,
+          "endLine": 1205,
           "local": 1
         }
       ]
@@ -4509,11 +4569,11 @@
       ]
     },
     "PluribusCore/UI/SettingsPanel.lua": {
-      "hash": "aeba78ffe91a19a5e4a5ea98da6e8cc4fa23666f02526c0c3453c6a74cf68c33",
+      "hash": "cd98101f306f564cb14d8c21f1b2283c7ae0dab850b2942cc54734899aa0bfb2",
       "addon": "PluribusCore",
       "lang": "lua",
-      "bytes": 90171,
-      "lines": 1910,
+      "bytes": 93708,
+      "lines": 2017,
       "summary": "PluribusCore Unified Settings Menu — Houses ALL suite, UI, HiveMind sharing/privacy, alerts, tooltips, market, and module settings",
       "globals": [
         "PluribusSettingsPanel"
@@ -4569,85 +4629,97 @@
         {
           "name": "PluribusSettingsPanel:ResetToDefaults",
           "startLine": 202,
-          "endLine": 215,
+          "endLine": 221,
           "local": 0
         },
         {
           "name": "PluribusSettingsPanel:BuildNativeCategoryShell",
-          "startLine": 216,
-          "endLine": 262,
+          "startLine": 222,
+          "endLine": 268,
           "local": 0
         },
         {
           "name": "PluribusSettingsPanel:BuildSettingsShell",
-          "startLine": 263,
-          "endLine": 317,
+          "startLine": 269,
+          "endLine": 323,
           "local": 0
         },
         {
           "name": "AddCheckboxRow",
-          "startLine": 318,
-          "endLine": 336,
+          "startLine": 324,
+          "endLine": 342,
           "local": 1
         },
         {
           "name": "AddChoiceRow",
-          "startLine": 337,
-          "endLine": 382,
+          "startLine": 343,
+          "endLine": 387,
+          "local": 1
+        },
+        {
+          "name": "AddMentionAliasesCard",
+          "startLine": 388,
+          "endLine": 432,
+          "local": 1
+        },
+        {
+          "name": "SubmitAliases",
+          "startLine": 433,
+          "endLine": 487,
           "local": 1
         },
         {
           "name": "AddOptionalDatabasesCard",
-          "startLine": 383,
-          "endLine": 454,
+          "startLine": 488,
+          "endLine": 559,
           "local": 1
         },
         {
           "name": "PluribusSettingsPanel:ShowCategory",
-          "startLine": 455,
-          "endLine": 753,
+          "startLine": 560,
+          "endLine": 858,
           "local": 0
         },
         {
           "name": "AddTaxSubHdr",
-          "startLine": 754,
-          "endLine": 1751,
+          "startLine": 859,
+          "endLine": 1858,
           "local": 1
         },
         {
           "name": "CreateBlizzardCategoryCanvas",
-          "startLine": 1752,
-          "endLine": 1775,
+          "startLine": 1859,
+          "endLine": 1882,
           "local": 1
         },
         {
           "name": "PluribusSettingsPanel:RegisterBlizzardSettings",
-          "startLine": 1776,
-          "endLine": 1817,
+          "startLine": 1883,
+          "endLine": 1924,
           "local": 0
         },
         {
           "name": "PluribusSettingsPanel:CreateSettingsFrame",
-          "startLine": 1818,
-          "endLine": 1856,
+          "startLine": 1925,
+          "endLine": 1963,
           "local": 0
         },
         {
           "name": "PluribusSettingsPanel:Open",
-          "startLine": 1857,
-          "endLine": 1891,
+          "startLine": 1964,
+          "endLine": 1998,
           "local": 0
         },
         {
           "name": "PluribusSettingsPanel:Toggle",
-          "startLine": 1892,
-          "endLine": 1901,
+          "startLine": 1999,
+          "endLine": 2008,
           "local": 0
         },
         {
           "name": "PluribusSettingsPanel:Initialize",
-          "startLine": 1902,
-          "endLine": 1910,
+          "startLine": 2009,
+          "endLine": 2017,
           "local": 0
         }
       ]
