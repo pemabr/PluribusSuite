@@ -3680,6 +3680,78 @@ test("Issues #101-#103, #115-#118, #127-#132: Raid DBM/CombatMeter/Cooldowns/Rai
   assert.equal(res.out, "true|true|true|true|true|true");
 });
 
+test("Issues #141 & #142: HiveLFG preserves dungeon level brackets against player count ranges and matches apostrophe dungeon keywords", () => {
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/Hive/HiveComms.lua",
+      "PluribusGuild/Modules/HiveLFG.lua",
+    ],
+    `
+      local LFG = _G.PluribusHiveLFG
+
+      -- #141: Player count ranges ("1-2 healers", "2-3 DPS") must NOT overwrite dungeon brackets
+      local pMc = LFG:ParseGuildChat("RaidLead", "LFM MC need 1-2 healers")
+      local mcOk = (pMc ~= nil and pMc.activity == "Molten Core" and pMc.minLevel == 60 and pMc.maxLevel == 60)
+
+      local pStrat = LFG:ParseGuildChat("GroupLead", "LF 2-3 DPS for Stratholme")
+      local stratOk = (pStrat ~= nil and pStrat.activity == "Stratholme" and pStrat.minLevel == 58 and pStrat.maxLevel == 60)
+
+      -- DoesPlayerMatch accepts a level 60 healer for "LFM MC need 1-2 healers"
+      _G.UnitLevel = function() return 60 end
+      _G.UnitClass = function() return "Priest", "PRIEST" end
+      local origGetClass = _G.PluribusHive.GetPlayerClass
+      local origGetRole = _G.PluribusHive.GetPlayerRole
+      _G.PluribusHive.GetPlayerClass = function() return "PRIEST" end
+      _G.PluribusHive.GetPlayerRole = function() return "HEALER" end
+      local matchMcOk = (LFG:DoesPlayerMatch(pMc) == true)
+      _G.PluribusHive.GetPlayerClass = origGetClass
+      _G.PluribusHive.GetPlayerRole = origGetRole
+
+      -- Mixed player count + valid explicit level range skips "1-2" and applies "42-48"
+      local pUlda = LFG:ParseGuildChat("TankLead", "LF 1-2 healers for Uldaman 42-48")
+      local uldaOk = (pUlda ~= nil and pUlda.activity == "Uldaman" and pUlda.minLevel == 42 and pUlda.maxLevel == 48)
+
+      -- Invalid ranges (inverted 50-40, >60 like 55-70, multi-digit 100-200) must be ignored
+      local pInv = LFG:ParseGuildChat("LeadA", "LFM BRD 50-40")
+      local pOver = LFG:ParseGuildChat("LeadB", "LFM BRD 55-70")
+      local pGold = LFG:ParseGuildChat("LeadC", "LFM BRD 100-200g")
+      local invalidIgnoredOk = (pInv.minLevel == 52 and pInv.maxLevel == 60)
+        and (pOver.minLevel == 52 and pOver.maxLevel == 60)
+        and (pGold.minLevel == 52 and pGold.maxLevel == 60)
+
+      -- Non-dungeon explicit level bracket like "8-12" still works, while "1-2" does not
+      local pQuest = LFG:ParseGuildChat("Lowbie", "LFM group 8-12 Elwynn")
+      local pCountOnly = LFG:ParseGuildChat("Lowbie2", "LFM 1-2 dps group")
+      local nonDungeonOk = (pQuest ~= nil and pQuest.minLevel == 8 and pQuest.maxLevel == 12)
+        and (pCountOnly ~= nil and pCountOnly.minLevel == 1 and pCountOnly.maxLevel == 60)
+
+      -- #142: Apostrophe dungeon keywords match cleanly in ContainsWord / ParseGuildChat
+      local pZf = LFG:ParseGuildChat("LeadZF", "LFM 1 Tank Zul'Farrak")
+      local pZg = LFG:ParseGuildChat("LeadZG", "LFM Healer Zul'Gurub")
+      local pSt = LFG:ParseGuildChat("LeadST", "Suche DPS fuer Atal'Hakkar")
+      local pAq = LFG:ParseGuildChat("LeadAQ", "LFM Ruinen von Ahn'Qiraj")
+      local apostropheOk = (pZf ~= nil and pZf.activity == "Zul'Farrak" and pZf.minLevel == 44 and pZf.maxLevel == 54)
+        and (pZg ~= nil and pZg.activity == "Zul'Gurub" and pZg.minLevel == 60 and pZg.maxLevel == 60)
+        and (pSt ~= nil and pSt.activity == "Sunken Temple" and pSt.minLevel == 50 and pSt.maxLevel == 56)
+        and (pAq ~= nil and pAq.activity == "Ruins of Ahn'Qiraj" and pAq.minLevel == 60 and pAq.maxLevel == 60)
+
+      __TEST_OUT = table.concat({
+        tostring(mcOk),
+        tostring(stratOk),
+        tostring(matchMcOk),
+        tostring(uldaOk),
+        tostring(invalidIgnoredOk),
+        tostring(nonDungeonOk),
+        tostring(apostropheOk),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "true|true|true|true|true|true|true");
+});
+
 
 
 

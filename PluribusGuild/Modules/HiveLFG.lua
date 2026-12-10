@@ -89,15 +89,18 @@ local function NormalizeForWords(lowerMsg)
 end
 
 local function ContainsWord(lowerMsg, paddedMsg, word)
-	if word:find(" ", 1, true) or word:find("-", 1, true) then
-		return lowerMsg:find(word, 1, true) ~= nil
-	end
 	local token = WORD_PADDED_CACHE[word]
 	if not token then
-		token = " " .. word .. " "
+		token = NormalizeForWords(word)
 		WORD_PADDED_CACHE[word] = token
 	end
-	return paddedMsg:find(token, 1, true) ~= nil
+	if paddedMsg:find(token, 1, true) ~= nil then
+		return true
+	end
+	if word:find(" ", 1, true) or word:find("-", 1, true) or word:find("'", 1, true) then
+		return lowerMsg:find(word, 1, true) ~= nil
+	end
+	return false
 end
 
 function PluribusHiveLFG:ParseGuildChat(sender, msg)
@@ -138,6 +141,7 @@ function PluribusHiveLFG:ParseGuildChat(sender, msg)
 
 	-- 3. Soft German / English group-seeking triggers
 	local hasSoftTrigger = hasExplicitLFG
+		or ContainsWord(lower, padded, "lf")
 		or ContainsWord(lower, padded, "suche") or ContainsWord(lower, padded, "suchen")
 		or ContainsWord(lower, padded, "brauchen") or ContainsWord(lower, padded, "brauche")
 		or lower:find("anyone for", 1, true) ~= nil
@@ -188,10 +192,15 @@ function PluribusHiveLFG:ParseGuildChat(sender, msg)
 		return nil
 	end
 
-	-- Explicit level range override e.g. "35-42"
-	local lo, hi = lower:match("(%d%d?)%s*%-%s*(%d%d?)")
-	if lo and hi then
-		minLvl, maxLvl = tonumber(lo), tonumber(hi)
+	-- Explicit level range override e.g. "35-42" (ignore player count ranges like "1-2 healers" or "2-3 DPS")
+	for lo, hi in lower:gmatch("(%d+)%s*%-%s*(%d+)") do
+		local loNum, hiNum = tonumber(lo), tonumber(hi)
+		if loNum and hiNum and loNum >= 1 and hiNum <= 60 and loNum <= hiNum and hiNum >= 10 then
+			if (not matchedDungeon) or loNum >= 10 then
+				minLvl, maxLvl = loNum, hiNum
+				break
+			end
+		end
 	end
 
 	-- Detect specific wanted classes
