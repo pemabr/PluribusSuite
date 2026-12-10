@@ -4,7 +4,7 @@
 ## Title: |cff00ccffPluribus|r Raid & Boss Mods
 ## Notes: Pluribus Boss Alerts & encounter timers, Raid Cooldowns, Ready Check & Marker Bar, Raid Command & Loot Ledger, Combat Meter (/dps) & Open-World SOS.
 ## Author: Pluribus Suite Team
-## Version: 2.3.3-beta.3
+## Version: 2.3.3
 ## Dependencies: PluribusCore
 ## OptionalDeps: PluribusDB
 ## X-Category: Raid
