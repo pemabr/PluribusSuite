@@ -202,7 +202,13 @@ end
 function PluribusSettingsPanel:ResetToDefaults()
 	if _G.PluribusHive and _G.PluribusHive.DEFAULT_CONFIG then
 		for k, v in pairs(_G.PluribusHive.DEFAULT_CONFIG) do
-			SetCfg(k, v)
+			if type(v) == "table" then
+				local copy = {}
+				for tk, tv in pairs(v) do copy[tk] = tv end
+				SetCfg(k, copy)
+			else
+				SetCfg(k, v)
+			end
 		end
 	end
 	if _G.PluribusUIFramework then
@@ -377,6 +383,105 @@ local function AddChoiceRow(container, rowW, y, label, desc, options, activeVal,
 		xOff = xOff - (btnW + 5)
 	end
 	return y - 62
+end
+
+local function AddMentionAliasesCard(container, rowW, y, shell, category)
+	local UI = _G.PluribusUIFramework
+	local M = _G.PluribusHiveMentions
+	local aliases = (M and M.GetAliases) and M:GetAliases() or {}
+
+	-- Compute wrapping tag layout height so saved aliases never clip or overflow
+	local tagGapX, tagGapY, tagH = 6, 6, 22
+	local maxLineW = math.max(200, rowW - 24)
+	local tagRows = 1
+	local curX = 0
+	local tagWidths = {}
+	for i = 1, #aliases do
+		local label = "@" .. tostring(aliases[i]) .. "  x"
+		local tw = math.max(58, math.min(maxLineW, (#label * 6.5) + 18))
+		tagWidths[i] = tw
+		if curX > 0 and (curX + tw) > maxLineW then
+			tagRows = tagRows + 1
+			curX = tw + tagGapX
+		else
+			curX = curX + tw + tagGapX
+		end
+	end
+
+	local tagsAreaH = (#aliases == 0) and 22 or (tagRows * (tagH + tagGapY))
+	local cardH = 86 + tagsAreaH + 10
+	local card = UI:CreateCard(container, rowW, cardH)
+	card:SetPoint("TOPLEFT", container, "TOPLEFT", 2, y)
+
+	local title = UI:CreateLabel(card, "Custom @Mention Aliases (Discord, Nicknames, Alts)", 0.94, 0.96, 1.0, "GameFontNormal")
+	title:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -8)
+
+	local desc = UI:CreateLabel(
+		card,
+		"|cff94a3b8Ping & highlight you in /g for @alias · Account-wide (/pluribus alias add <name>).|r",
+		nil, nil, nil, "GameFontHighlightSmall"
+	)
+	desc:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -25)
+	desc:SetWidth(rowW - 20)
+	if desc.SetJustifyH then desc:SetJustifyH("LEFT") end
+
+	local btnW = 72
+	local inputW = math.max(160, rowW - btnW - 28)
+	local input = UI:CreateInputBox(card, inputW, 24, "e.g. DiscordName, Nickname")
+	input:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -48)
+
+	local function SubmitAliases()
+		if not (M and M.AddAliasesFromText) then return end
+		local txt = input.GetText and input:GetText() or ""
+		local added = M:AddAliasesFromText(txt)
+		if #added > 0 then
+			input:SetText("")
+			if UI.ShowNotification then
+				UI:ShowNotification("|cff4ade80Added @mention alias:|r @" .. table.concat(added, ", @"), 2.5)
+			end
+			PluribusSettingsPanel:ShowCategory(shell, category)
+		elseif txt:match("%S") and UI.ShowNotification then
+			UI:ShowNotification("|cfffbbf24Enter a valid new alias (min 2 letters/numbers).|r", 2.5)
+		end
+	end
+
+	input:SetScript("OnEnterPressed", function(selfBox)
+		SubmitAliases()
+		selfBox:ClearFocus()
+	end)
+
+	local addBtn = UI:CreateButton(card, "Add", btnW, 24, SubmitAliases, true)
+	addBtn:SetPoint("LEFT", input, "RIGHT", 6, 0)
+
+	local tagTopY = -80
+	if #aliases == 0 then
+		local emptyLbl = UI:CreateLabel(
+			card,
+			"|cff64748bNo custom aliases saved yet — add your Discord username or nickname above.|r",
+			nil, nil, nil, "GameFontHighlightSmall"
+		)
+		emptyLbl:SetPoint("TOPLEFT", card, "TOPLEFT", 10, tagTopY)
+	else
+		local xPos, yPos = 10, tagTopY
+		for i = 1, #aliases do
+			local aliasVal = aliases[i]
+			local tw = tagWidths[i]
+			if xPos > 10 and (xPos - 10 + tw) > maxLineW then
+				xPos = 10
+				yPos = yPos - (tagH + tagGapY)
+			end
+			local chip = UI:CreateButton(card, "@" .. tostring(aliasVal) .. "  |cfff87171x|r", tw, tagH, function()
+				if M and M.RemoveAlias then
+					M:RemoveAlias(aliasVal)
+					PluribusSettingsPanel:ShowCategory(shell, category)
+				end
+			end)
+			chip:SetPoint("TOPLEFT", card, "TOPLEFT", xPos, yPos)
+			xPos = xPos + tw + tagGapX
+		end
+	end
+
+	return y - (cardH + 6)
 end
 
 -- Renders the Optional Database Addons Online/Offline status panel
@@ -1620,13 +1725,15 @@ function PluribusSettingsPanel:ShowCategory(shell, category)
 			PluribusSettingsPanel:ShowCategory(shell, category)
 		end)
 
-		y = AddCheckboxRow(c, rowW, y, "Enable Guild Chat @Mention Pings", "Highlight & chime when someone @mentions you, your class, race, or profession in /g", cfg.mentionsEnabled ~= false, function(v)
+		y = AddCheckboxRow(c, rowW, y, "Enable Guild Chat @Mention Pings", "Highlight & chime when someone @mentions you, your aliases, class, race, or profession in /g", cfg.mentionsEnabled ~= false, function(v)
 			SetCfg("mentionsEnabled", v)
 		end)
 
 		y = AddCheckboxRow(c, rowW, y, "Play Smart @Mention Notification Sound", "Mutes during combat/dungeons/raids & replays after only if you haven't chatted in /g", cfg.mentionSoundEnabled ~= false, function(v)
 			SetCfg("mentionSoundEnabled", v)
 		end)
+
+		y = AddMentionAliasesCard(c, rowW, y, shell, category)
 
 		y = AddCheckboxRow(c, rowW, y, "Enable Suite Toast Notifications", "Show clean auto-fading notices for auctions, syncs, and reminders", cfg.enableNotifications ~= false, function(v)
 			SetCfg("enableNotifications", v)

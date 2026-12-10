@@ -274,6 +274,10 @@ local function InitializePluribusCore()
 				if _G.PluribusSettingsPanel and _G.PluribusSettingsPanel.Open then
 					_G.PluribusSettingsPanel:Open(sub == "privacy" and "HiveMind Sharing" or nil)
 				end
+			elseif sub == "alias" or sub == "aliases" or sub == "mention" or sub == "mentions" then
+				if _G.PluribusHiveMentions and _G.PluribusHiveMentions.HandleSlashCommand then
+					_G.PluribusHiveMentions:HandleSlashCommand(args)
+				end
 			elseif sub == "bags" or sub == "bank" then
 				if _G.PluribusMainFrame and _G.PluribusMainFrame.OpenToTab then
 					_G.PluribusMainFrame:OpenToTab("Bags & Bank")
@@ -429,6 +433,10 @@ local function InitializePluribusCore()
 			elseif sub == "settings" or sub == "options" or sub == "privacy" then
 				if _G.PluribusSettingsPanel and _G.PluribusSettingsPanel.Open then
 					_G.PluribusSettingsPanel:Open(sub == "privacy" and "HiveMind Sharing" or nil)
+				end
+			elseif sub == "alias" or sub == "aliases" or sub == "mention" or sub == "mentions" then
+				if _G.PluribusHiveMentions and _G.PluribusHiveMentions.HandleSlashCommand then
+					_G.PluribusHiveMentions:HandleSlashCommand(args)
 				end
 			elseif sub == "cmds" or sub == "commands" or sub == "help" then
 				local fn = PluribusCommandRegistry:GetCommand("plbcmds")

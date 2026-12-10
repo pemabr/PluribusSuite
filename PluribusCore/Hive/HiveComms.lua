@@ -210,6 +210,7 @@ PluribusHive.DEFAULT_CONFIG = {
 	-- Guild Chat @Mention & Smart Sound Ping settings
 	mentionsEnabled = true,
 	mentionSoundEnabled = true,
+	mentionAliases = {},
 	-- Pluribus GearAdvisor Tooltip & Cap Guardian settings
 	showGearJudgeTooltips = true,
 	-- Quality-of-Life: Auto-sell Poor (gray) junk items upon opening any vendor (hold Shift to bypass)
@@ -324,7 +325,13 @@ function PluribusHive:GetDB()
 	db.config = db.config or {}
 	for k, v in pairs(self.DEFAULT_CONFIG) do
 		if db.config[k] == nil then
-			db.config[k] = v
+			if type(v) == "table" then
+				local copy = {}
+				for tk, tv in pairs(v) do copy[tk] = tv end
+				db.config[k] = copy
+			else
+				db.config[k] = v
+			end
 		end
 	end
 	db.alts = db.alts or {}

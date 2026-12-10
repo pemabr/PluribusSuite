@@ -1,5 +1,5 @@
 -- PluribusHive Guild Chat @Mention & Smart Sound Ping System
--- Supports @PlayerName, @Profession, @Class, @Race, @Role, and @guild/@all in Guild & Officer chat.
+-- Supports @PlayerName, custom @Aliases (e.g. Discord usernames), @Profession, @Class, @Race, @Role, and @guild/@all in Guild & Officer chat.
 -- Automatically suppresses sounds in combat, dungeons, raids, and battlegrounds — queuing pings
 -- to play afterward ONLY if the player has NOT written in guild chat since the mention arrived.
 
@@ -64,9 +64,174 @@ local BROADCAST_ALIASES = {
 	guild = true, all = true, everyone = true, here = true,
 }
 
+local MAX_CUSTOM_ALIASES = 25
+
 local function CleanToken(raw)
 	if not raw then return "" end
 	return tostring(raw):lower():gsub("[^%w]", "")
+end
+
+local function NormalizeAliasDisplay(raw)
+	if raw == nil then return nil end
+	local s = tostring(raw):match("^%s*(.-)%s*$") or ""
+	s = s:gsub("^@+", "")
+	s = s:gsub("%.+$", "")
+	s = s:match("^%s*(.-)%s*$") or ""
+	if s == "" then return nil end
+	-- Restrict to valid @mention token characters (supports Discord names with dots, underscores, hyphens)
+	s = s:gsub("[^%w%-_'%.]", "")
+	s = s:gsub("%.+$", "")
+	if #s > 32 then
+		s = s:sub(1, 32):gsub("%.+$", "")
+	end
+	local clean = CleanToken(s)
+	if #clean < 2 then return nil end
+	return s, clean
+end
+
+local function GetAliasListRef()
+	local cfg = PluribusHive and PluribusHive:GetConfig() or nil
+	if cfg then
+		if type(cfg.mentionAliases) ~= "table" then
+			cfg.mentionAliases = {}
+		end
+		return cfg.mentionAliases
+	end
+	PluribusHiveMentions._fallbackAliases = PluribusHiveMentions._fallbackAliases or {}
+	return PluribusHiveMentions._fallbackAliases
+end
+
+function PluribusHiveMentions:GetAliases()
+	return GetAliasListRef()
+end
+
+function PluribusHiveMentions:GetAliasLookup()
+	local list = GetAliasListRef()
+	local set = {}
+	for i = 1, #list do
+		local clean = CleanToken(list[i])
+		if #clean >= 2 then
+			set[clean] = true
+		end
+	end
+	return set
+end
+
+function PluribusHiveMentions:AddAlias(rawAlias)
+	local display, clean = NormalizeAliasDisplay(rawAlias)
+	if not display or not clean then
+		return false, "invalid"
+	end
+	local list = GetAliasListRef()
+	for i = 1, #list do
+		if CleanToken(list[i]) == clean then
+			return false, "duplicate"
+		end
+	end
+	if #list >= MAX_CUSTOM_ALIASES then
+		return false, "limit"
+	end
+	table.insert(list, display)
+	return true, display
+end
+
+function PluribusHiveMentions:AddAliasesFromText(rawText)
+	local added = {}
+	if type(rawText) ~= "string" then return added end
+	for part in rawText:gmatch("[^,;\r\n%s]+") do
+		local ok, disp = self:AddAlias(part)
+		if ok and disp then
+			table.insert(added, disp)
+		end
+	end
+	return added
+end
+
+function PluribusHiveMentions:RemoveAlias(rawAlias)
+	local clean = CleanToken(rawAlias)
+	if clean == "" then return false end
+	local list = GetAliasListRef()
+	for i = #list, 1, -1 do
+		if CleanToken(list[i]) == clean or tostring(list[i]):lower() == tostring(rawAlias or ""):lower():gsub("^@+", "") then
+			table.remove(list, i)
+			return true
+		end
+	end
+	return false
+end
+
+function PluribusHiveMentions:ClearAliases()
+	local list = GetAliasListRef()
+	for i = #list, 1, -1 do
+		list[i] = nil
+	end
+	return true
+end
+
+function PluribusHiveMentions:HandleSlashCommand(args)
+	local U = _G.PluribusUtils
+	local function Print(msg)
+		if U and U.Info then
+			U:Info(msg, "Mention")
+		elseif DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage then
+			DEFAULT_CHAT_FRAME:AddMessage("|cfffbbf24[Pluribus @Mention]|r " .. tostring(msg))
+		end
+	end
+
+	local action = args and args[2] and tostring(args[2]):lower() or "list"
+	if action == "list" or action == "" then
+		local list = self:GetAliases()
+		if #list == 0 then
+			Print("No custom @mention aliases saved. Use /pluribus alias add <name> (e.g. your Discord username).")
+		else
+			local formatted = {}
+			for i = 1, #list do formatted[i] = "@" .. tostring(list[i]) end
+			Print("Saved @mention aliases: " .. table.concat(formatted, ", "))
+		end
+		return
+	end
+
+	if action == "clear" then
+		self:ClearAliases()
+		Print("Cleared all custom @mention aliases.")
+		return
+	end
+
+	if action == "remove" or action == "rm" or action == "del" or action == "delete" then
+		local target = args and args[3]
+		if not target or target == "" then
+			Print("Usage: /pluribus alias remove <name>")
+			return
+		end
+		if self:RemoveAlias(target) then
+			Print("Removed @mention alias: @" .. tostring(target):gsub("^@+", ""))
+		else
+			Print("Alias not found: " .. tostring(target))
+		end
+		return
+	end
+
+	-- Support both "/pluribus alias add foo bar" and shorthand "/pluribus alias foo"
+	local startIdx = (action == "add") and 3 or 2
+	local rawParts = {}
+	if args then
+		for i = startIdx, #args do
+			table.insert(rawParts, tostring(args[i]))
+		end
+	end
+	local joined = table.concat(rawParts, " ")
+	if joined == "" then
+		Print("Usage: /pluribus alias add <name> | remove <name> | list | clear")
+		return
+	end
+	local added = self:AddAliasesFromText(joined)
+	if #added > 0 then
+		local formatted = {}
+		for i = 1, #added do formatted[i] = "@" .. added[i] end
+		Print("Added @mention alias(es): " .. table.concat(formatted, ", "))
+	else
+		Print("No new alias added (must be at least 2 letters/numbers and not already saved).")
+	end
 end
 
 function PluribusHiveMentions:GetPlayerProfile()
@@ -96,6 +261,7 @@ function PluribusHiveMentions:GetPlayerProfile()
 
 	return {
 		name = CleanToken(myName),
+		aliases = self:GetAliasLookup(),
 		class = tostring(myClass):upper(),
 		role = tostring(myRole):upper(),
 		raceLoc = raceLoc,
@@ -107,9 +273,10 @@ end
 function PluribusHiveMentions:ExtractTokens(message)
 	local tokens = {}
 	local seen = {}
-	for raw in tostring(message or ""):gmatch("@([%w%-_']+)") do
+	for raw in tostring(message or ""):gmatch("@([%w%-_'%.]+)") do
+		raw = raw:gsub("%.+$", "")
 		local tok = CleanToken(raw)
-		if tok ~= "" and not seen[tok] then
+		if raw ~= "" and tok ~= "" and not seen[tok] then
 			seen[tok] = true
 			table.insert(tokens, { raw = "@" .. raw, clean = tok })
 		end
@@ -125,6 +292,8 @@ function PluribusHiveMentions:MatchMessageForPlayer(message, profile)
 	for _, t in ipairs(tokens) do
 		local tok = t.clean
 		if tok == profile.name and profile.name ~= "" then
+			table.insert(matched, t.raw)
+		elseif profile.aliases and profile.aliases[tok] then
 			table.insert(matched, t.raw)
 		elseif BROADCAST_ALIASES[tok] then
 			table.insert(matched, t.raw)
@@ -313,8 +482,15 @@ function PluribusHiveMentions:HighlightMessage(msg, tags)
 			matchedLookup[tg:lower()] = true
 		end
 	end
-	-- Whole-token Lua 5.1 replacement: prevents partial overlaps like @tank corrupting @tanker
-	local highlighted = msg:gsub("(@[%w%-_']+)", function(tok)
+	-- Whole-token Lua 5.1 replacement: prevents partial overlaps like @tank corrupting @tanker,
+	-- while supporting dot-containing Discord usernames (e.g. @john.doe) and preserving trailing sentence periods.
+	local highlighted = msg:gsub("(@[%w%-_'%.]+)", function(tok)
+		local core, trail = tok:match("^(.-)(%.+)$")
+		if core then
+			if matchedLookup[core] or matchedLookup[core:lower()] then
+				return "|cfffbbf24" .. core .. "|r" .. trail
+			end
+		end
 		if matchedLookup[tok] or matchedLookup[tok:lower()] then
 			return "|cfffbbf24" .. tok .. "|r"
 		end

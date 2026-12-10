@@ -3752,6 +3752,115 @@ test("Issues #141 & #142: HiveLFG preserves dungeon level brackets against playe
   assert.equal(res.out, "true|true|true|true|true|true|true");
 });
 
+test("Custom @Mention Aliases: supports Discord usernames, account-wide persistence, chat highlight, slash commands, and Settings UI", () => {
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/UI/UIFramework.lua",
+      "PluribusCore/Hive/HiveComms.lua",
+      "PluribusCore/Hive/HiveMentions.lua",
+      "PluribusCore/UI/SettingsPanel.lua",
+      "PluribusCore/Init.lua",
+    ],
+    `
+      local H = _G.PluribusHive
+      local M = _G.PluribusHiveMentions
+      local S = _G.PluribusSettingsPanel
+
+      -- Ensure fresh config and verify DEFAULT_CONFIG.mentionAliases is never mutated by reference
+      _G.PluribusCoreDB = nil
+      local cfg = H:GetConfig()
+      local ok1, d1 = M:AddAlias("@john.doe")
+      local ok2, d2 = M:AddAlias("cool_nick")
+      local okDup, dupReason = M:AddAlias("JOHN.DOE")
+      local okShort, shortReason = M:AddAlias("a")
+      local addValidationOk = (ok1 == true and d1 == "john.doe")
+        and (ok2 == true and d2 == "cool_nick")
+        and (okDup == false and dupReason == "duplicate")
+        and (okShort == false and shortReason == "invalid")
+        and (#(H.DEFAULT_CONFIG.mentionAliases) == 0)
+
+      -- Batch add from comma/semicolon/space separated text
+      local batchAdded = M:AddAliasesFromText("DiscordUser, @alt-name; bad; x; Cool_Nick")
+      local batchOk = (#batchAdded == 3 and batchAdded[1] == "DiscordUser" and batchAdded[2] == "alt-name" and batchAdded[3] == "bad")
+
+      -- Account-wide persistence: stored directly inside PluribusCoreDB.hive.config.mentionAliases
+      local saved = _G.PluribusCoreDB and _G.PluribusCoreDB.hive and _G.PluribusCoreDB.hive.config and _G.PluribusCoreDB.hive.config.mentionAliases
+      local persistedOk = (type(saved) == "table" and #saved == 5)
+
+      -- Alt character ("BankAlt") gets pinged via saved Discord username @john.doe and @cool_nick
+      _G.UnitName = function() return "BankAlt" end
+      _G.InCombatLockdown = function() return false end
+      _G.UnitAffectingCombat = function() return false end
+      _G.IsInInstance = function() return false, "none" end
+
+      local matchedDot = M:MatchMessageForPlayer("Hey @john.doe. can you hop on voice?")
+      local matchedAlt = M:MatchMessageForPlayer("Yo @COOL_NICK and @DiscordUser")
+      local noMatch = M:MatchMessageForPlayer("Hey @someoneelse")
+      local matchOk = (#matchedDot == 1 and matchedDot[1] == "@john.doe")
+        and (#matchedAlt == 2 and matchedAlt[1] == "@COOL_NICK" and matchedAlt[2] == "@DiscordUser")
+        and (#noMatch == 0)
+
+      -- HandleGuildChat delivers notification for alias ping on alt
+      local deliveredEntries = {}
+      local origDeliver = M.DeliverNotification
+      M.DeliverNotification = function(_, entries)
+        for _, e in ipairs(entries or {}) do table.insert(deliveredEntries, e) end
+      end
+      M:HandleGuildChat("Need you in raid @john.doe!", "GuildLead-Realm")
+      M.DeliverNotification = origDeliver
+      local deliverOk = (#deliveredEntries == 1 and deliveredEntries[1].tags[1] == "@john.doe")
+
+      -- HighlightMessage highlights @john.doe cleanly, keeps trailing period outside color, and keeps @tanker intact
+      local hlDot = M:HighlightMessage("Hey @john.doe. check raid!", { "@john.doe" })
+      local hlNoCorrupt = M:HighlightMessage("Hey @tanker and @tank.", { "@tank" })
+      local highlightOk = (hlDot == "Hey |cfffbbf24@john.doe|r. check raid!")
+        and (hlNoCorrupt == "Hey @tanker and |cfffbbf24@tank|r.")
+
+      -- Slash commands: add, shorthand add, remove, list, clear
+      M:HandleSlashCommand({ "alias", "remove", "@bad" })
+      local afterRmCount = #M:GetAliases()
+      M:HandleSlashCommand({ "alias", "add", "my.discord" })
+      M:HandleSlashCommand({ "alias", "quicknick" })
+      local afterAddCount = #M:GetAliases()
+      local slashListOk = pcall(function() M:HandleSlashCommand({ "alias", "list" }) end)
+      M:HandleSlashCommand({ "alias", "clear" })
+      local afterClearCount = #M:GetAliases()
+      local slashOk = (afterRmCount == 4 and afterAddCount == 6 and slashListOk and afterClearCount == 0)
+
+      -- Re-add aliases and render SettingsPanel "Alerts & Social" without errors
+      M:AddAlias("john.doe")
+      M:AddAlias("MyDiscord")
+      local shell = CreateFrame("Frame", "PluribusAliasTestSettingsShell", UIParent)
+      shell:SetSize(640, 520)
+      local renderOk = pcall(function()
+        S:BuildNativeCategoryShell(shell, "Alerts & Social", 640, 520)
+        S:ShowCategory(shell, "Alerts & Social")
+      end)
+
+      -- ResetToDefaults resets mentionAliases cleanly without mutating DEFAULT_CONFIG
+      S:ResetToDefaults()
+      local resetOk = (#M:GetAliases() == 0 and #(H.DEFAULT_CONFIG.mentionAliases) == 0)
+
+      __TEST_OUT = table.concat({
+        tostring(addValidationOk),
+        tostring(batchOk),
+        tostring(persistedOk),
+        tostring(matchOk),
+        tostring(deliverOk),
+        tostring(highlightOk),
+        tostring(slashOk),
+        tostring(renderOk),
+        tostring(resetOk),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "true|true|true|true|true|true|true|true|true");
+});
+
+
 
 
 
