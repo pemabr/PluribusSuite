@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-09T16:23:00.714Z",
+  "updatedAt": "2026-12-10T11:21:47.458Z",
   "lessons": [
     {
       "id": "inv-lua51",
@@ -962,6 +962,21 @@
       "hash": "83a5a7b40838df36fe61af0ff91c9deb4132429800d049e7003b3a69f79cabbf",
       "lastAuditedAt": "2026-12-09T13:26:55.336Z",
       "status": "clean"
+    },
+    "PluribusGuild/Init.lua::pluribusguild:bugs": {
+      "hash": "50490cac0163c684fa2e773c482ba040e28862cbf69f5bdbac057afe7e6e4186",
+      "lastAuditedAt": "2026-12-10T11:19:35.722Z",
+      "status": "clean"
+    },
+    "PluribusGuild/Modules/HiveGRM.lua::pluribusguild:bugs": {
+      "hash": "c6be139b503019c110f0c43ace9adf2dfcce50c220621c0a7085d6de88c52ffb",
+      "lastAuditedAt": "2026-12-10T11:19:35.722Z",
+      "status": "clean"
+    },
+    "PluribusGuild/Modules/HiveLFG.lua::pluribusguild:bugs": {
+      "hash": "ff0ed9bf030be48e2801618b3b94564aedeaab9646620def502d4ac408e64fe6",
+      "lastAuditedAt": "2026-12-10T11:19:35.722Z",
+      "status": "findings_opened"
     }
   },
   "reportedFindings": [
@@ -3384,12 +3399,63 @@
       "evidenceLines": [],
       "issueNumber": 140,
       "createdAt": "2026-12-09T13:26:55.336Z"
+    },
+    {
+      "fp": "pluribusguild:pluribusguild/modules/hivelfg-lua:bug:player-count-ranges-overwrite-dungeon-level-brackets-in-parsegui",
+      "file": "PluribusGuild/Modules/HiveLFG.lua",
+      "hash": "ff0ed9bf030be48e2801618b3b94564aedeaab9646620def502d4ac408e64fe6",
+      "title": "Player count ranges overwrite dungeon level brackets in ParseGuildChat",
+      "addon": "PluribusGuild",
+      "type": "bug",
+      "symbols": [
+        "parseguildchat",
+        "pluribushivelfg:parseguildchat",
+        "minlvl",
+        "maxlvl",
+        "minlevel",
+        "maxlevel",
+        "doesplayermatch",
+        "lower:match"
+      ],
+      "evidenceLines": [
+        "local lo, hi = lower:match(\"(%d%d?)%s*%-%s*(%d%d?)\")",
+        "if lo and hi then",
+        "minlvl, maxlvl = tonumber(lo), tonumber(hi)"
+      ],
+      "issueNumber": 141,
+      "createdAt": "2026-12-10T11:19:35.722Z"
+    },
+    {
+      "fp": "pluribusguild:pluribusguild/modules/hivelfg-lua:bug:apostrophe-dungeon-keywords-never-match-in-containsword",
+      "file": "PluribusGuild/Modules/HiveLFG.lua",
+      "hash": "ff0ed9bf030be48e2801618b3b94564aedeaab9646620def502d4ac408e64fe6",
+      "title": "Apostrophe dungeon keywords never match in ContainsWord",
+      "addon": "PluribusGuild",
+      "type": "bug",
+      "symbols": [
+        "containsword",
+        "normalizeforwords",
+        "paddedmsg",
+        "lowermsg",
+        "lowermsg:gsub",
+        "word:find",
+        "lowermsg:find"
+      ],
+      "evidenceLines": [
+        "local function normalizeforwords(lowermsg)",
+        "return \" \" .. lowermsg:gsub(\"[%p%c%s]+\", \" \") .. \" \"",
+        "local function containsword(lowermsg, paddedmsg, word)",
+        "if word:find(\" \", 1, true) or word:find(\"-\", 1, true) then",
+        "return lowermsg:find(word, 1, true) ~= nil"
+      ],
+      "issueNumber": 142,
+      "createdAt": "2026-12-10T11:19:35.722Z"
     }
   ],
   "stats": {
-    "totalTokensSavedEstimate": 814184,
+    "totalTokensSavedEstimate": 886579,
     "fileLocateCallsSkipped": 0,
-    "unchangedFilesSkipped": 148,
+    "unchangedFilesSkipped": 154,
     "lessonsRecorded": 0
   }
 }

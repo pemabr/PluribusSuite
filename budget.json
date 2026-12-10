@@ -1,31 +1,36 @@
 {
   "version": 1,
-  "pacificDay": "2026-12-09",
-  "updatedAt": "2026-12-09T16:23:00.711Z",
+  "pacificDay": "2026-12-10",
+  "updatedAt": "2026-12-10T11:21:47.454Z",
   "models": {
     "gemini-3.1-flash-lite": {
-      "requestsToday": 34,
-      "promptTokensToday": 1278274,
-      "outputTokensToday": 17093,
-      "thoughtTokensToday": 209439,
-      "totalTokensToday": 1504806,
+      "requestsToday": 0,
+      "promptTokensToday": 0,
+      "outputTokensToday": 0,
+      "thoughtTokensToday": 0,
+      "totalTokensToday": 0,
       "recentCalls": [],
       "cooldownUntil": 0,
-      "dailyExhausted": true,
+      "dailyExhausted": false,
       "observedDailyCap": null,
       "lastError": null
     },
     "gemini-4-hydrogen": {
       "requestsToday": 1,
-      "promptTokensToday": 26523,
-      "outputTokensToday": 64,
-      "thoughtTokensToday": 1917,
-      "totalTokensToday": 28504,
-      "recentCalls": [],
+      "promptTokensToday": 24503,
+      "outputTokensToday": 789,
+      "thoughtTokensToday": 5078,
+      "totalTokensToday": 30370,
+      "recentCalls": [
+        {
+          "ts": 1796901627511,
+          "tokens": 30370
+        }
+      ],
       "cooldownUntil": 0,
       "dailyExhausted": true,
       "observedDailyCap": 1,
-      "lastError": "{\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: "
+      "lastError": null
     }
   },
   "history": [
@@ -92,12 +97,28 @@
           "observedDailyCap": 4
         }
       }
+    },
+    {
+      "pacificDay": "2026-12-09",
+      "auditRuns": 25,
+      "models": {
+        "gemini-3.1-flash-lite": {
+          "requests": 34,
+          "tokens": 1504806,
+          "observedDailyCap": null
+        },
+        "gemini-4-hydrogen": {
+          "requests": 1,
+          "tokens": 28504,
+          "observedDailyCap": 1
+        }
+      }
     }
   ],
-  "runsToday": 25,
-  "auditRunsToday": 25,
+  "runsToday": 1,
+  "auditRunsToday": 1,
   "auditCursor": 21,
-  "auditSlotCursor": 28,
+  "auditSlotCursor": 29,
   "auditFileCursors": {
     "PluribusCore:bugs": 8,
     "PluribusDB:performance": 0,
@@ -131,7 +152,8 @@
     "PluribusLoot:bugs": 0,
     "PluribusNavigation:performance": 2,
     "PluribusRaid:enhancements": 1,
-    "PluribusDB:bugs": 2
+    "PluribusDB:bugs": 2,
+    "PluribusGuild:bugs": 0
   },
-  "lastAuditRunAt": "2026-12-09T16:23:00.708Z"
+  "lastAuditRunAt": "2026-12-10T11:21:47.449Z"
 }
