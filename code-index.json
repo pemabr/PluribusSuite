@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-10T11:21:47.455Z",
+  "updatedAt": "2026-12-10T11:29:14.198Z",
   "files": {
     "PluribusCore/CompatibilityMatrix.lua": {
       "hash": "49463dadc2499ec3171d8f600542d1603afa2c6695dfdbed3a7507ecf3bdfccc",
@@ -8211,11 +8211,11 @@
       ]
     },
     "PluribusGuild/Modules/HiveLFG.lua": {
-      "hash": "ff0ed9bf030be48e2801618b3b94564aedeaab9646620def502d4ac408e64fe6",
+      "hash": "ce4dc1e8a5648f0e487539847f8399acbad51a6ded5276bfcb2e4c4c67daa3ae",
       "addon": "PluribusGuild",
       "lang": "lua",
-      "bytes": 16435,
-      "lines": 427,
+      "bytes": 16781,
+      "lines": 436,
       "summary": "PluribusHive Smart Guild LFG Matcher — Monitors guild chat & structured Hive LFG posts; notifies you ONLY when your class, role, and level match.",
       "globals": [
         "PluribusHiveLFG"
@@ -8233,61 +8233,61 @@
         {
           "name": "ContainsWord",
           "startLine": 91,
-          "endLine": 102,
+          "endLine": 105,
           "local": 1
         },
         {
           "name": "PluribusHiveLFG:ParseGuildChat",
-          "startLine": 103,
-          "endLine": 219,
+          "startLine": 106,
+          "endLine": 228,
           "local": 0
         },
         {
           "name": "PluribusHiveLFG:DoesPlayerMatch",
-          "startLine": 220,
-          "endLine": 247,
+          "startLine": 229,
+          "endLine": 256,
           "local": 0
         },
         {
           "name": "PluribusHiveLFG:RegisterPost",
-          "startLine": 248,
-          "endLine": 277,
+          "startLine": 257,
+          "endLine": 286,
           "local": 0
         },
         {
           "name": "onClick",
-          "startLine": 278,
-          "endLine": 288,
+          "startLine": 287,
+          "endLine": 297,
           "local": 0
         },
         {
           "name": "PluribusHiveLFG:PostLFG",
-          "startLine": 289,
-          "endLine": 319,
+          "startLine": 298,
+          "endLine": 328,
           "local": 0
         },
         {
           "name": "PluribusHiveLFG:RemovePost",
-          "startLine": 320,
-          "endLine": 352,
+          "startLine": 329,
+          "endLine": 361,
           "local": 0
         },
         {
           "name": "PluribusHiveLFG:HasOwnPost",
-          "startLine": 353,
-          "endLine": 364,
+          "startLine": 362,
+          "endLine": 373,
           "local": 0
         },
         {
           "name": "PluribusHiveLFG:GetActivePosts",
-          "startLine": 365,
-          "endLine": 379,
+          "startLine": 374,
+          "endLine": 388,
           "local": 0
         },
         {
           "name": "PluribusHiveLFG:Initialize",
-          "startLine": 380,
-          "endLine": 427,
+          "startLine": 389,
+          "endLine": 436,
           "local": 0
         }
       ]

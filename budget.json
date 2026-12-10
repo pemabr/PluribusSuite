@@ -1,7 +1,7 @@
 {
   "version": 1,
   "pacificDay": "2026-12-10",
-  "updatedAt": "2026-12-10T11:28:46.668Z",
+  "updatedAt": "2026-12-10T11:29:14.197Z",
   "models": {
     "gemini-3.1-flash-lite": {
       "requestsToday": 0,
@@ -110,7 +110,7 @@
       }
     }
   ],
-  "runsToday": 2,
+  "runsToday": 1,
   "auditRunsToday": 1,
   "auditCursor": 21,
   "auditSlotCursor": 29,
@@ -150,5 +150,5 @@
     "PluribusDB:bugs": 2,
     "PluribusGuild:bugs": 0
   },
-  "lastAuditRunAt": "2026-12-10T11:21:47.449Z"
+  "lastAuditRunAt": "2026-12-10T11:29:14.194Z"
 }
