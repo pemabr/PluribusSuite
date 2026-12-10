@@ -4,7 +4,7 @@
 ## Title: |cff00ccffPluribus|r Tooltips
 ## Notes: Pluribus Entity Tips (item/spell/NPC/quest IDs), Quest-NPC learner, AH/Alt-Bag/Gear/Loot-Source tooltip enrichment. Disable independently if Blizzard changes GameTooltip APIs.
 ## Author: Pluribus Suite Team
-## Version: 2.3.3-beta.2
+## Version: 2.3.3-beta.3
 ## Dependencies: PluribusCore
 ## OptionalDeps: PluribusDB
 ## X-Category: Tooltip
