@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-10T14:10:49.489Z",
+  "updatedAt": "2026-12-11T12:00:35.724Z",
   "lessons": [
     {
       "id": "inv-lua51",
@@ -619,13 +619,13 @@
       "status": "findings_opened"
     },
     "PluribusHealer/Init.lua::pluribushealer:performance": {
-      "hash": "90d63ba7c14947b3ca53f1b48b4f3e93ec339cd86f68c37df5157cc44b13ca0b",
-      "lastAuditedAt": "2026-12-08T10:54:15.391Z",
+      "hash": "0592131555f30292f4250046ffc1f4bbb1e7638c2755a89d7e31fbc8e24a1140",
+      "lastAuditedAt": "2026-12-11T11:56:56.361Z",
       "status": "clean"
     },
     "PluribusHealer/Modules/HiveHealBot.lua::pluribushealer:performance": {
-      "hash": "6c94e7a99e3b89975ea3e2b89d2fc25cef185e00ff74dae1609a3e9062d2ee13",
-      "lastAuditedAt": "2026-12-08T10:54:15.391Z",
+      "hash": "98db37c5ef81a17d5cee832e765577ac6df1e6878702da19d2b496a51b18a62a",
+      "lastAuditedAt": "2026-12-11T11:56:56.361Z",
       "status": "findings_opened"
     },
     "PluribusInventory/Init.lua::pluribusinventory:enhancements": {
@@ -3450,12 +3450,36 @@
       ],
       "issueNumber": 142,
       "createdAt": "2026-12-10T11:19:35.722Z"
+    },
+    {
+      "fp": "pluribushealer:pluribushealer/modules/hivehealbot-lua:performance:expensive-pcall-overhead-in-aura-scanning-loops",
+      "file": "PluribusHealer/Modules/HiveHealBot.lua",
+      "hash": "98db37c5ef81a17d5cee832e765577ac6df1e6878702da19d2b496a51b18a62a",
+      "title": "Expensive pcall overhead in aura scanning loops",
+      "addon": "PluribusHealer",
+      "type": "performance",
+      "symbols": [
+        "scanunitdebuff",
+        "scanunithotsandmissingbuff",
+        "c_unitauras",
+        "onupdate",
+        "c_unitauras.getdebuffdatabyindex",
+        "getdebuffdatabyindex"
+      ],
+      "evidenceLines": [
+        "for i = 1, 40 do",
+        "if c_unitauras and c_unitauras.getdebuffdatabyindex then",
+        "local ok, aura = pcall(c_unitauras.getdebuffdatabyindex, unit, i)",
+        "if not ok or not aura then break end"
+      ],
+      "issueNumber": 143,
+      "createdAt": "2026-12-11T11:56:56.361Z"
     }
   ],
   "stats": {
-    "totalTokensSavedEstimate": 1103764,
+    "totalTokensSavedEstimate": 1234838,
     "fileLocateCallsSkipped": 0,
-    "unchangedFilesSkipped": 172,
+    "unchangedFilesSkipped": 183,
     "lessonsRecorded": 0
   }
 }

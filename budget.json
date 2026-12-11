@@ -1,9 +1,26 @@
 {
   "version": 1,
-  "pacificDay": "2026-12-10",
-  "updatedAt": "2026-12-10T14:10:49.485Z",
+  "pacificDay": "2026-12-11",
+  "updatedAt": "2026-12-11T12:00:35.719Z",
   "models": {
     "gemini-3.1-flash-lite": {
+      "requestsToday": 1,
+      "promptTokensToday": 25438,
+      "outputTokensToday": 411,
+      "thoughtTokensToday": 6800,
+      "totalTokensToday": 32649,
+      "recentCalls": [
+        {
+          "ts": 1796990265644,
+          "tokens": 32649
+        }
+      ],
+      "cooldownUntil": 0,
+      "dailyExhausted": false,
+      "observedDailyCap": null,
+      "lastError": null
+    },
+    "gemini-4-hydrogen": {
       "requestsToday": 0,
       "promptTokensToday": 0,
       "outputTokensToday": 0,
@@ -12,18 +29,6 @@
       "recentCalls": [],
       "cooldownUntil": 0,
       "dailyExhausted": false,
-      "observedDailyCap": null,
-      "lastError": null
-    },
-    "gemini-4-hydrogen": {
-      "requestsToday": 1,
-      "promptTokensToday": 24503,
-      "outputTokensToday": 789,
-      "thoughtTokensToday": 5078,
-      "totalTokensToday": 30370,
-      "recentCalls": [],
-      "cooldownUntil": 0,
-      "dailyExhausted": true,
       "observedDailyCap": 1,
       "lastError": null
     }
@@ -108,12 +113,28 @@
           "observedDailyCap": 1
         }
       }
+    },
+    {
+      "pacificDay": "2026-12-10",
+      "auditRuns": 1,
+      "models": {
+        "gemini-3.1-flash-lite": {
+          "requests": 0,
+          "tokens": 0,
+          "observedDailyCap": null
+        },
+        "gemini-4-hydrogen": {
+          "requests": 1,
+          "tokens": 30370,
+          "observedDailyCap": 1
+        }
+      }
     }
   ],
   "runsToday": 1,
   "auditRunsToday": 1,
   "auditCursor": 21,
-  "auditSlotCursor": 29,
+  "auditSlotCursor": 30,
   "auditFileCursors": {
     "PluribusCore:bugs": 8,
     "PluribusDB:performance": 0,
@@ -150,5 +171,5 @@
     "PluribusDB:bugs": 2,
     "PluribusGuild:bugs": 0
   },
-  "lastAuditRunAt": "2026-12-10T14:10:49.480Z"
+  "lastAuditRunAt": "2026-12-11T12:00:35.715Z"
 }

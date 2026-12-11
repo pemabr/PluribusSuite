@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-10T14:10:49.485Z",
+  "updatedAt": "2026-12-11T12:00:35.720Z",
   "files": {
     "PluribusCore/CompatibilityMatrix.lua": {
       "hash": "5033816b9a3724e766aae1728ad099a566406ead5c05ae277c5c829aab930373",
@@ -291,7 +291,7 @@
       ]
     },
     "PluribusCore/Core/Constants.lua": {
-      "hash": "9b2081596115e9de46c8a1dcde4b31ee4a69d880ce53f9b0814a2a8ecc0ad940",
+      "hash": "c84487d36998be861eab2b7ac6dffd8e11162d3f839c6c14dcfbc91446dab5d3",
       "addon": "PluribusCore",
       "lang": "lua",
       "bytes": 2094,
