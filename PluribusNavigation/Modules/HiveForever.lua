@@ -699,7 +699,7 @@ function PluribusHiveForever:CreateTracker()
 
 	local body = CreateFrame("Frame", nil, f)
 	body:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -24)
-	body:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, 6)
+	body:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, 28)
 	f.body = body
 
 	local txt = UI:CreateLabel(body, "", 0.88, 0.92, 0.98, "GameFontHighlightSmall")
@@ -708,15 +708,64 @@ function PluribusHiveForever:CreateTracker()
 	txt:SetJustifyH("LEFT")
 	f.txt = txt
 
+	-- Journey control bar (shown whenever a 1-60 or Wayfinder guide journey is active)
+	local ctrlBar = CreateFrame("Frame", nil, f)
+	ctrlBar:SetHeight(20)
+	ctrlBar:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 8, 5)
+	ctrlBar:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -18, 5)
+	f.ctrlBar = ctrlBar
+
+	local prevBtn = UI:CreateButton(ctrlBar, "<", 22, 18, function()
+		local hc = _G.PluribusHiveCompute
+		if hc and hc.activeGuideRoute and hc.activeGuideRoute.active then
+			hc:AdvanceGuideStep(-1)
+		elseif PluribusHiveForever.activeGuide then
+			PluribusHiveForever:AdvanceActiveGuide(-1)
+		end
+	end)
+	prevBtn:SetPoint("LEFT", ctrlBar, "LEFT", 0, 0)
+
+	local doneNextBtn = UI:CreateButton(ctrlBar, "Erledigt -> Weiter", 118, 18, function()
+		local hc = _G.PluribusHiveCompute
+		if hc and hc.activeGuideRoute and hc.activeGuideRoute.active then
+			hc:CompleteCurrentGuideStep()
+		elseif PluribusHiveForever.activeGuide then
+			PluribusHiveForever:CompleteCurrentActiveGuideStep()
+		end
+	end, true)
+	doneNextBtn:SetPoint("LEFT", prevBtn, "RIGHT", 3, 0)
+
+	local nextBtn = UI:CreateButton(ctrlBar, ">", 22, 18, function()
+		local hc = _G.PluribusHiveCompute
+		if hc and hc.activeGuideRoute and hc.activeGuideRoute.active then
+			hc:AdvanceGuideStep(1)
+		elseif PluribusHiveForever.activeGuide then
+			PluribusHiveForever:AdvanceActiveGuide(1)
+		end
+	end)
+	nextBtn:SetPoint("LEFT", doneNextBtn, "RIGHT", 3, 0)
+
+	local stopBtn = UI:CreateButton(ctrlBar, "Stopp", 42, 18, function()
+		local hc = _G.PluribusHiveCompute
+		if hc and hc.activeGuideRoute and hc.activeGuideRoute.active then
+			hc:StopGuideRoute()
+		end
+		if PluribusHiveForever.activeGuide then
+			PluribusHiveForever:ClearActiveGuide()
+		end
+	end)
+	stopBtn:SetPoint("LEFT", nextBtn, "RIGHT", 3, 0)
+	ctrlBar:Hide()
+
 	if UI.MakeResizable then
 		UI:MakeResizable(f, {
 			storageKey = "PluribusForeverTracker",
-			minWidth = 210,
-			minHeight = 68,
+			minWidth = 232,
+			minHeight = 76,
 			maxWidth = 680,
 			maxHeight = 560,
 			defaultWidth = 252,
-			defaultHeight = 160,
+			defaultHeight = 168,
 			onResize = function(nw, nh, isFinal)
 				if f.txt then f.txt:SetWidth(math.max(180, nw - 18)) end
 				if isFinal and not PluribusHiveForever.config.trackerCollapsed then
@@ -731,42 +780,229 @@ function PluribusHiveForever:CreateTracker()
 	return f
 end
 
+local function GetPlayerZoneAndCoordsForever()
+	local zone = (GetRealZoneText and GetRealZoneText()) or (GetZoneText and GetZoneText()) or ""
+	if C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition then
+		local mapID = C_Map.GetBestMapForUnit("player")
+		if mapID then
+			local pos = C_Map.GetPlayerMapPosition(mapID, "player")
+			if pos and pos.GetXY then
+				local px, py = pos:GetXY()
+				if px and py and (px > 0 or py > 0) then
+					return zone, px * 100, py * 100
+				end
+			end
+		end
+	end
+	if GetPlayerMapPosition then
+		local px, py = GetPlayerMapPosition("player")
+		if px and py and (px > 0 or py > 0) then
+			return zone, px * 100, py * 100
+		end
+	end
+	return zone, nil, nil
+end
+
+function PluribusHiveForever:IsActiveGuideStepDone(step, guide)
+	if not step then return false end
+	if step.done == true then return true end
+	if step.questID and self:IsQuestCompleted(step.questID) then
+		return true
+	end
+	if type(step.questIDs) == "table" and #step.questIDs > 0 then
+		local d, t = self:GetChapterProgress(step.questIDs)
+		if t > 0 and d >= t then return true end
+	end
+	if step.skillProf and step.targetSkill then
+		local curSkill = self:GetPlayerSkillRank(step.skillProf)
+		if curSkill >= (tonumber(step.targetSkill) or 999) then
+			return true
+		end
+	end
+	if step.itemID then
+		if GetItemCount and (GetItemCount(step.itemID, true) or 0) > 0 then
+			return true
+		end
+		if guide and guide.kind == "GearQuest" and step.wasHunted and not self:IsItemHunted(step.itemID) then
+			return true
+		end
+	end
+	if step.completeOnArrive and step.zone and tonumber(step.x) and tonumber(step.y) then
+		local pZone, px, py = GetPlayerZoneAndCoordsForever()
+		if px and py and pZone ~= "" and tostring(pZone):lower() == tostring(step.zone):lower() then
+			local dx = px - tonumber(step.x)
+			local dy = py - tonumber(step.y)
+			if math.sqrt(dx * dx + dy * dy) <= 2.5 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+function PluribusHiveForever:NavigateToActiveGuideStep(step, guideTitle)
+	if not step then return false end
+	if step.zone and step.zone ~= "" and tonumber(step.x) and tonumber(step.y) then
+		return self:PlanJourneyTo(step.zone, tonumber(step.x), tonumber(step.y), step.title or guideTitle or "Guide-Ziel")
+	end
+	return false
+end
+
 function PluribusHiveForever:SetActiveGuide(guideDef)
 	if not guideDef or not guideDef.steps or #guideDef.steps == 0 then return false end
-	local idx = math.max(1, math.min(#guideDef.steps, tonumber(guideDef.currentIdx) or 1))
-	self.activeGuide = {
+	-- Clear any competing 1-60 Leveling Guide route so only one journey drives auto-navigation
+	local hc = _G.PluribusHiveCompute
+	if hc and hc.activeGuideRoute and hc.activeGuideRoute.active and hc.StopGuideRoute then
+		pcall(hc.StopGuideRoute, hc)
+	end
+
+	local ag = {
 		id = guideDef.id or "forever_guide",
 		kind = guideDef.kind or "GUIDE",
 		title = guideDef.title or "Guide",
 		steps = guideDef.steps,
-		currentIdx = idx,
+		currentIdx = math.max(1, math.min(#guideDef.steps, tonumber(guideDef.currentIdx) or 1)),
 	}
+	-- If no explicit start index was forced, automatically skip already-completed steps!
+	if not guideDef.forceStartIdx then
+		local firstOpen = nil
+		for i = ag.currentIdx, #ag.steps do
+			if not self:IsActiveGuideStepDone(ag.steps[i], ag) then
+				firstOpen = i
+				break
+			end
+		end
+		if firstOpen then ag.currentIdx = firstOpen end
+	end
+
+	self.activeGuide = ag
+	self.config.activeGuide = ag
 	self.config.showTracker = true
 	self.config.trackerCollapsed = false
 	self:SaveConfig()
-	local cur = self.activeGuide.steps[idx]
-	if cur and cur.zone and cur.x and cur.y and guideDef.autoRoute ~= false then
-		self:PlanJourneyTo(cur.zone, cur.x, cur.y, cur.title or self.activeGuide.title)
+
+	local cur = ag.steps[ag.currentIdx]
+	if cur and guideDef.autoRoute ~= false then
+		self:NavigateToActiveGuideStep(cur, ag.title)
+	end
+	if _G.PluribusUIFramework and _G.PluribusUIFramework.ShowNotification and cur then
+		_G.PluribusUIFramework:ShowNotification(
+			string.format("|cff38bdf8Aktuelle Reise gestartet (%d/%d):|r %s", ag.currentIdx, #ag.steps, tostring(cur.title or ag.title)),
+			3.0
+		)
 	end
 	self:UpdateTracker()
+	if self.window and self.window:IsVisible() then self:RefreshWindow() end
 	return true
+end
+
+function PluribusHiveForever:SetGuideAsJourney(guideDef)
+	return self:SetActiveGuide(guideDef)
 end
 
 function PluribusHiveForever:AdvanceActiveGuide(delta)
 	local ag = self.activeGuide
 	if not ag or not ag.steps or #ag.steps == 0 then return false end
 	ag.currentIdx = math.max(1, math.min(#ag.steps, (ag.currentIdx or 1) + (delta or 1)))
+	self.config.activeGuide = ag
+	self:SaveConfig()
 	local cur = ag.steps[ag.currentIdx]
-	if cur and cur.zone and cur.x and cur.y then
-		self:PlanJourneyTo(cur.zone, cur.x, cur.y, cur.title or ag.title)
+	if cur then
+		self:NavigateToActiveGuideStep(cur, ag.title)
 	end
 	self:UpdateTracker()
+	if self.window and self.window:IsVisible() then self:RefreshWindow() end
 	return true
 end
 
-function PluribusHiveForever:ClearActiveGuide()
-	self.activeGuide = nil
+function PluribusHiveForever:CompleteCurrentActiveGuideStep()
+	local ag = self.activeGuide
+	if not ag or not ag.steps or #ag.steps == 0 then return false end
+	local cur = ag.steps[ag.currentIdx or 1]
+	if cur then cur.done = true end
+
+	local nextIdx = nil
+	for i = (ag.currentIdx or 1) + 1, #ag.steps do
+		if not self:IsActiveGuideStepDone(ag.steps[i], ag) then
+			nextIdx = i
+			break
+		end
+	end
+	if nextIdx then
+		ag.currentIdx = nextIdx
+		self.config.activeGuide = ag
+		self:SaveConfig()
+		local nxt = ag.steps[nextIdx]
+		self:NavigateToActiveGuideStep(nxt, ag.title)
+		if _G.PluribusUIFramework and _G.PluribusUIFramework.ShowNotification then
+			_G.PluribusUIFramework:ShowNotification(
+				string.format("|cff4ade80Aufgabe erledigt!|r Nächster Schritt (%d/%d): |cfffbbf24%s|r", nextIdx, #ag.steps, tostring(nxt.title or "")),
+				3.0
+			)
+		end
+	else
+		self.config.activeGuide = nil
+		self:SaveConfig()
+		if _G.PluribusUIFramework and _G.PluribusUIFramework.ShowNotification then
+			_G.PluribusUIFramework:ShowNotification("|cff4ade80Alle Aufgaben dieser Guide-Reise abgeschlossen!|r", 3.5)
+		end
+		self.activeGuide = nil
+	end
 	self:UpdateTracker()
+	if self.window and self.window:IsVisible() then self:RefreshWindow() end
+	return true
+end
+
+function PluribusHiveForever:CheckAutoAdvanceActiveGuide()
+	local ag = self.activeGuide
+	if not ag or not ag.steps or #ag.steps == 0 then return false end
+	local idx = math.max(1, math.min(#ag.steps, tonumber(ag.currentIdx) or 1))
+	local cur = ag.steps[idx]
+	if not cur then return false end
+	if not self:IsActiveGuideStepDone(cur, ag) then return false end
+
+	cur.done = true
+	local nextIdx = nil
+	for i = idx + 1, #ag.steps do
+		if not self:IsActiveGuideStepDone(ag.steps[i], ag) then
+			nextIdx = i
+			break
+		end
+	end
+	if nextIdx then
+		ag.currentIdx = nextIdx
+		self.config.activeGuide = ag
+		self:SaveConfig()
+		local nxt = ag.steps[nextIdx]
+		self:NavigateToActiveGuideStep(nxt, ag.title)
+		if _G.PluribusUIFramework and _G.PluribusUIFramework.ShowNotification then
+			_G.PluribusUIFramework:ShowNotification(
+				string.format("|cff4ade80Auto-Fortschritt (%d/%d):|r Nächste Aufgabe -> |cfffbbf24%s|r", nextIdx, #ag.steps, tostring(nxt.title or "")),
+				3.2
+			)
+		end
+	else
+		self.activeGuide = nil
+		self.config.activeGuide = nil
+		self:SaveConfig()
+		if _G.PluribusUIFramework and _G.PluribusUIFramework.ShowNotification then
+			_G.PluribusUIFramework:ShowNotification("|cff4ade80Guide-Reise vollständig abgeschlossen!|r", 3.5)
+		end
+	end
+	self:UpdateTracker()
+	if self.window and self.window:IsVisible() then self:RefreshWindow() end
+	return true
+end
+
+function PluribusHiveForever:ClearActiveGuide(silent)
+	self.activeGuide = nil
+	self.config.activeGuide = nil
+	self:SaveConfig()
+	if not silent then
+		self:ClearJourney()
+	end
+	self:UpdateTracker()
+	if self.window and self.window:IsVisible() then self:RefreshWindow() end
 end
 
 function PluribusHiveForever:ScheduleTrackerUpdate()
@@ -792,12 +1028,14 @@ function PluribusHiveForever:UpdateTracker()
 
 	local lines = {}
 	local hasContent = false
+	local hasActiveGuide = false
 
 	-- 0. Active 1-60 / WoW-Pro Guide Route (with current + instructions + 40/40 QL alert + next 3 upcoming steps!)
 	local hc = _G.PluribusHiveCompute
 	local gSum = hc and hc.GetActiveGuideSummary and hc:GetActiveGuideSummary() or nil
 	if gSum and gSum.active and gSum.currentStep then
 		hasContent = true
+		hasActiveGuide = true
 		local cur = gSum.currentStep
 		local qlTag = ""
 		if gSum.liveQuestCount and gSum.maxActiveQuests then
@@ -830,10 +1068,11 @@ function PluribusHiveForever:UpdateTracker()
 		end
 	end
 
-	-- 0b. Active Forever Multi-Step Guide (SkillUp / Adventure / Gathering)
+	-- 0b. Active Forever Multi-Step Guide (SkillUp / Adventure / GearQuest / Gathering)
 	local ag = self.activeGuide
 	if ag and ag.steps and #ag.steps > 0 then
 		hasContent = true
+		hasActiveGuide = true
 		local idx = math.max(1, math.min(#ag.steps, ag.currentIdx or 1))
 		local cur = ag.steps[idx]
 		table.insert(lines, string.format("|cff38bdf8[%s %d/%d]|r |cffffffff%s|r", tostring(ag.kind or "Guide"), idx, #ag.steps, tostring(ag.title or "")))
@@ -934,17 +1173,20 @@ function PluribusHiveForever:UpdateTracker()
 
 	if self.config.trackerCollapsed then
 		f.body:Hide()
+		if f.ctrlBar then f.ctrlBar:Hide() end
 		if f._plbResizeGrip then f._plbResizeGrip:Hide() end
 		f:SetHeight(24)
 		if f.colBtn and f.colBtn.SetText then f.colBtn:SetText("+") end
 	else
 		f.body:Show()
+		if f.ctrlBar then f.ctrlBar:SetShown(hasActiveGuide) end
 		if f._plbResizeGrip then f._plbResizeGrip:Show() end
 		f.txt:SetWidth(math.max(180, math.floor((f:GetWidth() or 252) - 18)))
 		f.txt:SetText(table.concat(lines, "\n"))
-		local autoH = math.max(68, math.min(260, 34 + #lines * 14))
+		local ctrlPad = hasActiveGuide and 28 or 6
+		local autoH = math.max(76, math.min(290, 34 + ctrlPad + #lines * 14))
 		if f._userSizedH then
-			f:SetHeight(math.max(68, f._userSizedH))
+			f:SetHeight(math.max(76, f._userSizedH))
 		else
 			f:SetHeight(autoH)
 		end
@@ -1035,28 +1277,31 @@ function PluribusHiveForever:Toggle(tabId)
 	end
 end
 
-function PluribusHiveForever:RefreshWindow()
-	local f = self.window
-	if not f or not f:IsVisible() then return end
+local function ClampForeverLabel(lbl, maxW)
+	if not lbl then return end
+	if lbl.SetWidth then lbl:SetWidth(math.max(60, math.floor(maxW or 180))) end
+	if lbl.SetHeight then lbl:SetHeight(15) end
+	if lbl.SetJustifyH then lbl:SetJustifyH("LEFT") end
+	if lbl.SetWordWrap then pcall(lbl.SetWordWrap, lbl, false) end
+	if lbl.SetMaxLines then pcall(lbl.SetMaxLines, lbl, 1) end
+end
+
+function PluribusHiveForever:RenderTabInto(tabKey, p, width, height, onRefresh)
 	local UI = _G.PluribusUIFramework
 	local data = _G.PluribusHiveForeverData
-	if not UI or not data then return end
+	if not UI or not data or not p then return end
 
-	for id, btn in pairs(f.tabButtons or {}) do
-		if btn.SetActiveState then btn:SetActiveState(id == self.activeTab) end
-	end
-
-	local p = f.body
-	UI:ClearContainer(p)
-
-	local tab = self.activeTab
-	local w = 720
+	local w = math.max(260, math.floor(tonumber(width) or (p.GetWidth and p:GetWidth()) or 720))
+	local h = math.max(240, math.floor(tonumber(height) or (p.GetHeight and p:GetHeight()) or 440))
+	local tab = tabKey or self.activeTab or "shortestpath"
+	local refreshFn = onRefresh or function() self:RefreshWindow() end
 
 	-- ------------------------------------------------------------------------
 	-- TAB 1: SHORTEST PATH FOREVER
 	-- ------------------------------------------------------------------------
 	if tab == "shortestpath" then
-		local topCard = UI:CreateSection(p, "Multi-Modaler Routenplaner & Live-Schiffszeiten (Alt+Klick auf Weltkarte!)", w, 128)
+		local topH = (w >= 540) and 126 or 148
+		local topCard = UI:CreateSection(p, "Multi-Modaler Routenplaner & Live-Schiffszeiten (Alt+Klick auf Weltkarte!)", w, topH)
 		topCard:SetPoint("TOPLEFT", p, "TOPLEFT", 2, -2)
 
 		local pf = _G.PluribusHivePathfinder
@@ -1066,90 +1311,105 @@ function PluribusHiveForever:RefreshWindow()
 			activeTxt = string.format("|cff4ade80Aktive Route:|r %s (%s) · ETA: |cfffbbf24%s|r", tostring(r.destLabel or r.destZone), tostring(r.destZone or ""), FormatTimeMMSS(r.totalSec or 0))
 		end
 		local aLbl = UI:CreateLabel(topCard, activeTxt, 1, 1, 1, "GameFontHighlightSmall")
-		aLbl:SetPoint("TOPLEFT", topCard, "TOPLEFT", 12, -24)
+		aLbl:SetPoint("TOPLEFT", topCard, "TOPLEFT", 10, -24)
+		ClampForeverLabel(aLbl, w - 246)
 
-		local clearBtn = UI:CreateButton(topCard, "Route löschen", 104, 20, function()
+		local clearBtn = UI:CreateButton(topCard, "Route löschen", 100, 20, function()
 			PluribusHiveForever:ClearJourney()
-			PluribusHiveForever:RefreshWindow()
+			refreshFn()
 		end)
-		clearBtn:SetPoint("TOPRIGHT", topCard, "TOPRIGHT", -10, -22)
+		clearBtn:SetPoint("TOPRIGHT", topCard, "TOPRIGHT", -8, -22)
 
-		local navBtn = UI:CreateButton(topCard, "Pathfinder-Karte", 118, 20, function()
+		local navBtn = UI:CreateButton(topCard, "Pathfinder-Karte", 114, 20, function()
 			if _G.PluribusMainFrame and _G.PluribusMainFrame.OpenToTab then
 				_G.PluribusMainFrame:OpenToTab("Navigation")
 			end
 		end, true)
 		navBtn:SetPoint("RIGHT", clearBtn, "LEFT", -6, 0)
 
-		-- Live Boat / Zeppelin Departure Row
+		-- Live Boat / Zeppelin Departure Row (responsive card width)
 		local sched = self:GetLiveTransitSchedule()
-		local sx = 12
-		for idx = 1, math.min(3, #sched) do
+		local cardCount = (w >= 620) and math.min(3, #sched) or ((w >= 420) and math.min(2, #sched) or math.min(1, #sched))
+		local cardW = (cardCount > 0) and math.floor((w - 20 - (cardCount - 1) * 8) / cardCount) or (w - 20)
+		local sx = 10
+		for idx = 1, cardCount do
 			local s = sched[idx]
-			local box = UI:CreateCard(topCard, 226, 62)
-			box:SetPoint("TOPLEFT", topCard, "TOPLEFT", sx, -52)
+			local box = UI:CreateCard(topCard, cardW, 62)
+			box:SetPoint("TOPLEFT", topCard, "TOPLEFT", sx, -50)
 			local kindTag = s.kind == "zeppelin" and "|cfff87171ZEPPELIN|r" or "|cff38bdf8SCHIFF|r"
 			local t1 = UI:CreateLabel(box, kindTag .. " " .. s.fromLabel .. " <-> " .. s.toLabel, 1, 1, 1, "GameFontHighlightSmall")
-			t1:SetPoint("TOPLEFT", box, "TOPLEFT", 8, -8)
+			t1:SetPoint("TOPLEFT", box, "TOPLEFT", 8, -7)
+			ClampForeverLabel(t1, cardW - 14)
 			local syncBadge = s.synced and "|cff4ade80Gilde-Sync|r" or "|cff94a3b8Geschätzt|r"
-			local t2 = UI:CreateLabel(box, "Abfahrt in: |cfffbbf24" .. FormatTimeMMSS(s.waitSec) .. "|r  ·  " .. syncBadge, 0.85, 0.90, 0.96, "GameFontHighlightSmall")
-			t2:SetPoint("TOPLEFT", box, "TOPLEFT", 8, -26)
-			local t3 = UI:CreateLabel(box, "Überfahrt: ~" .. tostring(s.sailSec) .. "s · Zyklus: " .. tostring(s.cycleSec) .. "s", 0.62, 0.70, 0.80, "GameFontHighlightSmall")
-			t3:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", 8, 6)
-			sx = sx + 234
+			local t2 = UI:CreateLabel(box, "Abfahrt: |cfffbbf24" .. FormatTimeMMSS(s.waitSec) .. "|r · " .. syncBadge, 0.85, 0.90, 0.96, "GameFontHighlightSmall")
+			t2:SetPoint("TOPLEFT", box, "TOPLEFT", 8, -25)
+			ClampForeverLabel(t2, cardW - 14)
+			local t3 = UI:CreateLabel(box, "Fahrt: ~" .. tostring(s.sailSec) .. "s · Zyklus: " .. tostring(s.cycleSec) .. "s", 0.62, 0.70, 0.80, "GameFontHighlightSmall")
+			t3:SetPoint("TOPLEFT", box, "TOPLEFT", 8, -42)
+			ClampForeverLabel(t3, cardW - 14)
+			sx = sx + cardW + 8
 		end
 
-		-- Nearby Services Filter Pills
-		local fx = 2
+		-- Nearby Services Filter Pills (auto-wrapped)
+		local fx, fy = 2, -(topH + 8)
 		for _, sk in ipairs(data.SERVICE_KINDS) do
-			local bw = math.min(92, math.max(54, #sk.label * 5 + 14))
+			local bw = math.min(90, math.max(52, #sk.label * 5 + 14))
+			if fx > 2 and (fx + bw) > w then
+				fx = 2
+				fy = fy - 24
+			end
 			local fb = UI:CreateButton(p, sk.label:sub(1, 12), bw, 20, function()
 				PluribusHiveForever.serviceFilter = sk.id
-				PluribusHiveForever:RefreshWindow()
+				refreshFn()
 			end)
-			fb:SetPoint("TOPLEFT", p, "TOPLEFT", fx, -138)
+			fb:SetPoint("TOPLEFT", p, "TOPLEFT", fx, fy)
 			if fb.SetActiveState then fb:SetActiveState(self.serviceFilter == sk.id) end
 			fx = fx + bw + 4
 		end
+		local listTopY = fy - 26
 
-		-- Nearby Services Scroll List
-		local scroll = UI:CreateScrollFrame(p, "PluribusForeverServicesScroll", w, 290)
-		scroll:SetPoint("TOPLEFT", p, "TOPLEFT", 2, -164)
+		local scroll = UI:CreateScrollFrame(p, "PluribusForeverServicesScroll", w, math.max(160, h - math.abs(listTopY) - 6))
+		scroll:SetPoint("TOPLEFT", p, "TOPLEFT", 2, listTopY)
 		local sc = scroll.content
+		local rowW = math.max(220, w - 26)
 		local services = self:GetNearbyServices(self.serviceFilter)
 		local sy = -4
 		for idx, svc in ipairs(services) do
-			local row = UI:CreateListRow(sc, w - 26, 26, idx)
+			local row = UI:CreateListRow(sc, rowW, 28, idx)
 			row:SetPoint("TOPLEFT", sc, "TOPLEFT", 2, sy)
 			local kColor = (svc.kind == "DUNGEON" and "|cffa855f7") or (svc.kind == "AH" and "|cfffbbf24") or (svc.kind == "FLIGHT" and "|cff38bdf8") or "|cff4ade80"
-			local l1 = UI:CreateLabel(row, string.format("%s[%s]|r |cffffffff%s|r", kColor, svc.kind, svc.name), 1, 1, 1, "GameFontHighlightSmall")
+			local l1 = UI:CreateLabel(row, string.format("%s[%s]|r |cffffffff%s|r · |cff94a3b8%s (~%s)|r", kColor, svc.kind, svc.name, svc.zone, FormatTimeMMSS(svc.estSec)), 1, 1, 1, "GameFontHighlightSmall")
 			l1:SetPoint("LEFT", row, "LEFT", 8, 0)
-			local zTxt = string.format("%s (%.1f, %.1f) · ~%s", svc.zone, svc.x, svc.y, FormatTimeMMSS(svc.estSec))
-			local l2 = UI:CreateLabel(row, zTxt, svc.sameZone and 0.40 or 0.65, svc.sameZone and 0.90 or 0.74, svc.sameZone and 0.60 or 0.84, "GameFontHighlightSmall")
-			l2:SetPoint("RIGHT", row, "RIGHT", -90, 0)
+			ClampForeverLabel(l1, rowW - 94)
 			local rBtn = UI:CreateButton(row, "Route", 74, 20, function()
 				PluribusHiveForever:PlanJourneyTo(svc.zone, svc.x, svc.y, svc.name)
-				PluribusHiveForever:RefreshWindow()
+				refreshFn()
 			end, true)
 			rBtn:SetPoint("RIGHT", row, "RIGHT", -6, 0)
-			sy = sy - 28
+			sy = sy - 30
 		end
-		sc:SetHeight(math.max(280, math.abs(sy) + 12))
+		sc:SetHeight(math.max(180, math.abs(sy) + 12))
 
 	-- ------------------------------------------------------------------------
-	-- TAB 2: SKILLUP FOREVER (1-300 OPTIMIZER)
+	-- TAB 2: SKILLUP FOREVER (1-300 OPTIMIZER + JOURNEY MODE)
 	-- ------------------------------------------------------------------------
 	elseif tab == "skillup" then
-		local px = 2
+		local px, py = 2, -2
 		for _, pr in ipairs(data.SKILLUP_PROFS) do
-			local pb = UI:CreateButton(p, pr.label, 85, 22, function()
+			local bw = 84
+			if px > 2 and (px + bw) > w then
+				px = 2
+				py = py - 25
+			end
+			local pb = UI:CreateButton(p, pr.label, bw, 22, function()
 				PluribusHiveForever.skillProf = pr.id
-				PluribusHiveForever:RefreshWindow()
+				refreshFn()
 			end)
-			pb:SetPoint("TOPLEFT", p, "TOPLEFT", px, -2)
+			pb:SetPoint("TOPLEFT", p, "TOPLEFT", px, py)
 			if pb.SetActiveState then pb:SetActiveState(self.skillProf == pr.id) end
-			px = px + 89
+			px = px + bw + 4
 		end
+		local afterProfY = py - 28
 
 		local curSkill, maxSkill = self:GetPlayerSkillRank(self.skillProf)
 		local steps = data.SKILLUP_GUIDES[self.skillProf] or {}
@@ -1161,18 +1421,20 @@ function PluribusHiveForever:RefreshWindow()
 			end
 		end
 
+		local guideId = "skillup:" .. tostring(self.skillProf)
+		local isThisJourney = (self.activeGuide and self.activeGuide.id == guideId) == true
+
 		local sumCard = UI:CreateCard(p, w, 40)
-		sumCard:SetPoint("TOPLEFT", p, "TOPLEFT", 2, -30)
-		local sLbl = UI:CreateLabel(sumCard, string.format("|cff38bdf8%s|r · Dein Skill: |cff4ade80%d / %d|r · Geschätzte Restkosten (Live AH): %s",
+		sumCard:SetPoint("TOPLEFT", p, "TOPLEFT", 2, afterProfY)
+		local sLbl = UI:CreateLabel(sumCard, string.format("|cff38bdf8%s|r · Skill: |cff4ade80%d/%d|r · Restkosten: %s",
 			self.skillProf, curSkill, maxSkill, FormatGold(totalEstCopper)), 1, 1, 1, "GameFontHighlightSmall")
 		sLbl:SetPoint("LEFT", sumCard, "LEFT", 10, 0)
+		ClampForeverLabel(sLbl, w - 200)
 
-		local pinBtn = UI:CreateButton(sumCard, (self.config.pinnedSkillProf == self.skillProf) and "Im Tracker [OK]" or "Im Tracker", 104, 22, function()
-			if PluribusHiveForever.config.pinnedSkillProf == PluribusHiveForever.skillProf then
+		local journeyBtn = UI:CreateButton(sumCard, isThisJourney and "Reise aktiv (Stopp)" or "Als aktuelle Reise starten", 178, 22, function()
+			if isThisJourney then
 				PluribusHiveForever.config.pinnedSkillProf = nil
-				if PluribusHiveForever.activeGuide and PluribusHiveForever.activeGuide.kind == "SkillUp" then
-					PluribusHiveForever.activeGuide = nil
-				end
+				PluribusHiveForever:ClearActiveGuide()
 			else
 				PluribusHiveForever.config.pinnedSkillProf = PluribusHiveForever.skillProf
 				local gSteps = {}
@@ -1181,91 +1443,136 @@ function PluribusHiveForever:RefreshWindow()
 					gSteps[#gSteps + 1] = {
 						title = string.format("%d-%d: %s (x%d)", st.min or 1, st.max or 300, tostring(st.recipe or ""), st.crafts or 1),
 						note = st.note or "",
+						skillProf = PluribusHiveForever.skillProf,
+						targetSkill = st.max or 300,
 					}
 					if curSkill >= (st.min - 1) and curSkill < st.max then startI = i end
 				end
-				PluribusHiveForever:SetActiveGuide({
-					id = "skillup:" .. tostring(PluribusHiveForever.skillProf),
+				PluribusHiveForever:SetGuideAsJourney({
+					id = guideId,
 					kind = "SkillUp",
-					title = PluribusHiveForever.skillProf,
+					title = PluribusHiveForever.skillProf .. " (1-300)",
 					steps = gSteps,
 					currentIdx = startI,
 					autoRoute = false,
 				})
 			end
-			PluribusHiveForever:SaveConfig()
-			PluribusHiveForever:UpdateTracker()
-			PluribusHiveForever:RefreshWindow()
-		end, true)
-		pinBtn:SetPoint("RIGHT", sumCard, "RIGHT", -8, 0)
+			refreshFn()
+		end, not isThisJourney)
+		journeyBtn:SetPoint("RIGHT", sumCard, "RIGHT", -8, 0)
 
-		local scroll = UI:CreateScrollFrame(p, "PluribusForeverSkillUpScroll", w, 376)
-		scroll:SetPoint("TOPLEFT", p, "TOPLEFT", 2, -76)
+		local listY = afterProfY - 46
+		local scroll = UI:CreateScrollFrame(p, "PluribusForeverSkillUpScroll", w, math.max(160, h - math.abs(listY) - 6))
+		scroll:SetPoint("TOPLEFT", p, "TOPLEFT", 2, listY)
 		local sc = scroll.content
+		local rowW = math.max(220, w - 26)
 		local sy = -4
 
 		for idx, st in ipairs(steps) do
 			local done = curSkill >= st.max
 			local isCurrent = (curSkill >= (st.min - 1) and curSkill < st.max)
 			local chance, _, cHex = self:GetSkillUpChance(math.max(curSkill, st.min), st.orange, st.yellow, st.green, st.gray)
-			local perC, totC = self:EstimateStepCost(st)
+			local _, totC = self:EstimateStepCost(st)
 
-			local row = UI:CreateListRow(sc, w - 26, 46, idx)
+			local row = UI:CreateListRow(sc, rowW, 46, idx)
 			row:SetPoint("TOPLEFT", sc, "TOPLEFT", 2, sy)
 
 			local badge = done and "|cff4ade80[FERTIG]|r " or (isCurrent and "|cfffbbf24[AKTIV]|r " or "|cff94a3b8")
-			local l1 = UI:CreateLabel(row, string.format("%s|cffffffff%d–%d:|r %s%s|r |cff94a3b8(x%d · %d%% Chance)|r",
+			local textW = math.max(100, rowW - 180)
+			local l1 = UI:CreateLabel(row, string.format("%s|cffffffff%d–%d:|r %s%s|r |cff94a3b8(x%d · %d%%)|r",
 				badge, st.min, st.max, cHex, st.recipe, st.crafts, chance), 1, 1, 1, "GameFontHighlightSmall")
-			l1:SetPoint("TOPLEFT", row, "TOPLEFT", 8, -5)
+			l1:SetPoint("TOPLEFT", row, "TOPLEFT", 8, -6)
+			ClampForeverLabel(l1, textW)
 
 			local matParts = {}
 			for _, m in ipairs(st.mats or {}) do
 				table.insert(matParts, string.format("%dx %s", (m.qty or 1) * (st.crafts or 1), m.name))
 			end
 			local l2 = UI:CreateLabel(row, "Zutaten: " .. table.concat(matParts, ", ") .. "  ·  " .. tostring(st.note or ""), 0.72, 0.80, 0.90, "GameFontHighlightSmall")
-			l2:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 8, 5)
+			l2:SetPoint("TOPLEFT", row, "TOPLEFT", 8, -24)
+			ClampForeverLabel(l2, textW)
 
 			local costLbl = UI:CreateLabel(row, FormatGold(totC), 1, 1, 1, "GameFontHighlightSmall")
-			costLbl:SetPoint("RIGHT", row, "RIGHT", -114, 0)
+			costLbl:SetPoint("RIGHT", row, "RIGHT", -108, 0)
 
-			local shopBtn = UI:CreateButton(row, "+ Einkauf", 98, 22, function()
+			local shopBtn = UI:CreateButton(row, "+ Einkauf", 94, 22, function()
 				PluribusHiveForever:SyncSkillStepToShopping(PluribusHiveForever.skillProf, st)
 			end, isCurrent)
 			shopBtn:SetPoint("RIGHT", row, "RIGHT", -6, 0)
 			sy = sy - 50
 		end
-		sc:SetHeight(math.max(360, math.abs(sy) + 12))
+		sc:SetHeight(math.max(200, math.abs(sy) + 12))
 
 	-- ------------------------------------------------------------------------
 	-- TAB 3: ADVENTURE GUIDE FOREVER (1-60 CHAPTERS & CLASS QUESTS)
 	-- ------------------------------------------------------------------------
 	elseif tab == "adventure" then
-		local zBtn = UI:CreateButton(p, "Zonen-Kapitel (1-60)", 154, 22, function()
+		local topX, topY = 2, -2
+		local zBtn = UI:CreateButton(p, "Zonen-Kapitel (1-60)", 148, 22, function()
 			PluribusHiveForever.advMode = "zones"
-			PluribusHiveForever:RefreshWindow()
+			refreshFn()
 		end)
-		zBtn:SetPoint("TOPLEFT", p, "TOPLEFT", 2, -2)
+		zBtn:SetPoint("TOPLEFT", p, "TOPLEFT", topX, topY)
 		if zBtn.SetActiveState then zBtn:SetActiveState(self.advMode == "zones") end
+		topX = topX + 154
 
-		local cBtn = UI:CreateButton(p, "Klassen-Quests (" .. self:GetPlayerClass() .. ")", 174, 22, function()
+		local cBtn = UI:CreateButton(p, "Klassen-Quests (" .. self:GetPlayerClass() .. ")", 168, 22, function()
 			PluribusHiveForever.advMode = "class"
-			PluribusHiveForever:RefreshWindow()
+			refreshFn()
 		end)
-		cBtn:SetPoint("LEFT", zBtn, "RIGHT", 6, 0)
+		cBtn:SetPoint("TOPLEFT", p, "TOPLEFT", topX, topY)
 		if cBtn.SetActiveState then cBtn:SetActiveState(self.advMode == "class") end
+		topX = topX + 174
 
 		if self.advMode == "zones" then
-			local lvBtn = UI:CreateButton(p, self.advOnlyMyLevel and ("Filter: Mein Level (" .. self:GetPlayerLevel() .. ")") or "Filter: Alle Zonen (1-60)", 186, 22, function()
+			local lvW = 178
+			if topX + lvW > w then topX = 2; topY = topY - 26 end
+			local lvBtn = UI:CreateButton(p, self.advOnlyMyLevel and ("Filter: Mein Level (" .. self:GetPlayerLevel() .. ")") or "Filter: Alle Zonen (1-60)", lvW, 22, function()
 				PluribusHiveForever.advOnlyMyLevel = not PluribusHiveForever.advOnlyMyLevel
-				PluribusHiveForever:RefreshWindow()
+				refreshFn()
 			end)
-			lvBtn:SetPoint("LEFT", cBtn, "RIGHT", 8, 0)
+			lvBtn:SetPoint("TOPLEFT", p, "TOPLEFT", topX, topY)
 			if lvBtn.SetActiveState then lvBtn:SetActiveState(self.advOnlyMyLevel) end
+		else
+			local classGuideId = "classquests:" .. tostring(self:GetPlayerClass())
+			local isClassJourney = (self.activeGuide and self.activeGuide.id == classGuideId) == true
+			local cjW = 204
+			if topX + cjW > w then topX = 2; topY = topY - 26 end
+			local cjBtn = UI:CreateButton(p, isClassJourney and "Klassen-Reise stoppen" or "Als aktuelle Reise starten", cjW, 22, function()
+				if isClassJourney then
+					PluribusHiveForever:ClearActiveGuide()
+				else
+					local list = data.CLASS_QUESTS[self:GetPlayerClass()] or {}
+					local gSteps = {}
+					for _, cq in ipairs(list) do
+						gSteps[#gSteps + 1] = {
+							title = string.format("[Lv %d] %s", cq.lv or 1, tostring(cq.title or "")),
+							note = tostring(cq.reward or ""),
+							questID = cq.questID,
+							zone = cq.zone,
+							x = cq.x,
+							y = cq.y,
+						}
+					end
+					PluribusHiveForever:SetGuideAsJourney({
+						id = classGuideId,
+						kind = "Klasse",
+						title = "Klassen-Quests (" .. self:GetPlayerClass() .. ")",
+						steps = gSteps,
+						currentIdx = 1,
+						autoRoute = true,
+					})
+				end
+				refreshFn()
+			end, not isClassJourney)
+			cjBtn:SetPoint("TOPLEFT", p, "TOPLEFT", topX, topY)
 		end
 
-		local scroll = UI:CreateScrollFrame(p, "PluribusForeverAdvScroll", w, 420)
-		scroll:SetPoint("TOPLEFT", p, "TOPLEFT", 2, -32)
+		local listTopY = topY - 28
+		local scroll = UI:CreateScrollFrame(p, "PluribusForeverAdvScroll", w, math.max(160, h - math.abs(listTopY) - 6))
+		scroll:SetPoint("TOPLEFT", p, "TOPLEFT", 2, listTopY)
 		local sc = scroll.content
+		local rowW = math.max(220, w - 26)
 		local sy = -4
 		local myLv = self:GetPlayerLevel()
 		local myFaction = self:GetPlayerFaction()
@@ -1280,51 +1587,77 @@ function PluribusHiveForever:RefreshWindow()
 						local d, t = self:GetChapterProgress(ch.questIDs)
 						zDone, zTot = zDone + d, zTot + t
 					end
+					local zGuideId = "adv:" .. tostring(z.zone)
+					local isZoneJourney = (self.activeGuide and self.activeGuide.id == zGuideId) == true
 					local cardH = 34 + #z.chapters * 30
-					local card = UI:CreateSection(sc, string.format("%s (Lv %d-%d) · Fortschritt: %d/%d Quests", z.de or z.zone, z.minL, z.maxL, zDone, zTot), w - 26, cardH)
+					local card = UI:CreateSection(sc, string.format("%s (Lv %d-%d) · %d/%d", z.de or z.zone, z.minL, z.maxL, zDone, zTot), rowW, cardH)
 					card:SetPoint("TOPLEFT", sc, "TOPLEFT", 2, sy)
 
-					local rZoneBtn = UI:CreateButton(card, "Route + Tracker", 112, 18, function()
-						local gSteps = {}
-						for _, ch in ipairs(z.chapters or {}) do
-							gSteps[#gSteps + 1] = { title = ch.title, note = ch.hub or z.zone, zone = z.zone, x = z.x, y = z.y }
+					local zRef = z
+					local rZoneBtn = UI:CreateButton(card, isZoneJourney and "Reise aktiv (Stopp)" or "Als aktuelle Reise starten", 164, 18, function()
+						if isZoneJourney then
+							PluribusHiveForever:ClearActiveGuide()
+						else
+							local gSteps = {}
+							for _, ch in ipairs(zRef.chapters or {}) do
+								gSteps[#gSteps + 1] = {
+									title = ch.title,
+									note = ch.hub or zRef.zone,
+									questIDs = ch.questIDs,
+									zone = zRef.zone,
+									x = ch.x or zRef.x,
+									y = ch.y or zRef.y,
+								}
+							end
+							PluribusHiveForever:SetGuideAsJourney({
+								id = zGuideId,
+								kind = "Abenteuer",
+								title = zRef.de or zRef.zone,
+								steps = gSteps,
+								currentIdx = 1,
+								autoRoute = true,
+							})
 						end
-						PluribusHiveForever:SetActiveGuide({
-							id = "adv:" .. tostring(z.zone),
-							kind = "Abenteuer",
-							title = z.de or z.zone,
-							steps = gSteps,
-							currentIdx = 1,
-							autoRoute = true,
-						})
-					end, true)
+						refreshFn()
+					end, not isZoneJourney)
 					rZoneBtn:SetPoint("TOPRIGHT", card, "TOPRIGHT", -8, -4)
 
 					local cy = -28
 					for cIdx, ch in ipairs(z.chapters) do
 						local d, t = self:GetChapterProgress(ch.questIDs)
 						local complete = (t > 0 and d >= t)
-						local row = UI:CreateListRow(card, w - 42, 26, cIdx)
+						local row = UI:CreateListRow(card, math.max(180, rowW - 16), 26, cIdx)
 						row:SetPoint("TOPLEFT", card, "TOPLEFT", 8, cy)
-						local stIcon = complete and "|cff4ade80[[OK]]|r " or string.format("|cfffbbf24[%d/%d]|r ", d, t)
+						local stIcon = complete and "|cff4ade80[OK]|r " or string.format("|cfffbbf24[%d/%d]|r ", d, t)
 						local cl = UI:CreateLabel(row, stIcon .. "|cffffffff" .. ch.title .. "|r  |cff94a3b8— " .. tostring(ch.hub or "") .. "|r", 1, 1, 1, "GameFontHighlightSmall")
 						cl:SetPoint("LEFT", row, "LEFT", 8, 0)
+						ClampForeverLabel(cl, math.max(80, rowW - 108))
 
-						local pinCh = UI:CreateButton(row, "Tracker", 62, 18, function()
-							PluribusHiveForever:PinAdventureChapter(z.zone, ch, z.x, z.y)
+						local chRef = ch
+						local cIdxRef = cIdx
+						local pinCh = UI:CreateButton(row, "Ab hier", 64, 18, function()
+							PluribusHiveForever:PinAdventureChapter(zRef.zone, chRef, zRef.x, zRef.y)
 							local gSteps = {}
-							for _, ch2 in ipairs(z.chapters or {}) do
-								gSteps[#gSteps + 1] = { title = ch2.title, note = ch2.hub or z.zone, zone = z.zone, x = z.x, y = z.y }
+							for _, ch2 in ipairs(zRef.chapters or {}) do
+								gSteps[#gSteps + 1] = {
+									title = ch2.title,
+									note = ch2.hub or zRef.zone,
+									questIDs = ch2.questIDs,
+									zone = zRef.zone,
+									x = ch2.x or zRef.x,
+									y = ch2.y or zRef.y,
+								}
 							end
-							PluribusHiveForever:SetActiveGuide({
-								id = "adv:" .. tostring(z.zone),
+							PluribusHiveForever:SetGuideAsJourney({
+								id = zGuideId,
 								kind = "Abenteuer",
-								title = z.de or z.zone,
+								title = zRef.de or zRef.zone,
 								steps = gSteps,
-								currentIdx = cIdx,
+								currentIdx = cIdxRef,
+								forceStartIdx = true,
 								autoRoute = true,
 							})
-							PluribusHiveForever:RefreshWindow()
+							refreshFn()
 						end)
 						pinCh:SetPoint("RIGHT", row, "RIGHT", -6, 0)
 						cy = cy - 28
@@ -1336,114 +1669,165 @@ function PluribusHiveForever:RefreshWindow()
 			local list = data.CLASS_QUESTS[self:GetPlayerClass()] or {}
 			for idx, cq in ipairs(list) do
 				local done = self:IsQuestCompleted(cq.questID)
-				local row = UI:CreateListRow(sc, w - 26, 44, idx)
+				local row = UI:CreateListRow(sc, rowW, 44, idx)
 				row:SetPoint("TOPLEFT", sc, "TOPLEFT", 2, sy)
 				local tag = done and "|cff4ade80[ABGESCHLOSSEN]|r " or string.format("|cfffbbf24[Lv %d]|r ", cq.lv or 1)
 				local l1 = UI:CreateLabel(row, tag .. "|cffffffff" .. cq.title .. "|r", 1, 1, 1, "GameFontHighlightSmall")
 				l1:SetPoint("TOPLEFT", row, "TOPLEFT", 8, -6)
+				ClampForeverLabel(l1, rowW - 100)
 				local l2 = UI:CreateLabel(row, "Belohnung: |cff38bdf8" .. tostring(cq.reward) .. "|r · " .. tostring(cq.zone), 0.76, 0.84, 0.94, "GameFontHighlightSmall")
-				l2:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 8, 6)
+				l2:SetPoint("TOPLEFT", row, "TOPLEFT", 8, -23)
+				ClampForeverLabel(l2, rowW - 100)
+				local cqRef = cq
 				local goBtn = UI:CreateButton(row, "Route", 74, 22, function()
-					PluribusHiveForever:PlanJourneyTo(cq.zone, cq.x, cq.y, cq.title)
+					PluribusHiveForever:PlanJourneyTo(cqRef.zone, cqRef.x, cqRef.y, cqRef.title)
+					refreshFn()
 				end, not done)
 				goBtn:SetPoint("RIGHT", row, "RIGHT", -8, 0)
 				sy = sy - 48
 			end
 		end
-		sc:SetHeight(math.max(400, math.abs(sy) + 12))
+		sc:SetHeight(math.max(200, math.abs(sy) + 12))
 
 	-- ------------------------------------------------------------------------
-	-- TAB 4: GEARQUEST FOREVER (SLOT UPGRADES, 0-100 SCORE & HUNT TRACKER)
+	-- TAB 4: GEARQUEST FOREVER (SLOT UPGRADES, 0-100 SCORE & JOURNEY MODE)
 	-- ------------------------------------------------------------------------
 	elseif tab == "gearquest" then
 		local score, counted = self:GetCharacterGearQuestScore()
+		local items = self:GetTopUpgrades(self.gqSlot, self.gqRole, self.gqLevelCap)
+		local gqGuideId = "gearquest:" .. tostring(self.gqRole) .. ":" .. tostring(self.gqSlot)
+		local isGQJourney = (self.activeGuide and self.activeGuide.kind == "GearQuest") == true
+
 		local sumCard = UI:CreateCard(p, w, 40)
 		sumCard:SetPoint("TOPLEFT", p, "TOPLEFT", 2, -2)
 		local scHex = score >= 80 and "|cff4ade80" or (score >= 55 and "|cfffbbf24" or "|cfff87171")
-		local sLbl = UI:CreateLabel(sumCard, string.format("GearQuest Score: %s%d / 100|r (%d Slots) · Rolle: |cff38bdf8%s|r · Klicke 'Jagen' für Drop-Toast & Tracker!",
+		local sLbl = UI:CreateLabel(sumCard, string.format("GearQuest: %s%d/100|r (%d Slots) · Rolle: |cff38bdf8%s|r",
 			scHex, score, counted, self.gqRole == "AUTO" and ("Auto: " .. self:GetAutoRole()) or self.gqRole), 1, 1, 1, "GameFontHighlightSmall")
 		sLbl:SetPoint("LEFT", sumCard, "LEFT", 10, 0)
+		ClampForeverLabel(sLbl, w - 204)
 
-		-- Role selector
+		local gqJourneyBtn = UI:CreateButton(sumCard, isGQJourney and "Jagd-Reise stoppen" or "Als aktuelle Reise starten", 182, 22, function()
+			if isGQJourney then
+				PluribusHiveForever:ClearActiveGuide()
+			else
+				local sourceList = self:GetSortedHuntedItems()
+				local fromHunts = (#sourceList > 0)
+				if not fromHunts then sourceList = items end
+				local gSteps = {}
+				for i, it in ipairs(sourceList) do
+					if i > 12 then break end
+					gSteps[#gSteps + 1] = {
+						title = tostring(it.name or "Upgrade") .. " (" .. tostring(it.source or it.zone or "") .. ")",
+						note = tostring(it.source or ""),
+						itemID = it.id,
+						wasHunted = fromHunts,
+						zone = it.zone,
+						x = it.x,
+						y = it.y,
+					}
+				end
+				PluribusHiveForever:SetGuideAsJourney({
+					id = gqGuideId,
+					kind = "GearQuest",
+					title = fromHunts and "GearQuest Jagd-Liste" or ("GearQuest " .. tostring(self.gqSlot)),
+					steps = gSteps,
+					currentIdx = 1,
+					autoRoute = true,
+				})
+			end
+			refreshFn()
+		end, not isGQJourney)
+		gqJourneyBtn:SetPoint("RIGHT", sumCard, "RIGHT", -8, 0)
+
+		-- Role selector + Level cap (auto-wrapped)
 		local roles = { "AUTO", "MELEE", "TANK", "HUNTER", "CASTER", "HEALER" }
-		local rx = 2
+		local rx, ry = 2, -48
 		for _, r in ipairs(roles) do
-			local rb = UI:CreateButton(p, r, 68, 20, function()
-				PluribusHiveForever.gqRole = r
-				PluribusHiveForever:RefreshWindow()
+			local bw = 64
+			if rx > 2 and (rx + bw) > w then rx = 2; ry = ry - 24 end
+			local rRef = r
+			local rb = UI:CreateButton(p, rRef, bw, 20, function()
+				PluribusHiveForever.gqRole = rRef
+				refreshFn()
 			end)
-			rb:SetPoint("TOPLEFT", p, "TOPLEFT", rx, -48)
-			if rb.SetActiveState then rb:SetActiveState(self.gqRole == r) end
-			rx = rx + 72
+			rb:SetPoint("TOPLEFT", p, "TOPLEFT", rx, ry)
+			if rb.SetActiveState then rb:SetActiveState(self.gqRole == rRef) end
+			rx = rx + bw + 4
 		end
-
-		-- Level cap simulator stepper
-		local lvMinus = UI:CreateButton(p, "Lv -10", 54, 20, function()
+		if rx + 186 > w then rx = 2; ry = ry - 24 end
+		local lvMinus = UI:CreateButton(p, "Lv -10", 52, 20, function()
 			PluribusHiveForever.gqLevelCap = math.max(20, (PluribusHiveForever.gqLevelCap or 60) - 10)
-			PluribusHiveForever:RefreshWindow()
+			refreshFn()
 		end)
-		lvMinus:SetPoint("TOPLEFT", p, "TOPLEFT", rx + 12, -48)
-		local lvLbl = UI:CreateLabel(p, "Sim Lv <= " .. tostring(self.gqLevelCap), 0.96, 0.80, 0.30, "GameFontHighlightSmall")
+		lvMinus:SetPoint("TOPLEFT", p, "TOPLEFT", rx + 6, ry)
+		local lvLbl = UI:CreateLabel(p, "Lv<=" .. tostring(self.gqLevelCap), 0.96, 0.80, 0.30, "GameFontHighlightSmall")
 		lvLbl:SetPoint("LEFT", lvMinus, "RIGHT", 6, 0)
-		local lvPlus = UI:CreateButton(p, "Lv +10", 54, 20, function()
+		local lvPlus = UI:CreateButton(p, "Lv +10", 52, 20, function()
 			PluribusHiveForever.gqLevelCap = math.min(60, (PluribusHiveForever.gqLevelCap or 60) + 10)
-			PluribusHiveForever:RefreshWindow()
+			refreshFn()
 		end)
 		lvPlus:SetPoint("LEFT", lvLbl, "RIGHT", 6, 0)
 
-		-- Slot selector (2 compact rows)
-		local sx, sySlot = 2, -74
-		for i, sl in ipairs(data.GEAR_SLOTS) do
-			local sb = UI:CreateButton(p, sl.label, 84, 18, function()
-				PluribusHiveForever.gqSlot = sl.id
-				PluribusHiveForever:RefreshWindow()
+		-- Slot selector (auto-wrapped)
+		local sx, sySlot = 2, ry - 26
+		for _, sl in ipairs(data.GEAR_SLOTS) do
+			local bw = 82
+			if sx > 2 and (sx + bw) > w then sx = 2; sySlot = sySlot - 22 end
+			local slRef = sl
+			local sb = UI:CreateButton(p, slRef.label, bw, 18, function()
+				PluribusHiveForever.gqSlot = slRef.id
+				refreshFn()
 			end)
 			sb:SetPoint("TOPLEFT", p, "TOPLEFT", sx, sySlot)
-			if sb.SetActiveState then sb:SetActiveState(self.gqSlot == sl.id) end
-			sx = sx + 88
-			if i == 8 then sx = 2; sySlot = -96 end
+			if sb.SetActiveState then sb:SetActiveState(self.gqSlot == slRef.id) end
+			sx = sx + bw + 4
 		end
 
-		local scroll = UI:CreateScrollFrame(p, "PluribusForeverGQScroll", w, 330)
-		scroll:SetPoint("TOPLEFT", p, "TOPLEFT", 2, -120)
+		local listY = sySlot - 24
+		local scroll = UI:CreateScrollFrame(p, "PluribusForeverGQScroll", w, math.max(150, h - math.abs(listY) - 6))
+		scroll:SetPoint("TOPLEFT", p, "TOPLEFT", 2, listY)
 		local sc = scroll.content
-		local items = self:GetTopUpgrades(self.gqSlot, self.gqRole, self.gqLevelCap)
+		local rowW = math.max(220, w - 26)
 		local iy = -4
 		for idx, it in ipairs(items) do
+			local itRef = it
 			local hunted = self:IsItemHunted(it.id)
-			local row = UI:CreateListRow(sc, w - 26, 40, idx)
+			local row = UI:CreateListRow(sc, rowW, 40, idx)
 			row:SetPoint("TOPLEFT", sc, "TOPLEFT", 2, iy)
 			local tHex = it.tier == "Raid BiS" and "|cffa855f7" or (it.tier == "Pre-BiS" and "|cff38bdf8" or "|cff4ade80")
+			local textW = math.max(80, rowW - 160)
 			local l1 = UI:CreateLabel(row, string.format("%s[%s]|r |cffffffff%s|r |cff94a3b8(%s · Lv%d)|r", tHex, it.tier, it.name, it.slot, it.reqLv or 1), 1, 1, 1, "GameFontHighlightSmall")
 			l1:SetPoint("TOPLEFT", row, "TOPLEFT", 8, -5)
+			ClampForeverLabel(l1, textW)
 			local l2 = UI:CreateLabel(row, "Quelle: " .. tostring(it.source) .. " (" .. tostring(it.zone) .. ")", 0.72, 0.80, 0.90, "GameFontHighlightSmall")
-			l2:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 8, 5)
+			l2:SetPoint("TOPLEFT", row, "TOPLEFT", 8, -22)
+			ClampForeverLabel(l2, textW)
 
 			row:SetScript("OnEnter", function(selfRow)
 				if GameTooltip then
 					GameTooltip:SetOwner(selfRow, "ANCHOR_RIGHT")
-					pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. tostring(it.id))
+					pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. tostring(itRef.id))
 					GameTooltip:Show()
 				end
 			end)
 			row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 
-			local rBtn = UI:CreateButton(row, "Route", 64, 22, function()
-				PluribusHiveForever:PlanJourneyTo(it.zone, it.x, it.y, it.name .. " (" .. it.source .. ")")
+			local rBtn = UI:CreateButton(row, "Route", 62, 22, function()
+				PluribusHiveForever:PlanJourneyTo(itRef.zone, itRef.x, itRef.y, itRef.name .. " (" .. itRef.source .. ")")
 			end)
 			rBtn:SetPoint("RIGHT", row, "RIGHT", -6, 0)
 
-			local hBtn = UI:CreateButton(row, hunted and "Gejagt [OK]" or "Jagen", 76, 22, function()
-				PluribusHiveForever:ToggleHunt(it)
-				PluribusHiveForever:RefreshWindow()
+			local hBtn = UI:CreateButton(row, hunted and "Gejagt" or "Jagen", 72, 22, function()
+				PluribusHiveForever:ToggleHunt(itRef)
+				refreshFn()
 			end, hunted)
 			hBtn:SetPoint("RIGHT", rBtn, "LEFT", -4, 0)
 			iy = iy - 44
 		end
-		sc:SetHeight(math.max(320, math.abs(iy) + 12))
+		sc:SetHeight(math.max(200, math.abs(iy) + 12))
 
 	-- ------------------------------------------------------------------------
-	-- TAB 5: GATHERING GUIDE FOREVER (1-300 HERB / MINING / FISHING + CALM MAP)
+	-- TAB 5: GATHERING GUIDE FOREVER (1-300 HERB / MINING / FISHING + JOURNEY MODE)
 	-- ------------------------------------------------------------------------
 	elseif tab == "gathering" then
 		local gProfs = {
@@ -1451,84 +1835,197 @@ function PluribusHiveForever:RefreshWindow()
 			{ id = "Mining",    label = "Bergbau" },
 			{ id = "Fishing",   label = "Angeln" },
 		}
-		local gx = 2
+		local gx, gyTop = 2, -2
 		for _, gp in ipairs(gProfs) do
-			local gb = UI:CreateButton(p, gp.label, 114, 22, function()
-				PluribusHiveForever.gatherProf = gp.id
-				PluribusHiveForever:RefreshWindow()
+			local bw = 110
+			if gx > 2 and (gx + bw) > w then gx = 2; gyTop = gyTop - 26 end
+			local gpRef = gp
+			local gb = UI:CreateButton(p, gpRef.label, bw, 22, function()
+				PluribusHiveForever.gatherProf = gpRef.id
+				refreshFn()
 			end)
-			gb:SetPoint("TOPLEFT", p, "TOPLEFT", gx, -2)
-			if gb.SetActiveState then gb:SetActiveState(self.gatherProf == gp.id) end
-			gx = gx + 120
+			gb:SetPoint("TOPLEFT", p, "TOPLEFT", gx, gyTop)
+			if gb.SetActiveState then gb:SetActiveState(self.gatherProf == gpRef.id) end
+			gx = gx + bw + 5
 		end
-
-		local calmBtn = UI:CreateButton(p, "Ruhige Karte: " .. (self.config.calmMapMode and "AN" or "AUS"), 148, 22, function()
+		if gx + 148 > w then gx = 2; gyTop = gyTop - 26 end
+		local calmBtn = UI:CreateButton(p, "Ruhige Karte: " .. (self.config.calmMapMode and "AN" or "AUS"), 146, 22, function()
 			PluribusHiveForever:ToggleCalmMapMode()
-			PluribusHiveForever:RefreshWindow()
+			refreshFn()
 		end, self.config.calmMapMode)
-		calmBtn:SetPoint("LEFT", p, "TOPLEFT", gx + 12, -13)
+		calmBtn:SetPoint("TOPLEFT", p, "TOPLEFT", gx + 4, gyTop)
 
 		local curSkill, maxSkill = self:GetPlayerSkillRank(self.gatherProf)
 		local elapsedHr = math.max(0.01, ((time() - (self.gatherSession.startedAt or time())) / 3600))
 		local nodesHr = math.floor((self.gatherSession.nodes or 0) / elapsedHr)
 		local gph = math.floor((self.gatherSession.copperEst or 0) / elapsedHr)
+		local brackets = data.GATHERING_GUIDES[self.gatherProf] or {}
+		local gatherGuideId = "gather:" .. tostring(self.gatherProf)
+		local isGatherJourney = (self.activeGuide and self.activeGuide.id == gatherGuideId) == true
 
+		local sumY = gyTop - 28
 		local sumCard = UI:CreateCard(p, w, 40)
-		sumCard:SetPoint("TOPLEFT", p, "TOPLEFT", 2, -30)
-		local sLbl = UI:CreateLabel(sumCard, string.format("|cff4ade80%s|r Skill: |cffffffff%d/%d|r · Session: %d Knoten (%d/Std) · Live-Wert: %s/Std",
+		sumCard:SetPoint("TOPLEFT", p, "TOPLEFT", 2, sumY)
+		local sLbl = UI:CreateLabel(sumCard, string.format("|cff4ade80%s|r %d/%d · Session: %d (%d/Std) · %s/Std",
 			self.gatherProf, curSkill, maxSkill, self.gatherSession.nodes or 0, nodesHr, FormatGold(gph)), 1, 1, 1, "GameFontHighlightSmall")
 		sLbl:SetPoint("LEFT", sumCard, "LEFT", 10, 0)
+		ClampForeverLabel(sLbl, w - 278)
 
-		local resetBtn = UI:CreateButton(sumCard, "Session Reset", 96, 22, function()
+		local resetBtn = UI:CreateButton(sumCard, "Reset", 58, 22, function()
 			PluribusHiveForever.gatherSession = { startedAt = time(), nodes = 0, items = 0, copperEst = 0, byItem = {} }
-			PluribusHiveForever:RefreshWindow()
+			refreshFn()
 		end)
 		resetBtn:SetPoint("RIGHT", sumCard, "RIGHT", -8, 0)
 
-		local scroll = UI:CreateScrollFrame(p, "PluribusForeverGatherScroll", w, 376)
-		scroll:SetPoint("TOPLEFT", p, "TOPLEFT", 2, -76)
-		local sc = scroll.content
-		local brackets = data.GATHERING_GUIDES[self.gatherProf] or {}
-		local gy = -4
-		for idx, br in ipairs(brackets) do
-			local active = (curSkill >= (br.min - 1) and curSkill < br.max)
-			local estGph = self:EstimateBracketGPH(br)
-			local row = UI:CreateListRow(sc, w - 26, 52, idx)
-			row:SetPoint("TOPLEFT", sc, "TOPLEFT", 2, gy)
-
-			local badge = active and "|cff4ade80[EMPFOHLEN]|r " or string.format("|cff38bdf8[%d–%d]|r ", br.min, br.max)
-			local l1 = UI:CreateLabel(row, string.format("%s|cffffffff%s|r · ~%d Knoten/Std · Est. %s/Std", badge, br.de or br.zone, br.nodesPerHr or 40, FormatGold(estGph)), 1, 1, 1, "GameFontHighlightSmall")
-			l1:SetPoint("TOPLEFT", row, "TOPLEFT", 8, -5)
-			local l2 = UI:CreateLabel(row, "Vorkommen: |cfffbbf24" .. tostring(br.nodes) .. "|r", 0.80, 0.86, 0.94, "GameFontHighlightSmall")
-			l2:SetPoint("TOPLEFT", row, "TOPLEFT", 8, -20)
-			local l3 = UI:CreateLabel(row, "Tipp: " .. tostring(br.tip), 0.62, 0.72, 0.82, "GameFontHighlightSmall")
-			l3:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 8, 4)
-
-			local routeBtn = UI:CreateButton(row, "Route + Tracker", 104, 22, function()
+		local startGatherBtn = UI:CreateButton(sumCard, isGatherJourney and "Reise aktiv (Stopp)" or "Als aktuelle Reise starten", 182, 22, function()
+			if isGatherJourney then
+				PluribusHiveForever:ClearActiveGuide()
+			else
 				local gSteps = {}
 				for _, b2 in ipairs(brackets) do
 					gSteps[#gSteps + 1] = {
 						title = string.format("[%d-%d] %s", b2.min or 1, b2.max or 300, b2.de or b2.zone),
 						note = tostring(b2.nodes or ""),
+						skillProf = PluribusHiveForever.gatherProf,
+						targetSkill = b2.max or 300,
 						zone = b2.zone,
 						x = b2.x,
 						y = b2.y,
 					}
 				end
-				PluribusHiveForever:SetActiveGuide({
-					id = "gather:" .. tostring(PluribusHiveForever.gatherProf),
+				PluribusHiveForever:SetGuideAsJourney({
+					id = gatherGuideId,
 					kind = "Sammeln",
-					title = PluribusHiveForever.gatherProf,
+					title = PluribusHiveForever.gatherProf .. " (1-300)",
 					steps = gSteps,
-					currentIdx = idx,
+					currentIdx = 1,
 					autoRoute = true,
 				})
+			end
+			refreshFn()
+		end, not isGatherJourney)
+		startGatherBtn:SetPoint("RIGHT", resetBtn, "LEFT", -6, 0)
+
+		local listY = sumY - 46
+		local scroll = UI:CreateScrollFrame(p, "PluribusForeverGatherScroll", w, math.max(150, h - math.abs(listY) - 6))
+		scroll:SetPoint("TOPLEFT", p, "TOPLEFT", 2, listY)
+		local sc = scroll.content
+		local rowW = math.max(220, w - 26)
+		local gy = -4
+		for idx, br in ipairs(brackets) do
+			local active = (curSkill >= (br.min - 1) and curSkill < br.max)
+			local estGph = self:EstimateBracketGPH(br)
+			local row = UI:CreateListRow(sc, rowW, 52, idx)
+			row:SetPoint("TOPLEFT", sc, "TOPLEFT", 2, gy)
+
+			local textW = math.max(100, rowW - 122)
+			local badge = active and "|cff4ade80[EMPFOHLEN]|r " or string.format("|cff38bdf8[%d–%d]|r ", br.min, br.max)
+			local l1 = UI:CreateLabel(row, string.format("%s|cffffffff%s|r · ~%d/Std · %s/Std", badge, br.de or br.zone, br.nodesPerHr or 40, FormatGold(estGph)), 1, 1, 1, "GameFontHighlightSmall")
+			l1:SetPoint("TOPLEFT", row, "TOPLEFT", 8, -5)
+			ClampForeverLabel(l1, textW)
+			local l2 = UI:CreateLabel(row, "Vorkommen: |cfffbbf24" .. tostring(br.nodes) .. "|r", 0.80, 0.86, 0.94, "GameFontHighlightSmall")
+			l2:SetPoint("TOPLEFT", row, "TOPLEFT", 8, -20)
+			ClampForeverLabel(l2, textW)
+			local l3 = UI:CreateLabel(row, "Tipp: " .. tostring(br.tip), 0.62, 0.72, 0.82, "GameFontHighlightSmall")
+			l3:SetPoint("TOPLEFT", row, "TOPLEFT", 8, -35)
+			ClampForeverLabel(l3, textW)
+
+			local idxRef = idx
+			local routeBtn = UI:CreateButton(row, "Ab hier", 96, 22, function()
+				local gSteps = {}
+				for _, b2 in ipairs(brackets) do
+					gSteps[#gSteps + 1] = {
+						title = string.format("[%d-%d] %s", b2.min or 1, b2.max or 300, b2.de or b2.zone),
+						note = tostring(b2.nodes or ""),
+						skillProf = PluribusHiveForever.gatherProf,
+						targetSkill = b2.max or 300,
+						zone = b2.zone,
+						x = b2.x,
+						y = b2.y,
+					}
+				end
+				PluribusHiveForever:SetGuideAsJourney({
+					id = gatherGuideId,
+					kind = "Sammeln",
+					title = PluribusHiveForever.gatherProf .. " (1-300)",
+					steps = gSteps,
+					currentIdx = idxRef,
+					forceStartIdx = true,
+					autoRoute = true,
+				})
+				refreshFn()
 			end, active)
 			routeBtn:SetPoint("RIGHT", row, "RIGHT", -8, 0)
 			gy = gy - 56
 		end
-		sc:SetHeight(math.max(360, math.abs(gy) + 12))
+		sc:SetHeight(math.max(200, math.abs(gy) + 12))
 	end
+end
+
+function PluribusHiveForever:RenderEmbedded(parent, width, height, onRefresh)
+	local UI = _G.PluribusUIFramework
+	if not UI or not parent then return end
+	local w = math.max(300, math.floor(tonumber(width) or (parent.GetWidth and parent:GetWidth()) or 720))
+	local h = math.max(280, math.floor(tonumber(height) or (parent.GetHeight and parent:GetHeight()) or 440))
+	local refreshFn = onRefresh or function()
+		UI:ClearContainer(parent)
+		self:RenderEmbedded(parent, w, h, onRefresh)
+	end
+
+	local tabDefs = {
+		{ id = "skillup",      label = "SkillUp (1-300)", w = 122 },
+		{ id = "adventure",    label = "Abenteuer (1-60)", w = 132 },
+		{ id = "gearquest",    label = "GearQuest",       w = 96 },
+		{ id = "gathering",    label = "Sammeln (1-300)", w = 124 },
+		{ id = "shortestpath", label = "Dienste & Schiffe", w = 132 },
+	}
+	if not self.activeTab or self.activeTab == "" then self.activeTab = "skillup" end
+
+	local tx, ty = 10, -8
+	for _, td in ipairs(tabDefs) do
+		if tx > 10 and (tx + td.w) > (w - 10) then
+			tx = 10
+			ty = ty - 26
+		end
+		local tdRef = td
+		local b = UI:CreateButton(parent, tdRef.label, tdRef.w, 22, function()
+			PluribusHiveForever.activeTab = tdRef.id
+			refreshFn()
+		end)
+		b:SetPoint("TOPLEFT", parent, "TOPLEFT", tx, ty)
+		if b.SetActiveState then b:SetActiveState(self.activeTab == tdRef.id) end
+		tx = tx + tdRef.w + 5
+	end
+
+	local bodyY = ty - 28
+	local bodyW = math.max(260, w - 20)
+	local bodyH = math.max(200, h - math.abs(bodyY) - 8)
+	local body = CreateFrame("Frame", nil, parent)
+	body:SetSize(bodyW, bodyH)
+	body:SetPoint("TOPLEFT", parent, "TOPLEFT", 10, bodyY)
+
+	self:RenderTabInto(self.activeTab, body, bodyW, bodyH, refreshFn)
+end
+
+function PluribusHiveForever:RefreshWindow()
+	local f = self.window
+	if not f or not f:IsVisible() then return end
+	local UI = _G.PluribusUIFramework
+	local data = _G.PluribusHiveForeverData
+	if not UI or not data then return end
+
+	for id, btn in pairs(f.tabButtons or {}) do
+		if btn.SetActiveState then btn:SetActiveState(id == self.activeTab) end
+	end
+
+	local p = f.body
+	UI:ClearContainer(p)
+
+	local bodyW = math.max(480, math.floor((f.GetWidth and f:GetWidth() or 760) - 36))
+	local bodyH = math.max(320, math.floor((f.GetHeight and f:GetHeight() or 520) - 96))
+	self:RenderTabInto(self.activeTab, p, bodyW, bodyH, function()
+		PluribusHiveForever:RefreshWindow()
+	end)
 end
 
 -- ============================================================================
@@ -1556,7 +2053,12 @@ function PluribusHiveForever:Initialize()
 	self.gatherSession.startedAt = time()
 	self:LoadConfig()
 
-	-- Build periodic ticker for Tracker + Live Dock Arrival Alerts (1.0s cadence, lightweight)
+	-- Restore persisted active Wayfinder journey if saved
+	if self.config and self.config.activeGuide and self.config.activeGuide.steps and #self.config.activeGuide.steps > 0 and not self.activeGuide then
+		self.activeGuide = self.config.activeGuide
+	end
+
+	-- Build periodic ticker for Tracker + Auto-Advance + Live Dock Arrival Alerts (1.5s cadence, lightweight)
 	local ev = CreateFrame("Frame")
 	for _, e in ipairs({
 		"PLAYER_ENTERING_WORLD",
@@ -1565,6 +2067,7 @@ function PluribusHiveForever:Initialize()
 		"QUEST_LOG_UPDATE",
 		"SKILL_LINES_CHANGED",
 		"ZONE_CHANGED_NEW_AREA",
+		"PLAYER_LEVEL_UP",
 	}) do
 		pcall(ev.RegisterEvent, ev, e)
 	end
@@ -1572,6 +2075,7 @@ function PluribusHiveForever:Initialize()
 	ev:SetScript("OnEvent", function(_, event, arg1)
 		if event == "PLAYER_ENTERING_WORLD" then
 			PluribusHiveForever:HookWorldMapShiftClick()
+			PluribusHiveForever:CheckAutoAdvanceActiveGuide()
 			PluribusHiveForever:UpdateTracker()
 		elseif event == "CHAT_MSG_LOOT" and type(arg1) == "string" then
 			local idStr = arg1:match("Hitem:(%d+):")
@@ -1594,7 +2098,9 @@ function PluribusHiveForever:Initialize()
 					gs.copperEst = (gs.copperEst or 0) + (PluribusHiveForever:GetMarketUnitPrice(itemID) * qty)
 				end
 			end
+			PluribusHiveForever:CheckAutoAdvanceActiveGuide()
 		else
+			PluribusHiveForever:CheckAutoAdvanceActiveGuide()
 			PluribusHiveForever:ScheduleTrackerUpdate()
 		end
 	end)
@@ -1605,6 +2111,7 @@ function PluribusHiveForever:Initialize()
 		if accum >= 1.5 then
 			accum = 0
 			PluribusHiveForever:CheckDockAlerts()
+			PluribusHiveForever:CheckAutoAdvanceActiveGuide()
 			if PluribusHiveForever.trackerFrame and PluribusHiveForever.trackerFrame:IsVisible() then
 				PluribusHiveForever:UpdateTracker()
 			end

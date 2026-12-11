@@ -833,10 +833,18 @@ function PluribusHivePathfinder:GetMovementSpeeds()
 	end
 
 	-- Inspect active buffs/forms (DE + EN) for Travel Form, Aquatic Form ("Robbe"), Ghost Wolf, Cheetah, Mounts, Swim Speed
-	if UnitBuff then
+	local getBuffData = C_UnitAuras and C_UnitAuras.GetBuffDataByIndex
+	local unitBuffFn = (not getBuffData) and UnitBuff or nil
+	if getBuffData or unitBuffFn then
 		for i = 1, 32 do
-			local ok, bName = pcall(UnitBuff, "player", i)
-			if not ok or not bName then break end
+			local bName
+			if getBuffData then
+				local bd = getBuffData("player", i)
+				bName = bd and bd.name or nil
+			else
+				bName = unitBuffFn("player", i)
+			end
+			if not bName then break end
 			local low = tostring(bName):lower()
 			if low:find("aquatic", 1, true) or low:find("wassergestalt", 1, true) or low:find("swim", 1, true) or low:find("schwimm", 1, true) then
 				waterSpeed = math.max(waterSpeed, BASE_RUN_SPEED * 1.50)

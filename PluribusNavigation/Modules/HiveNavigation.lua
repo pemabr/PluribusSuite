@@ -1853,15 +1853,22 @@ function PluribusNavigationUI:AttachToWorldMap()
 	local UI = _G.PluribusUIFramework
 	if not _G.PluribusHive or _G.PluribusHive:GetConfig().attachSideTabs ~= false then
 		if UI.GetOrCreateHostPager then
-			local pager = UI:GetOrCreateHostPager(host, "worldmap", { yOffset = -64 })
-			if pager then
+			local pager = UI:GetOrCreateHostPager(host, "worldmap", {
+				preferredY = -64,
+				minYOffset = -64,
+				insetLeft = 14,
+				insetRight = 14,
+				insetTop = 42,
+				insetBottom = 18,
+			})
+			if pager and (not pager.HasPage or not pager:HasPage("forever_shortestpath")) then
 				self.navSideTab = pager:AddPage({
-					key = "navigation",
+					id = "forever_shortestpath",
 					icon = "Interface\\Icons\\INV_Misc_Map_01",
 					title = L("NAV_TITLE"),
 					tooltip = L("NAV_PINS_HINT"),
 					render = function(body, bw, bh)
-						PluribusNavigationUI:RenderEmbedded(body, math.max(540, bw - 24), math.max(360, bh - 16), function()
+						PluribusNavigationUI:RenderEmbedded(body, math.max(340, (bw or 580) - 8), math.max(320, (bh or 420) - 8), function()
 							pager:RefreshActivePage()
 						end)
 					end,
@@ -1910,37 +1917,50 @@ function PluribusNavigationUI:AttachToWorldMap()
 	end
 end
 
+-- Clamp single-line label safely inside a row so it never overlaps right-side action buttons
+local function ClampSingleLineLabel(lbl, maxW)
+	if not lbl then return end
+	if lbl.SetWidth then lbl:SetWidth(math.max(60, math.floor(maxW or 180))) end
+	if lbl.SetHeight then lbl:SetHeight(15) end
+	if lbl.SetJustifyH then lbl:SetJustifyH("LEFT") end
+	if lbl.SetWordWrap then pcall(lbl.SetWordWrap, lbl, false) end
+	if lbl.SetMaxLines then pcall(lbl.SetMaxLines, lbl, 1) end
+end
+
 -- Shared graphical Navigation renderer (Smart Pathfinder + World Map Pins + Guild GPS)
 function PluribusNavigationUI:RenderEmbedded(parent, width, height, onRefresh)
 	local UI = _G.PluribusUIFramework
 	if not UI or not parent then return end
-	width = width or 724
-	height = height or 440
+	local availW = tonumber(width) or (parent.GetWidth and parent:GetWidth()) or 724
+	local availH = tonumber(height) or (parent.GetHeight and parent:GetHeight()) or 440
+	local padX = 10
+	local contentW = math.max(280, math.floor(availW - padX * 2))
 
 	local pf = _G.PluribusHivePathfinder
 	local routeMeta = (pf and pf.activeRoute and pf.activeRoute.summary) or nil
 	local activeSub = self.activeWaypoint
-		and string.format("|cff4ade80Route:|r %s — %s", self.activeWaypoint.name, routeMeta or string.format("%s (%.1f, %.1f)", self.activeWaypoint.zone, self.activeWaypoint.x, self.activeWaypoint.y))
+		and string.format("|cff4ade80Route:|r %s — %s", tostring(self.activeWaypoint.name or ""), tostring(routeMeta or string.format("%s (%.1f, %.1f)", tostring(self.activeWaypoint.zone or ""), tonumber(self.activeWaypoint.x) or 50, tonumber(self.activeWaypoint.y) or 50)))
 		or L("NAV_PINS_HINT")
-	local banner = UI:CreateBannerCard(parent, width, 56, "Interface\\AddOns\\PluribusCore\\Media\\CompassArrow",
-		"|cff38bdf8" .. L("NAV_TITLE") .. "|r", activeSub, 0.22, 0.74, 0.97)
-	banner:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, -10)
+	local bannerRightReserve = self.activeWaypoint and 216 or 126
+	local banner = UI:CreateBannerCard(parent, contentW, 56, "Interface\\AddOns\\PluribusCore\\Media\\CompassArrow",
+		"|cff38bdf8" .. L("NAV_TITLE") .. "|r", activeSub, 0.22, 0.74, 0.97, bannerRightReserve)
+	banner:SetPoint("TOPLEFT", parent, "TOPLEFT", padX, -8)
 
-	local hudBtn = UI:CreateButton(banner, (self.hudFrame and self.hudFrame:IsShown()) and L("NAV_COMPASS_HIDE") or L("NAV_COMPASS_SHOW"), 114, 24, function()
+	local hudBtn = UI:CreateButton(banner, (self.hudFrame and self.hudFrame:IsShown()) and L("NAV_COMPASS_HIDE") or L("NAV_COMPASS_SHOW"), 112, 24, function()
 		PluribusNavigationUI:ToggleCompassHUD()
 		if onRefresh then onRefresh() end
 	end, true)
-	hudBtn:SetPoint("RIGHT", banner, "RIGHT", -10, 0)
+	hudBtn:SetPoint("RIGHT", banner, "RIGHT", -8, 0)
 
 	if self.activeWaypoint then
-		local clrBtn = UI:CreateButton(banner, L("NAV_CLEAR_ROUTE"), 92, 24, function()
+		local clrBtn = UI:CreateButton(banner, L("NAV_CLEAR_ROUTE"), 88, 24, function()
 			PluribusNavigationUI:ClearWaypoint()
 			if onRefresh then onRefresh() end
 		end)
 		clrBtn:SetPoint("RIGHT", hudBtn, "LEFT", -6, 0)
 	end
 
-	-- Category Tabs (Dynamic Route | Map Pins | Port & Summon | Raids | Dungeons | Cities | Bosses | Guild GPS)
+	-- Category Tabs (auto-wrapped cleanly so narrow hosts never clip horizontally)
 	local pins = self:GetPinsDB()
 	local dynRoute = _G.PluribusHiveDynamicRoute
 	local dynActive, dynSkipped = {}, {}
@@ -1955,22 +1975,28 @@ function PluribusNavigationUI:RenderEmbedded(parent, width, height, onRefresh)
 		{ key = "Route",    label = L("NAV_CAT_ROUTE") .. " (" .. #dynActive .. ")", w = 84 },
 		{ key = "Pins",     label = L("NAV_CAT_PINS") .. " (" .. #pins .. ")", w = 78 },
 		{ key = "Transit",  label = L("NAV_CAT_TRANSIT") .. " (" .. transitCount .. ")", w = 104 },
-		{ key = "Raids",    label = L("NAV_CAT_RAIDS"),    w = 52 },
-		{ key = "Dungeons", label = L("NAV_CAT_DUNGEONS"), w = 70 },
-		{ key = "Cities",   label = L("NAV_CAT_CITIES"),   w = 56 },
+		{ key = "Raids",    label = L("NAV_CAT_RAIDS"),    w = 54 },
+		{ key = "Dungeons", label = L("NAV_CAT_DUNGEONS"), w = 72 },
+		{ key = "Cities",   label = L("NAV_CAT_CITIES"),   w = 58 },
 		{ key = "Bosses",   label = L("NAV_CAT_BOSSES"),   w = 68 },
 		{ key = "Guild",    label = L("NAV_CAT_GUILD"),    w = 72 },
 	}
-	local catX = 12
+	local catX = padX
+	local catY = -70
 	for _, cat in ipairs(cats) do
-		local b = UI:CreateButton(parent, cat.label, cat.w, 24, function()
+		if catX > padX and (catX + cat.w) > (padX + contentW) then
+			catX = padX
+			catY = catY - 26
+		end
+		local b = UI:CreateButton(parent, cat.label, cat.w, 22, function()
 			PluribusNavigationUI.selectedCat = cat.key
 			if onRefresh then onRefresh() end
 		end)
-		b:SetPoint("TOPLEFT", parent, "TOPLEFT", catX, -74)
+		b:SetPoint("TOPLEFT", parent, "TOPLEFT", catX, catY)
 		b:SetActiveState(self.selectedCat == cat.key)
 		catX = catX + cat.w + 4
 	end
+	local curY = catY - 28
 
 	-- Pathfinder Speed, Mode, 3D Path / Deathskip Toggles & Color Legend Strip
 	local cfg = (_G.PluribusHive and _G.PluribusHive.GetConfig and _G.PluribusHive:GetConfig()) or {}
@@ -1987,73 +2013,173 @@ function PluribusNavigationUI:RenderEmbedded(parent, width, height, onRefresh)
 			math.floor((prof.waterMult or 0.67) * 100 + 0.5),
 			fpCount, avoidStr, gtStr)
 	end
-	local sLbl = UI:CreateLabel(parent, speedStrip, 0.78, 0.88, 0.96, "GameFontHighlightSmall")
-	sLbl:SetPoint("TOPLEFT", parent, "TOPLEFT", 14, -104)
 
 	local dsOn = (cfg.navAllowDeathskip == true)
-	local dsBtn = UI:CreateButton(parent, "Deathskip 15m+: " .. (dsOn and "Ein" or "Aus"), 118, 20, function()
-		cfg.navAllowDeathskip = not (cfg.navAllowDeathskip == true)
-		PluribusNavigationUI:RecomputeActiveRoute()
-		if onRefresh then onRefresh() end
-	end, dsOn)
-	dsBtn:SetPoint("TOPRIGHT", parent, "TOPLEFT", 12 + width, -100)
-
 	local wpOn = (cfg.navShowWorldPath ~= false)
-	local wpBtn = UI:CreateButton(parent, "3D-Bodenpfad: " .. (wpOn and "Ein" or "Aus"), 112, 20, function()
-		cfg.navShowWorldPath = not (cfg.navShowWorldPath ~= false)
-		PluribusNavigationUI:UpdateWorldPathOverlay()
-		if onRefresh then onRefresh() end
-	end, wpOn)
-	wpBtn:SetPoint("RIGHT", dsBtn, "LEFT", -4, 0)
+	local sLbl = UI:CreateLabel(parent, speedStrip, 0.78, 0.88, 0.96, "GameFontHighlightSmall")
+	sLbl:SetPoint("TOPLEFT", parent, "TOPLEFT", padX + 2, curY - 3)
+
+	if contentW >= 510 then
+		ClampSingleLineLabel(sLbl, contentW - 242)
+		local dsBtn = UI:CreateButton(parent, "Deathskip 15m+: " .. (dsOn and "Ein" or "Aus"), 118, 20, function()
+			cfg.navAllowDeathskip = not (cfg.navAllowDeathskip == true)
+			PluribusNavigationUI:RecomputeActiveRoute()
+			if onRefresh then onRefresh() end
+		end, dsOn)
+		dsBtn:SetPoint("TOPRIGHT", parent, "TOPLEFT", padX + contentW, curY)
+
+		local wpBtn = UI:CreateButton(parent, "3D-Bodenpfad: " .. (wpOn and "Ein" or "Aus"), 112, 20, function()
+			cfg.navShowWorldPath = not (cfg.navShowWorldPath ~= false)
+			PluribusNavigationUI:UpdateWorldPathOverlay()
+			if onRefresh then onRefresh() end
+		end, wpOn)
+		wpBtn:SetPoint("RIGHT", dsBtn, "LEFT", -4, 0)
+		curY = curY - 24
+	else
+		ClampSingleLineLabel(sLbl, contentW - 4)
+		curY = curY - 18
+		local wpBtn = UI:CreateButton(parent, "3D-Bodenpfad: " .. (wpOn and "Ein" or "Aus"), 118, 20, function()
+			cfg.navShowWorldPath = not (cfg.navShowWorldPath ~= false)
+			PluribusNavigationUI:UpdateWorldPathOverlay()
+			if onRefresh then onRefresh() end
+		end, wpOn)
+		wpBtn:SetPoint("TOPLEFT", parent, "TOPLEFT", padX, curY)
+
+		local dsBtn = UI:CreateButton(parent, "Deathskip 15m+: " .. (dsOn and "Ein" or "Aus"), 122, 20, function()
+			cfg.navAllowDeathskip = not (cfg.navAllowDeathskip == true)
+			PluribusNavigationUI:RecomputeActiveRoute()
+			if onRefresh then onRefresh() end
+		end, dsOn)
+		dsBtn:SetPoint("LEFT", wpBtn, "RIGHT", 6, 0)
+		curY = curY - 24
+	end
 
 	local legendLbl = UI:CreateLabel(parent,
 		"Pfad-Farben: |cff4ade80■ Draußen|r  |cff22d3ee■ Schwimmen|r  |cfff97316■ Drinnen|r  |cfffacc15■ Hoch|r  |cfff472b6■ Runter/Klippe|r  |cfff87171■ Deathskip|r",
 		0.76, 0.84, 0.92, "GameFontHighlightSmall")
-	legendLbl:SetPoint("TOPLEFT", parent, "TOPLEFT", 14, -120)
+	legendLbl:SetPoint("TOPLEFT", parent, "TOPLEFT", padX + 2, curY)
+	legendLbl:SetWidth(math.max(220, contentW - 4))
+	if legendLbl.SetJustifyH then legendLbl:SetJustifyH("LEFT") end
+	local legendH = (contentW < 540) and 30 or 18
+	curY = curY - legendH - 4
 
-	local scroll = UI:CreateScrollFrame(parent, "PluribusNavListScroll", width, math.max(200, height - 144))
-	scroll:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, -138)
+	local scrollH = math.max(170, math.floor(availH - math.abs(curY) - 8))
+	local scroll = UI:CreateScrollFrame(parent, "PluribusNavListScroll", contentW, scrollH)
+	scroll:SetPoint("TOPLEFT", parent, "TOPLEFT", padX, curY)
 
 	local y = -2
-	local rowW = width - 26
+	local rowW = math.max(240, contentW - 26)
 
 	if self.selectedCat == "Route" then
+		-- Active Guide Journey Banner (links 1-60 Leveling Guides & Wayfinder Guides directly into Navigation!)
+		local hc = _G.PluribusHiveCompute
+		local hf = _G.PluribusHiveForever
+		local hcSum = hc and hc.GetActiveGuideSummary and hc:GetActiveGuideSummary() or nil
+		local hfGuide = hf and hf.activeGuide or nil
+
+		if hcSum and hcSum.active and hcSum.currentStep then
+			local jCard = UI:CreateCard(scroll.content, rowW, 46)
+			jCard:SetPoint("TOPLEFT", scroll.content, "TOPLEFT", 0, y)
+			local cur = hcSum.currentStep
+			local jTitle = UI:CreateLabel(jCard, string.format("|cff38bdf8Aktive Reise (%d/%d):|r |cffffffff%s|r", hcSum.currentIdx, hcSum.totalSteps, tostring(hcSum.title or "1-60 Guide")), 1, 1, 1, "GameFontHighlightSmall")
+			jTitle:SetPoint("TOPLEFT", jCard, "TOPLEFT", 8, -6)
+			ClampSingleLineLabel(jTitle, rowW - 196)
+			local jSub = UI:CreateLabel(jCard, string.format("|cff4ade80>|r %s  ·  %s", tostring(cur.t or ""), tostring(cur.z or "")), 0.80, 0.88, 0.96, "GameFontHighlightSmall")
+			jSub:SetPoint("TOPLEFT", jCard, "TOPLEFT", 8, -24)
+			ClampSingleLineLabel(jSub, rowW - 196)
+
+			local stopJBtn = UI:CreateButton(jCard, "Stopp", 52, 22, function()
+				if hc and hc.StopGuideRoute then hc:StopGuideRoute() end
+				if onRefresh then onRefresh() end
+			end)
+			stopJBtn:SetPoint("RIGHT", jCard, "RIGHT", -6, 0)
+
+			local doneJBtn = UI:CreateButton(jCard, "Erledigt -> Weiter", 122, 22, function()
+				if hc and hc.CompleteCurrentGuideStep then hc:CompleteCurrentGuideStep() end
+				if onRefresh then onRefresh() end
+			end, true)
+			doneJBtn:SetPoint("RIGHT", stopJBtn, "LEFT", -4, 0)
+			y = y - 50
+		elseif hfGuide and hfGuide.steps and #hfGuide.steps > 0 then
+			local jCard = UI:CreateCard(scroll.content, rowW, 46)
+			jCard:SetPoint("TOPLEFT", scroll.content, "TOPLEFT", 0, y)
+			local curIdx = math.max(1, math.min(#hfGuide.steps, tonumber(hfGuide.currentIdx) or 1))
+			local cur = hfGuide.steps[curIdx]
+			local jTitle = UI:CreateLabel(jCard, string.format("|cff38bdf8Aktive Reise (%d/%d):|r |cffffffff%s|r", curIdx, #hfGuide.steps, tostring(hfGuide.title or "Guide")), 1, 1, 1, "GameFontHighlightSmall")
+			jTitle:SetPoint("TOPLEFT", jCard, "TOPLEFT", 8, -6)
+			ClampSingleLineLabel(jTitle, rowW - 196)
+			local jSub = UI:CreateLabel(jCard, string.format("|cff4ade80>|r %s%s", tostring(cur and cur.title or ""), (cur and cur.zone) and ("  ·  " .. tostring(cur.zone)) or ""), 0.80, 0.88, 0.96, "GameFontHighlightSmall")
+			jSub:SetPoint("TOPLEFT", jCard, "TOPLEFT", 8, -24)
+			ClampSingleLineLabel(jSub, rowW - 196)
+
+			local stopJBtn = UI:CreateButton(jCard, "Stopp", 52, 22, function()
+				if hf and hf.ClearActiveGuide then hf:ClearActiveGuide() end
+				if onRefresh then onRefresh() end
+			end)
+			stopJBtn:SetPoint("RIGHT", jCard, "RIGHT", -6, 0)
+
+			local doneJBtn = UI:CreateButton(jCard, "Erledigt -> Weiter", 122, 22, function()
+				if hf and hf.CompleteCurrentActiveGuideStep then
+					hf:CompleteCurrentActiveGuideStep()
+				elseif hf and hf.AdvanceActiveGuide then
+					hf:AdvanceActiveGuide(1)
+				end
+				if onRefresh then onRefresh() end
+			end, true)
+			doneJBtn:SetPoint("RIGHT", stopJBtn, "LEFT", -4, 0)
+			y = y - 50
+		elseif hc and (hc.SetAsCurrentJourney or hc.StartGuideRoute) then
+			local jCard = UI:CreateCard(scroll.content, rowW, 34)
+			jCard:SetPoint("TOPLEFT", scroll.content, "TOPLEFT", 0, y)
+			local jLbl = UI:CreateLabel(jCard, "|cff94a3b8Keine aktive Guide-Reise — automatische Schritt-für-Schritt-Navigation starten:|r", 0.78, 0.86, 0.94, "GameFontHighlightSmall")
+			jLbl:SetPoint("LEFT", jCard, "LEFT", 8, 0)
+			ClampSingleLineLabel(jLbl, rowW - 188)
+			local startJBtn = UI:CreateButton(jCard, "1-60 Guide als Reise starten", 172, 22, function()
+				if hc.SetAsCurrentJourney then
+					hc:SetAsCurrentJourney()
+				else
+					hc:StartGuideRoute()
+				end
+				if onRefresh then onRefresh() end
+			end, true)
+			startJBtn:SetPoint("RIGHT", jCard, "RIGHT", -6, 0)
+			y = y - 38
+		end
+
 		local drDB = (dynRoute and dynRoute.GetDB) and dynRoute:GetDB() or { autoSync = true, includeQuests = false, includeTodos = false }
-		local barH = 30
-		local bar = CreateFrame("Frame", nil, scroll.content)
-		bar:SetSize(rowW, barH)
-		bar:SetPoint("TOPLEFT", scroll.content, "TOPLEFT", 0, y)
-
-		local addBothBtn = UI:CreateButton(bar, L("NAV_ROUTE_ADD_BOTH"), 134, 22, function()
-			if dynRoute then dynRoute:EnableSources(true, true, true) end
-			if onRefresh then onRefresh() end
-		end, true)
-		addBothBtn:SetPoint("LEFT", bar, "LEFT", 0, 0)
-
-		local addQBtn = UI:CreateButton(bar, L("NAV_ROUTE_ADD_QUESTS"), 80, 22, function()
-			if dynRoute then dynRoute:EnableSources(true, nil, true) end
-			if onRefresh then onRefresh() end
-		end, drDB.includeQuests == true)
-		addQBtn:SetPoint("LEFT", addBothBtn, "RIGHT", 5, 0)
-
-		local addTBtn = UI:CreateButton(bar, L("NAV_ROUTE_ADD_TODOS"), 80, 22, function()
-			if dynRoute then dynRoute:EnableSources(nil, true, true) end
-			if onRefresh then onRefresh() end
-		end, drDB.includeTodos == true)
-		addTBtn:SetPoint("LEFT", addQBtn, "RIGHT", 5, 0)
-
-		local autoBtn = UI:CreateButton(bar, drDB.autoSync and L("NAV_ROUTE_AUTO_ON") or L("NAV_ROUTE_AUTO_OFF"), 116, 22, function()
-			if dynRoute then dynRoute:SetAutoSync(not drDB.autoSync) end
-			if onRefresh then onRefresh() end
-		end, drDB.autoSync == true)
-		autoBtn:SetPoint("LEFT", addTBtn, "RIGHT", 5, 0)
-
-		local clrRouteBtn = UI:CreateButton(bar, L("NAV_ROUTE_CLEAR"), 64, 22, function()
-			if dynRoute then dynRoute:ClearRoute() end
-			if onRefresh then onRefresh() end
-		end)
-		clrRouteBtn:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
-		y = y - 34
+		local barBtns = {
+			{ label = L("NAV_ROUTE_ADD_BOTH"), w = 132, primary = true, fn = function()
+				if dynRoute then dynRoute:EnableSources(true, true, true) end
+				if onRefresh then onRefresh() end
+			end },
+			{ label = L("NAV_ROUTE_ADD_QUESTS"), w = 78, primary = drDB.includeQuests == true, fn = function()
+				if dynRoute then dynRoute:EnableSources(true, nil, true) end
+				if onRefresh then onRefresh() end
+			end },
+			{ label = L("NAV_ROUTE_ADD_TODOS"), w = 78, primary = drDB.includeTodos == true, fn = function()
+				if dynRoute then dynRoute:EnableSources(nil, true, true) end
+				if onRefresh then onRefresh() end
+			end },
+			{ label = drDB.autoSync and L("NAV_ROUTE_AUTO_ON") or L("NAV_ROUTE_AUTO_OFF"), w = 114, primary = drDB.autoSync == true, fn = function()
+				if dynRoute then dynRoute:SetAutoSync(not drDB.autoSync) end
+				if onRefresh then onRefresh() end
+			end },
+			{ label = L("NAV_ROUTE_CLEAR"), w = 66, primary = false, fn = function()
+				if dynRoute then dynRoute:ClearRoute() end
+				if onRefresh then onRefresh() end
+			end },
+		}
+		local bx, by = 0, y
+		for _, bd in ipairs(barBtns) do
+			if bx > 0 and (bx + bd.w) > rowW then
+				bx = 0
+				by = by - 26
+			end
+			local btn = UI:CreateButton(scroll.content, bd.label, bd.w, 22, bd.fn, bd.primary)
+			btn:SetPoint("TOPLEFT", scroll.content, "TOPLEFT", bx, by)
+			bx = bx + bd.w + 5
+		end
+		y = by - 28
 
 		local activeStop = (dynRoute and dynRoute.GetActiveStop) and dynRoute:GetActiveStop() or nil
 		local activeId = activeStop and activeStop.id or nil
@@ -2062,7 +2188,7 @@ function PluribusNavigationUI:RenderEmbedded(parent, width, height, onRefresh)
 			for idx, stop in ipairs(dynActive) do
 				local isCur = (stop.id == activeId)
 				local sRef = stop
-				local row = UI:CreateListRow(scroll.content, rowW, 38, idx, function()
+				local row = UI:CreateListRow(scroll.content, rowW, 40, idx, function()
 					if dynRoute then dynRoute:FocusStop(sRef.id) end
 					if onRefresh then onRefresh() end
 				end)
@@ -2079,14 +2205,18 @@ function PluribusNavigationUI:RenderEmbedded(parent, width, height, onRefresh)
 				local badge = UI:CreateIconBadge(row, iconPath, 26, br, bg, bb)
 				badge:SetPoint("LEFT", row, "LEFT", 6, 0)
 
+				local textW = math.max(80, rowW - 190)
 				local kindTag = (stop.kind == "todo") and "|cff38bdf8[To-Do]|r"
 					or (stop.isTurnIn and "|cff4ade80[Abgabe]|r" or "|cfffbbf24[Quest]|r")
 				local curMark = isCur and "|cff4ade80> |r" or ""
 				local l1 = UI:CreateLabel(row, string.format("%s|cff94a3b8#%d|r %s |cffffffff%s|r", curMark, idx, kindTag, tostring(stop.title or "Stopp")))
-				l1:SetPoint("TOPLEFT", badge, "TOPRIGHT", 8, -1)
+				l1:SetPoint("TOPLEFT", row, "TOPLEFT", 40, -5)
+				ClampSingleLineLabel(l1, textW)
+
 				local detStr = (stop.detail and stop.detail ~= "") and (tostring(stop.detail) .. "  ·  ") or ""
 				local l2 = UI:CreateLabel(row, string.format("%s%s (|cfffbbf24%.1f, %.1f|r)", detStr, tostring(stop.zone or "Azeroth"), tonumber(stop.x) or 50, tonumber(stop.y) or 50), 0.72, 0.82, 0.92, "GameFontHighlightSmall")
-				l2:SetPoint("BOTTOMLEFT", badge, "BOTTOMRIGHT", 8, 1)
+				l2:SetPoint("TOPLEFT", row, "TOPLEFT", 40, -22)
+				ClampSingleLineLabel(l2, textW)
 
 				local skipBtn = UI:CreateButton(row, L("NAV_ROUTE_SKIP"), 62, 22, function()
 					if dynRoute then dynRoute:SkipStop(sRef.id) end
@@ -2099,7 +2229,7 @@ function PluribusNavigationUI:RenderEmbedded(parent, width, height, onRefresh)
 					if onRefresh then onRefresh() end
 				end, isCur)
 				navBtn:SetPoint("RIGHT", skipBtn, "LEFT", -5, 0)
-				y = y - 40
+				y = y - 42
 			end
 		elseif #dynSkipped == 0 then
 			local em = UI:CreateBannerCard(scroll.content, rowW, 56, "Interface\\Icons\\INV_Misc_Map_01",
@@ -2117,6 +2247,7 @@ function PluribusNavigationUI:RenderEmbedded(parent, width, height, onRefresh)
 			skHdr:SetPoint("TOPLEFT", scroll.content, "TOPLEFT", 0, y)
 			local skLbl = UI:CreateLabel(skHdr, "|cfffbbf24" .. L("NAV_ROUTE_SKIPPED_HDR", #dynSkipped) .. "|r", 0.98, 0.78, 0.24, "GameFontNormalSmall")
 			skLbl:SetPoint("LEFT", skHdr, "LEFT", 4, 0)
+			ClampSingleLineLabel(skLbl, rowW - 138)
 			local restAllBtn = UI:CreateButton(skHdr, L("NAV_ROUTE_RESTORE_ALL"), 126, 20, function()
 				if dynRoute then dynRoute:RestoreAllSkipped() end
 				if onRefresh then onRefresh() end
@@ -2135,6 +2266,7 @@ function PluribusNavigationUI:RenderEmbedded(parent, width, height, onRefresh)
 				local kindTag = (stop.kind == "todo") and "|cff64748b[To-Do]|r" or "|cff64748b[Quest]|r"
 				local l1 = UI:CreateLabel(row, string.format("%s |cff94a3b8%s|r  |cff64748b(%s %.1f, %.1f)|r", kindTag, tostring(stop.title), tostring(stop.zone or ""), tonumber(stop.x) or 50, tonumber(stop.y) or 50))
 				l1:SetPoint("LEFT", row, "LEFT", 8, 0)
+				ClampSingleLineLabel(l1, rowW - 92)
 
 				local restBtn = UI:CreateButton(row, L("NAV_ROUTE_RESTORE"), 72, 22, function()
 					if dynRoute then dynRoute:RestoreStop(sRef.id) end
@@ -2153,10 +2285,11 @@ function PluribusNavigationUI:RenderEmbedded(parent, width, height, onRefresh)
 			delAll:SetPoint("TOPRIGHT", scroll.content, "TOPRIGHT", -2, y)
 			local hintL = UI:CreateLabel(scroll.content, "|cff94a3b8" .. L("NAV_PINS_HINT") .. "|r", 0.75, 0.85, 0.95, "GameFontHighlightSmall")
 			hintL:SetPoint("TOPLEFT", scroll.content, "TOPLEFT", 4, y - 4)
+			ClampSingleLineLabel(hintL, rowW - 138)
 			y = y - 28
 
 			for idx, pin in ipairs(pins) do
-				local row = UI:CreateListRow(scroll.content, rowW, 36, idx, function()
+				local row = UI:CreateListRow(scroll.content, rowW, 40, idx, function()
 					PluribusNavigationUI:SetWaypoint(pin.name, pin.zone, pin.x, pin.y, pin.mapID)
 					if onRefresh then onRefresh() end
 				end)
@@ -2165,10 +2298,13 @@ function PluribusNavigationUI:RenderEmbedded(parent, width, height, onRefresh)
 				local badge = UI:CreateIconBadge(row, "Interface\\Icons\\INV_Misc_Map_01", 26, 0.22, 0.74, 0.97)
 				badge:SetPoint("LEFT", row, "LEFT", 6, 0)
 
-				local l1 = UI:CreateLabel(row, "|cffffffff" .. pin.name .. "|r")
-				l1:SetPoint("TOPLEFT", badge, "TOPRIGHT", 8, -1)
-				local l2 = UI:CreateLabel(row, string.format("%s  ·  |cfffbbf24%.1f, %.1f|r", pin.zone, pin.x, pin.y), 0.72, 0.82, 0.92, "GameFontHighlightSmall")
-				l2:SetPoint("BOTTOMLEFT", badge, "BOTTOMRIGHT", 8, 1)
+				local textW = math.max(80, rowW - 166)
+				local l1 = UI:CreateLabel(row, "|cffffffff" .. tostring(pin.name) .. "|r")
+				l1:SetPoint("TOPLEFT", row, "TOPLEFT", 40, -5)
+				ClampSingleLineLabel(l1, textW)
+				local l2 = UI:CreateLabel(row, string.format("%s  ·  |cfffbbf24%.1f, %.1f|r", tostring(pin.zone), tonumber(pin.x) or 50, tonumber(pin.y) or 50), 0.72, 0.82, 0.92, "GameFontHighlightSmall")
+				l2:SetPoint("TOPLEFT", row, "TOPLEFT", 40, -22)
+				ClampSingleLineLabel(l2, textW)
 
 				local delBtn = UI:CreateButton(row, "X", 24, 22, function()
 					PluribusNavigationUI:DeletePin(pin.id)
@@ -2181,7 +2317,7 @@ function PluribusNavigationUI:RenderEmbedded(parent, width, height, onRefresh)
 					if onRefresh then onRefresh() end
 				end, true)
 				goBtn:SetPoint("RIGHT", delBtn, "LEFT", -6, 0)
-				y = y - 38
+				y = y - 42
 			end
 		else
 			local em = UI:CreateBannerCard(scroll.content, rowW, 56, "Interface\\Icons\\INV_Misc_Map_01",
@@ -2192,7 +2328,6 @@ function PluribusNavigationUI:RenderEmbedded(parent, width, height, onRefresh)
 			y = y - 62
 		end
 	elseif self.selectedCat == "Transit" then
-		local cfg = (_G.PluribusHive and _G.PluribusHive.GetConfig and _G.PluribusHive:GetConfig()) or {}
 		local gtEnabled = (cfg.navUseGuildTransit ~= false)
 		local toggleBtn = UI:CreateButton(scroll.content, gtEnabled and "Routing: ON" or "Routing: OFF", 104, 22, function()
 			if _G.PluribusHive and _G.PluribusHive.SetConfig then
@@ -2208,8 +2343,8 @@ function PluribusNavigationUI:RenderEmbedded(parent, width, height, onRefresh)
 		end
 		local tHint = UI:CreateLabel(scroll.content, "|cff94a3b8" .. headerDesc .. "|r", 0.75, 0.85, 0.95, "GameFontHighlightSmall")
 		tHint:SetPoint("TOPLEFT", scroll.content, "TOPLEFT", 4, y - 3)
-		tHint:SetWidth(rowW - 116)
-		y = y - 32
+		tHint:SetWidth(math.max(120, rowW - 118))
+		y = y - 34
 
 		local rIdx = 0
 		for _, m in ipairs(gtProviders.mages or {}) do
@@ -2219,7 +2354,7 @@ function PluribusNavigationUI:RenderEmbedded(parent, width, height, onRefresh)
 				table.insert(portalNames, p.destLabel)
 			end
 			local pList = table.concat(portalNames, ", ")
-			local row = UI:CreateListRow(scroll.content, rowW, 38, rIdx, function()
+			local row = UI:CreateListRow(scroll.content, rowW, 40, rIdx, function()
 				PluribusNavigationUI:SetWaypoint(m.name .. " (Mage)", m.zone, m.x, m.y)
 				if onRefresh then onRefresh() end
 			end)
@@ -2228,10 +2363,13 @@ function PluribusNavigationUI:RenderEmbedded(parent, width, height, onRefresh)
 			local cIcon = UI:CreateClassIcon(row, "MAGE", 26)
 			cIcon:SetPoint("LEFT", row, "LEFT", 6, 0)
 
+			local textW = math.max(80, rowW - 204)
 			local l1 = UI:CreateLabel(row, string.format("|cff69ccf0%s|r  |cff60a5fa[%s]|r  |cff94a3b8Lv%d · %s|r", m.name, L("NAV_LEG_PORTAL"), m.level or 60, m.zone or "Azeroth"))
-			l1:SetPoint("TOPLEFT", cIcon, "TOPRIGHT", 8, -1)
+			l1:SetPoint("TOPLEFT", row, "TOPLEFT", 40, -5)
+			ClampSingleLineLabel(l1, textW)
 			local l2 = UI:CreateLabel(row, string.format("Portals: |cffffffff%s|r  ·  ~%ds%s", pList, m.estimatedCostSec or 45, m.hasLiveGPS and " (Hive GPS)" or ""), 0.72, 0.82, 0.92, "GameFontHighlightSmall")
-			l2:SetPoint("BOTTOMLEFT", cIcon, "BOTTOMRIGHT", 8, 1)
+			l2:SetPoint("TOPLEFT", row, "TOPLEFT", 40, -22)
+			ClampSingleLineLabel(l2, textW)
 
 			local wBtn = UI:CreateButton(row, L("NAV_ASK_WHISPER"), 72, 22, function()
 				if _G.PluribusHiveGuildTransit and _G.PluribusHiveGuildTransit.OpenWhisperPrompt then
@@ -2245,12 +2383,12 @@ function PluribusNavigationUI:RenderEmbedded(parent, width, height, onRefresh)
 				if onRefresh then onRefresh() end
 			end)
 			navBtn:SetPoint("RIGHT", wBtn, "LEFT", -6, 0)
-			y = y - 40
+			y = y - 42
 		end
 
 		for _, wl in ipairs(gtProviders.warlocks or {}) do
 			rIdx = rIdx + 1
-			local row = UI:CreateListRow(scroll.content, rowW, 38, rIdx, function()
+			local row = UI:CreateListRow(scroll.content, rowW, 40, rIdx, function()
 				PluribusNavigationUI:SetWaypoint(wl.name .. " (Summon)", wl.zone, wl.x, wl.y)
 				if onRefresh then onRefresh() end
 			end)
@@ -2259,10 +2397,13 @@ function PluribusNavigationUI:RenderEmbedded(parent, width, height, onRefresh)
 			local cIcon = UI:CreateClassIcon(row, "WARLOCK", 26)
 			cIcon:SetPoint("LEFT", row, "LEFT", 6, 0)
 
+			local textW = math.max(80, rowW - 204)
 			local l1 = UI:CreateLabel(row, string.format("|cff9482c9%s|r  |cffc084fc[%s]|r  |cff94a3b8Lv%d · %s|r", wl.name, L("NAV_LEG_SUMMON"), wl.level or 60, wl.zone or "Azeroth"))
-			l1:SetPoint("TOPLEFT", cIcon, "TOPRIGHT", 8, -1)
+			l1:SetPoint("TOPLEFT", row, "TOPLEFT", 40, -5)
+			ClampSingleLineLabel(l1, textW)
 			local l2 = UI:CreateLabel(row, string.format("~%ds (incl. +%ds 2-helper buffer · %d guild in zone)%s", wl.estimatedCostSec or 155, wl.helperPenaltySec or 95, wl.nearbyHelpers or 0, wl.hasLiveGPS and " · GPS" or ""), 0.72, 0.82, 0.92, "GameFontHighlightSmall")
-			l2:SetPoint("BOTTOMLEFT", cIcon, "BOTTOMRIGHT", 8, 1)
+			l2:SetPoint("TOPLEFT", row, "TOPLEFT", 40, -22)
+			ClampSingleLineLabel(l2, textW)
 
 			local wBtn = UI:CreateButton(row, L("NAV_ASK_WHISPER"), 72, 22, function()
 				if _G.PluribusHiveGuildTransit and _G.PluribusHiveGuildTransit.OpenWhisperPrompt then
@@ -2276,7 +2417,7 @@ function PluribusNavigationUI:RenderEmbedded(parent, width, height, onRefresh)
 				if onRefresh then onRefresh() end
 			end)
 			navBtn:SetPoint("RIGHT", wBtn, "LEFT", -6, 0)
-			y = y - 40
+			y = y - 42
 		end
 
 		if rIdx == 0 then
@@ -2304,7 +2445,8 @@ function PluribusNavigationUI:RenderEmbedded(parent, width, height, onRefresh)
 
 				local _, _, _, hex = UI:GetClassColor(m.class)
 				local l1 = UI:CreateLabel(row, string.format("%s%s|r  |cff94a3b8Lv%d · %s|r", hex, m.name, m.level or 60, m.zone or "Azeroth"))
-				l1:SetPoint("LEFT", cIcon, "RIGHT", 8, 0)
+				l1:SetPoint("LEFT", row, "LEFT", 38, 0)
+				ClampSingleLineLabel(l1, rowW - 140)
 
 				local goBtn = UI:CreateButton(row, L("TODO_NAV_ROUTE"), 86, 22, function()
 					PluribusNavigationUI:SetWaypoint(m.name .. " (Guild)", m.zone or "Azeroth", (m.x or 0.5) * 100, (m.y or 0.5) * 100, m.mapID)
@@ -2321,7 +2463,7 @@ function PluribusNavigationUI:RenderEmbedded(parent, width, height, onRefresh)
 	else
 		local list = self.DESTINATIONS[self.selectedCat] or self.DESTINATIONS.Raids
 		for idx, wp in ipairs(list) do
-			local row = UI:CreateListRow(scroll.content, rowW, 36, idx, function()
+			local row = UI:CreateListRow(scroll.content, rowW, 40, idx, function()
 				PluribusNavigationUI:SetWaypoint(wp.name, wp.zone, wp.x, wp.y)
 				if onRefresh then onRefresh() end
 			end)
@@ -2330,17 +2472,20 @@ function PluribusNavigationUI:RenderEmbedded(parent, width, height, onRefresh)
 			local badge = UI:CreateIconBadge(row, wp.icon or "Interface\\Icons\\INV_Misc_Map_01", 26, 0.22, 0.74, 0.97)
 			badge:SetPoint("LEFT", row, "LEFT", 6, 0)
 
-			local l1 = UI:CreateLabel(row, "|cffffffff" .. wp.name .. "|r")
-			l1:SetPoint("TOPLEFT", badge, "TOPRIGHT", 8, -1)
-			local l2 = UI:CreateLabel(row, string.format("%s  ·  |cfffbbf24%.1f, %.1f|r", wp.zone, wp.x, wp.y), 0.72, 0.82, 0.92, "GameFontHighlightSmall")
-			l2:SetPoint("BOTTOMLEFT", badge, "BOTTOMRIGHT", 8, 1)
+			local textW = math.max(80, rowW - 144)
+			local l1 = UI:CreateLabel(row, "|cffffffff" .. tostring(wp.name) .. "|r")
+			l1:SetPoint("TOPLEFT", row, "TOPLEFT", 40, -5)
+			ClampSingleLineLabel(l1, textW)
+			local l2 = UI:CreateLabel(row, string.format("%s  ·  |cfffbbf24%.1f, %.1f|r", tostring(wp.zone), tonumber(wp.x) or 50, tonumber(wp.y) or 50), 0.72, 0.82, 0.92, "GameFontHighlightSmall")
+			l2:SetPoint("TOPLEFT", row, "TOPLEFT", 40, -22)
+			ClampSingleLineLabel(l2, textW)
 
 			local goBtn = UI:CreateButton(row, L("TODO_NAV_ROUTE"), 86, 22, function()
 				PluribusNavigationUI:SetWaypoint(wp.name, wp.zone, wp.x, wp.y)
 				if onRefresh then onRefresh() end
 			end, true)
 			goBtn:SetPoint("RIGHT", row, "RIGHT", -6, 0)
-			y = y - 38
+			y = y - 42
 		end
 	end
 	scroll.content:SetHeight(math.max(180, math.abs(y) + 12))

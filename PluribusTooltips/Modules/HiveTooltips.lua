@@ -1428,17 +1428,18 @@ function PluribusHiveTooltips:Initialize()
 					end
 					return nil
 				end
-				if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
-					local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, unit, index, filter)
-					if ok and type(aura) == "table" and aura.spellId and not IsSecretVal(aura.spellId) then
+				local getAuraData = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
+				if getAuraData then
+					local aura = getAuraData(unit, index, filter)
+					if type(aura) == "table" and aura.spellId and not IsSecretVal(aura.spellId) then
 						return tonumber(aura.spellId)
 					end
 					return nil
 				end
 				local fn = (filter == "HARMFUL" and UnitDebuff) or (filter == "HELPFUL" and UnitBuff) or UnitAura or UnitBuff
 				if fn then
-					local ok, _, a2, a3, a4, _, _, _, _, _, spellID = pcall(fn, unit, index, filter)
-					if ok and spellID and not IsSecretVal(spellID) then
+					local _, a2, a3, a4, _, _, _, _, _, spellID = fn(unit, index, filter)
+					if spellID and not IsSecretVal(spellID) then
 						-- Guard against legacy 7-return rank-shifted signature where a2 is rank string and a4 is count
 						local isLegacyRank = (type(a2) == "string" and (type(a4) == "number" or a4 == nil) and type(a3) ~= "number")
 						if not isLegacyRank then

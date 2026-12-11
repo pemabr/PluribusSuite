@@ -565,6 +565,42 @@ local function IsQuestCompletedFlag(qid)
 	return false
 end
 
+local function GetPlayerSkillRankLocal(skillName)
+	if not skillName or skillName == "" or not GetNumSkillLines or not GetSkillLineInfo then return 0 end
+	local want = tostring(skillName):lower()
+	local n = GetNumSkillLines() or 0
+	for i = 1, n do
+		local name, isHeader, _, rank = GetSkillLineInfo(i)
+		if name and not isHeader and tostring(name):lower() == want then
+			return tonumber(rank) or 0
+		end
+	end
+	return 0
+end
+
+local function GetPlayerZoneAndCoordsLocal()
+	local zone = (GetRealZoneText and GetRealZoneText()) or (GetZoneText and GetZoneText()) or ""
+	if C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition then
+		local mapID = C_Map.GetBestMapForUnit("player")
+		if mapID then
+			local pos = C_Map.GetPlayerMapPosition(mapID, "player")
+			if pos and pos.GetXY then
+				local px, py = pos:GetXY()
+				if px and py and (px > 0 or py > 0) then
+					return zone, px * 100, py * 100
+				end
+			end
+		end
+	end
+	if GetPlayerMapPosition then
+		local px, py = GetPlayerMapPosition("player")
+		if px and py and (px > 0 or py > 0) then
+			return zone, px * 100, py * 100
+		end
+	end
+	return zone, nil, nil
+end
+
 local function IsStepDone(step, cdb, qState)
 	if not step then return false end
 	local qid = tonumber(step.q)
@@ -580,7 +616,13 @@ local function IsStepDone(step, cdb, qState)
 			return true
 		end
 	end
-	if step.k == "attune" and step.item and GetItemCount and (GetItemCount(step.item, true) or 0) > 0 then
+	if (step.k == "attune" or tostring(step.act or "") == "B") and step.item and GetItemCount and (GetItemCount(step.item, true) or 0) > 0 then
+		return true
+	end
+	if step.targetLvl and UnitLevel and (tonumber(UnitLevel("player")) or 1) >= (tonumber(step.targetLvl) or 99) then
+		return true
+	end
+	if step.skillName and step.targetSkill and GetPlayerSkillRankLocal(step.skillName) >= (tonumber(step.targetSkill) or 999) then
 		return true
 	end
 	local key = StepStorageKey(step)
@@ -673,6 +715,10 @@ function PluribusHiveCompute:GetActiveGuideTitle()
 	return string.format("1-60 Guide (%s · %s)", sLbl:gsub("%s*%b()", ""), tostring(self.selectedClass or ""))
 end
 
+function PluribusHiveCompute:SetAsCurrentJourney(startAtStep)
+	return self:StartGuideRoute(startAtStep)
+end
+
 function PluribusHiveCompute:StartGuideRoute(startAtStep)
 	DetectPlayerDefaults(self)
 	local cdb = self:GetComputeDB()
@@ -682,6 +728,11 @@ function PluribusHiveCompute:StartGuideRoute(startAtStep)
 			_G.PluribusUIFramework:ShowNotification("|cfffbbf24Keine Guide-Schritte verfügbar (bitte PluribusDB prüfen).|r", 2.8)
 		end
 		return false
+	end
+
+	-- Clear any competing Wayfinder active guide so this journey owns auto-navigation
+	if _G.PluribusHiveForever and _G.PluribusHiveForever.ClearActiveGuide then
+		pcall(_G.PluribusHiveForever.ClearActiveGuide, _G.PluribusHiveForever, true)
 	end
 
 	local startIdx = nil
@@ -877,6 +928,30 @@ function PluribusHiveCompute:CompleteCurrentGuideStep()
 	end
 	self:RefreshUI()
 	return true
+end
+
+function PluribusHiveCompute:CheckProximityArrival()
+	local r = self.activeGuideRoute
+	if not r or not r.active or not r.steps or #r.steps == 0 then return false end
+	local cur = r.steps[r.currentIdx]
+	if not cur then return false end
+	local act = tostring(cur.act or "")
+	local isTravelStep = (act == "f" or act == "F" or act == "h" or act == "H" or act == "R" or act == "W" or act == "T_ARRIVE")
+		or (not tonumber(cur.q) and cur.k ~= "prof" and cur.k ~= "sec" and cur.k ~= "attune" and not cur.targetLvl and not cur.targetSkill)
+	if not isTravelStep then return false end
+	if not cur.z or cur.z == "" or not tonumber(cur.x) or not tonumber(cur.y) then return false end
+
+	local pZone, px, py = GetPlayerZoneAndCoordsLocal()
+	if not px or not py or pZone == "" then return false end
+	if tostring(pZone):lower() ~= tostring(cur.z):lower() then return false end
+
+	local dx = px - tonumber(cur.x)
+	local dy = py - tonumber(cur.y)
+	local dist = math.sqrt(dx * dx + dy * dy)
+	if dist <= 2.5 then
+		return self:CompleteCurrentGuideStep()
+	end
+	return false
 end
 
 function PluribusHiveCompute:CheckAutoAdvance()
@@ -1162,10 +1237,7 @@ function PluribusHiveCompute:OpenWoWProModal(exportMode)
 			end)
 		end
 
-		f.importBtn = UI and UI:CreateButton(f, "Als WoW-Pro Guide laden", 190, 26, "primary") or CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-		f.importBtn:SetSize(190, 26)
-		f.importBtn:SetPoint("BOTTOMLEFT", 14, 10)
-		f.importBtn:SetScript("OnClick", function()
+		local function OnImportClick()
 			local parsed = PluribusHiveCompute:ParseWoWProGuide(eb:GetText() or "")
 			if #parsed > 0 then
 				PluribusHiveCompute.customWoWProSteps = parsed
@@ -1175,16 +1247,21 @@ function PluribusHiveCompute:OpenWoWProModal(exportMode)
 			else
 				PluribusHive:Print("|cffff5555Keine gültigen WoW-Pro Zeilen erkannt (z.B. 'A Questname |QID|783| |M|48.9,41.6|').|r")
 			end
-		end)
+		end
+		f.importBtn = UI and UI:CreateButton(f, "Als WoW-Pro Guide laden", 190, 26, OnImportClick, true) or CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+		f.importBtn:SetSize(190, 26)
+		f.importBtn:SetPoint("BOTTOMLEFT", 14, 10)
+		if not UI then f.importBtn:SetScript("OnClick", OnImportClick) end
 
-		f.resetBtn = UI and UI:CreateButton(f, "Standard 1-60 Guide", 160, 26, "default") or CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-		f.resetBtn:SetSize(160, 26)
-		f.resetBtn:SetPoint("LEFT", f.importBtn, "RIGHT", 8, 0)
-		f.resetBtn:SetScript("OnClick", function()
+		local function OnResetClick()
 			PluribusHiveCompute.customWoWProSteps = nil
 			f:Hide()
 			PluribusHiveCompute:RefreshUI()
-		end)
+		end
+		f.resetBtn = UI and UI:CreateButton(f, "Standard 1-60 Guide", 160, 26, OnResetClick, false) or CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+		f.resetBtn:SetSize(160, 26)
+		f.resetBtn:SetPoint("LEFT", f.importBtn, "RIGHT", 8, 0)
+		if not UI then f.resetBtn:SetScript("OnClick", OnResetClick) end
 	end
 
 	if exportMode then
@@ -1224,248 +1301,323 @@ function PluribusHiveCompute:RenderPanel(parent)
 	local UI = PluribusUIFramework
 	local cdb = self:GetComputeDB()
 
-	-- Clean previous children cleanly
-	for _, child in ipairs({ parent:GetChildren() }) do
-		child:Hide()
-		child:SetParent(nil)
+	if UI and UI.ClearContainer then
+		UI:ClearContainer(parent)
+	else
+		for _, child in ipairs({ parent:GetChildren() }) do
+			child:Hide()
+			child:SetParent(nil)
+		end
+		for _, reg in ipairs({ parent:GetRegions() }) do
+			if reg.Hide then reg:Hide() end
+		end
 	end
-	for _, reg in ipairs({ parent:GetRegions() }) do
-		if reg.Hide then reg:Hide() end
+
+	local padX = 10
+	local panelW = math.max(500, math.floor((parent.GetWidth and parent:GetWidth() or 724) - padX * 2))
+	local panelH = math.max(360, math.floor((parent.GetHeight and parent:GetHeight() or 450)))
+
+	local function ClampLine(fs, maxW)
+		if not fs then return end
+		if fs.SetWidth then fs:SetWidth(math.max(80, math.floor(maxW or 200))) end
+		if fs.SetHeight then fs:SetHeight(15) end
+		if fs.SetJustifyH then fs:SetJustifyH("LEFT") end
+		if fs.SetWordWrap then pcall(fs.SetWordWrap, fs, false) end
+		if fs.SetMaxLines then pcall(fs.SetMaxLines, fs, 1) end
 	end
 
 	local qState = self:GetLiveQuestLogState()
 	local qlCol = (qState.activeCount >= 39) and "|cffff5555" or ((qState.activeCount >= 35) and "|cfffbbf24" or "|cff4ade80")
 	local header = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	header:SetPoint("TOPLEFT", 12, -10)
+	header:SetPoint("TOPLEFT", padX, -8)
 	header:SetText(string.format("|cff00ccff1-60 WoW-Pro Leveling- & Berufe-Guides|r %s[QL: %d/%d]|r |cff888888(Vorkompiliert)|r", qlCol, qState.activeCount or 0, MAX_ACTIVE_QUESTS))
+	ClampLine(header, panelW)
 
-	-- Sub-view tabs + Guide Route Launch/Stop controls
-	local tabGuide = UI:CreateButton(parent, "1-60 WoW-Pro Guide", 148, 24, self.subView == "guide" and "primary" or "default")
-	tabGuide:SetPoint("TOPLEFT", 12, -36)
-	tabGuide:SetScript("OnClick", function() self.subView = "guide"; self:RenderPanel(parent) end)
-
-	local tabDump = UI:CreateButton(parent, "DataDump & Sync", 136, 24, self.subView == "datadump" and "primary" or "default")
-	tabDump:SetPoint("LEFT", tabGuide, "RIGHT", 6, 0)
-	tabDump:SetScript("OnClick", function() self.subView = "datadump"; self:RenderPanel(parent) end)
-
+	-- Top Row: Sub-view tabs + Prominent "Als aktuelle Reise starten" CTA + Tracker HUD + Import/Export
 	local isRouteActive = (self.activeGuideRoute and self.activeGuideRoute.active) == true
-	local btnGuideRoute = UI:CreateButton(parent,
-		isRouteActive and "Guide-Route stoppen" or "Als Route starten",
-		154, 24, isRouteActive and "default" or "primary")
-	btnGuideRoute:SetPoint("LEFT", tabDump, "RIGHT", 8, 0)
-	btnGuideRoute:SetScript("OnClick", function()
-		if self.activeGuideRoute and self.activeGuideRoute.active then
-			self:StopGuideRoute()
-		else
-			self:StartGuideRoute()
+	local topBtns = {
+		{ label = "1-60 Guide", w = 94, primary = (self.subView == "guide"), fn = function()
+			self.subView = "guide"; self:RenderPanel(parent)
+		end },
+		{ label = "DataDump", w = 86, primary = (self.subView == "datadump"), fn = function()
+			self.subView = "datadump"; self:RenderPanel(parent)
+		end },
+		{ label = isRouteActive and "Aktive Reise stoppen" or "Als aktuelle Reise starten", w = 186, primary = not isRouteActive, fn = function()
+			if self.activeGuideRoute and self.activeGuideRoute.active then
+				self:StopGuideRoute()
+			else
+				self:SetAsCurrentJourney()
+			end
+		end },
+		{ label = "Tracker HUD", w = 90, primary = (self.guideTrackerFrame and self.guideTrackerFrame:IsShown()) == true, fn = function()
+			if self.guideTrackerFrame and self.guideTrackerFrame:IsShown() then
+				self.guideTrackerFrame:Hide()
+				self:RenderPanel(parent)
+			elseif self.activeGuideRoute and self.activeGuideRoute.active then
+				self:RefreshGuideTrackerHUD(true)
+				self:RenderPanel(parent)
+			else
+				self:SetAsCurrentJourney()
+			end
+		end },
+		{ label = "Import", w = 60, primary = false, fn = function() self:OpenWoWProModal(false) end },
+		{ label = "Export", w = 60, primary = false, fn = function() self:OpenWoWProModal(true) end },
+	}
+	local tx, y = padX, -32
+	for _, tb in ipairs(topBtns) do
+		if tx > padX and (tx + tb.w) > (padX + panelW) then
+			tx = padX
+			y = y - 26
 		end
-	end)
-
-	local btnTracker = UI:CreateButton(parent, "Tracker HUD", 96, 24,
-		(self.guideTrackerFrame and self.guideTrackerFrame:IsShown()) and "primary" or "default")
-	btnTracker:SetPoint("LEFT", btnGuideRoute, "RIGHT", 5, 0)
-	btnTracker:SetScript("OnClick", function()
-		if self.guideTrackerFrame and self.guideTrackerFrame:IsShown() then
-			self.guideTrackerFrame:Hide()
-			self:RenderPanel(parent)
-		elseif self.activeGuideRoute and self.activeGuideRoute.active then
-			self:RefreshGuideTrackerHUD(true)
-			self:RenderPanel(parent)
-		else
-			self:StartGuideRoute()
-		end
-	end)
+		local b = UI:CreateButton(parent, tb.label, tb.w, 23, tb.fn, tb.primary)
+		b:SetPoint("TOPLEFT", parent, "TOPLEFT", tx, y)
+		tx = tx + tb.w + 5
+	end
+	y = y - 28
 
 	if self.subView == "datadump" then
-		self:RenderDataDumpSubPanel(parent)
+		self:RenderDataDumpSubPanel(parent, y)
 		return
 	end
 
-	-- Filter / Profile Selectors Row
-	local y = -68
-	local btnStart = UI:CreateButton(parent, "Start: " .. (START_LABELS[self.selectedStart] or self.selectedStart), 185, 22, "default")
-	btnStart:SetPoint("TOPLEFT", 12, y)
-	btnStart:SetScript("OnClick", function()
-		self.customWoWProSteps = nil
-		self.selectedStart = CycleValue(START_KEYS, self.selectedStart)
-		self:RenderPanel(parent)
-	end)
+	-- Active Journey Status Banner
+	local activeSummary = self:GetActiveGuideSummary()
+	if activeSummary and activeSummary.active and activeSummary.currentStep then
+		local curS = activeSummary.currentStep
+		local jb = UI:CreateCard(parent, panelW, 40)
+		jb:SetPoint("TOPLEFT", parent, "TOPLEFT", padX, y)
+		local jl1 = UI:CreateLabel(jb, string.format("|cff4ade80Aktive Reise:|r Schritt %d/%d — |cffffffff%s|r",
+			activeSummary.currentIdx, activeSummary.totalSteps, tostring(curS.t or "")), 1, 1, 1, "GameFontHighlightSmall")
+		jl1:SetPoint("TOPLEFT", jb, "TOPLEFT", 8, -5)
+		ClampLine(jl1, panelW - 210)
+		local jl2 = UI:CreateLabel(jb, string.format("Auto-Navigation aktiv · %s%s",
+			tostring(curS.z or "Azeroth"),
+			(curS.npc and curS.npc ~= "") and (" · NPC: " .. tostring(curS.npc)) or ""), 0.72, 0.84, 0.96, "GameFontHighlightSmall")
+		jl2:SetPoint("TOPLEFT", jb, "TOPLEFT", 8, -21)
+		ClampLine(jl2, panelW - 210)
 
-	local btnClass = UI:CreateButton(parent, "Klasse: " .. tostring(self.selectedClass), 120, 22, "default")
-	btnClass:SetPoint("LEFT", btnStart, "RIGHT", 5, 0)
-	btnClass:SetScript("OnClick", function()
-		self.customWoWProSteps = nil
-		self.selectedClass = CycleValue(CLASS_LIST, self.selectedClass)
-		self:RenderPanel(parent)
-	end)
+		local nextBtn = UI:CreateButton(jb, "Erledigt -> Weiter", 126, 22, function()
+			self:CompleteCurrentGuideStep()
+		end, true)
+		nextBtn:SetPoint("RIGHT", jb, "RIGHT", -68, 0)
 
-	local btnP1 = UI:CreateButton(parent, "Beruf 1: " .. (PROF_DE[self.selectedProf1] or self.selectedProf1), 145, 22, "default")
-	btnP1:SetPoint("LEFT", btnClass, "RIGHT", 5, 0)
-	btnP1:SetScript("OnClick", function()
-		self.customWoWProSteps = nil
-		self.selectedProf1 = CycleValue(PROF_LIST, self.selectedProf1)
-		self:RenderPanel(parent)
-	end)
+		local stopBtn = UI:CreateButton(jb, "Stopp", 56, 22, function()
+			self:StopGuideRoute()
+		end, false)
+		stopBtn:SetPoint("RIGHT", jb, "RIGHT", -6, 0)
+		y = y - 44
+	end
 
-	local btnP2 = UI:CreateButton(parent, "Beruf 2: " .. (PROF_DE[self.selectedProf2] or self.selectedProf2), 145, 22, "default")
-	btnP2:SetPoint("LEFT", btnP1, "RIGHT", 5, 0)
-	btnP2:SetScript("OnClick", function()
-		self.customWoWProSteps = nil
-		self.selectedProf2 = CycleValue(PROF_LIST, self.selectedProf2)
-		self:RenderPanel(parent)
-	end)
+	-- Filter / Profile Selectors Row (auto-wrapped)
+	local filterDefs = {
+		{ label = "Start: " .. (START_LABELS[self.selectedStart] or self.selectedStart), w = 180, fn = function()
+			self.customWoWProSteps = nil
+			self.selectedStart = CycleValue(START_KEYS, self.selectedStart)
+			self:RenderPanel(parent)
+		end },
+		{ label = "Klasse: " .. tostring(self.selectedClass), w = 118, fn = function()
+			self.customWoWProSteps = nil
+			self.selectedClass = CycleValue(CLASS_LIST, self.selectedClass)
+			self:RenderPanel(parent)
+		end },
+		{ label = "Beruf 1: " .. (PROF_DE[self.selectedProf1] or self.selectedProf1), w = 142, fn = function()
+			self.customWoWProSteps = nil
+			self.selectedProf1 = CycleValue(PROF_LIST, self.selectedProf1)
+			self:RenderPanel(parent)
+		end },
+		{ label = "Beruf 2: " .. (PROF_DE[self.selectedProf2] or self.selectedProf2), w = 142, fn = function()
+			self.customWoWProSteps = nil
+			self.selectedProf2 = CycleValue(PROF_LIST, self.selectedProf2)
+			self:RenderPanel(parent)
+		end },
+	}
+	local fx = padX
+	for _, fd in ipairs(filterDefs) do
+		if fx > padX and (fx + fd.w) > (padX + panelW) then
+			fx = padX
+			y = y - 25
+		end
+		local b = UI:CreateButton(parent, fd.label, fd.w, 21, fd.fn, false)
+		b:SetPoint("TOPLEFT", parent, "TOPLEFT", fx, y)
+		fx = fx + fd.w + 5
+	end
+	y = y - 26
 
-	-- Feature Toggle Row: [Sekundär 300] [Schlafsack] [AH-Boosts] [Attunements & Keys]
-	y = y - 28
-	local btnSec = UI:CreateButton(parent, (self.includeSecondary and "[X] " or "[ ] ") .. "Sekundär 300", 132, 22, self.includeSecondary and "primary" or "default")
-	btnSec:SetPoint("TOPLEFT", 12, y)
-	btnSec:SetScript("OnClick", function() self.includeSecondary = not self.includeSecondary; self:RenderPanel(parent) end)
-
-	local btnSB = UI:CreateButton(parent, (self.includeSleepingBag and "[X] " or "[ ] ") .. "Schlafsack (+3%)", 142, 22, self.includeSleepingBag and "primary" or "default")
-	btnSB:SetPoint("LEFT", btnSec, "RIGHT", 5, 0)
-	btnSB:SetScript("OnClick", function() self.includeSleepingBag = not self.includeSleepingBag; self:RenderPanel(parent) end)
-
-	local btnAH = UI:CreateButton(parent, (self.includeAH and "[X] " or "[ ] ") .. "AH-Boosts", 112, 22, self.includeAH and "primary" or "default")
-	btnAH:SetPoint("LEFT", btnSB, "RIGHT", 5, 0)
-	btnAH:SetScript("OnClick", function() self.includeAH = not self.includeAH; self:RenderPanel(parent) end)
-
-	local btnAtt = UI:CreateButton(parent, (self.includeAttunements and "[X] " or "[ ] ") .. "Attunements & Keys", 162, 22, self.includeAttunements and "primary" or "default")
-	btnAtt:SetPoint("LEFT", btnAH, "RIGHT", 5, 0)
-	btnAtt:SetScript("OnClick", function() self.includeAttunements = not self.includeAttunements; self:RenderPanel(parent) end)
+	-- Feature Toggle Row (auto-wrapped)
+	local toggleDefs = {
+		{ label = (self.includeSecondary and "[X] " or "[ ] ") .. "Sekundär 300", w = 120, primary = self.includeSecondary, fn = function()
+			self.includeSecondary = not self.includeSecondary; self:RenderPanel(parent)
+		end },
+		{ label = (self.includeSleepingBag and "[X] " or "[ ] ") .. "Schlafsack (+3%)", w = 132, primary = self.includeSleepingBag, fn = function()
+			self.includeSleepingBag = not self.includeSleepingBag; self:RenderPanel(parent)
+		end },
+		{ label = (self.includeAH and "[X] " or "[ ] ") .. "AH-Boosts", w = 98, primary = self.includeAH, fn = function()
+			self.includeAH = not self.includeAH; self:RenderPanel(parent)
+		end },
+		{ label = (self.includeAttunements and "[X] " or "[ ] ") .. "Attunements", w = 112, primary = self.includeAttunements, fn = function()
+			self.includeAttunements = not self.includeAttunements; self:RenderPanel(parent)
+		end },
+		{ label = (self.hideCompletedSteps and "[X] " or "[ ] ") .. "Erledigte ausblenden", w = 146, primary = self.hideCompletedSteps == true, fn = function()
+			self.hideCompletedSteps = not self.hideCompletedSteps; self:RenderPanel(parent)
+		end },
+	}
+	local gx = padX
+	for _, td in ipairs(toggleDefs) do
+		if gx > padX and (gx + td.w) > (padX + panelW) then
+			gx = padX
+			y = y - 24
+		end
+		local b = UI:CreateButton(parent, td.label, td.w, 21, td.fn, td.primary == true)
+		b:SetPoint("TOPLEFT", parent, "TOPLEFT", gx, y)
+		gx = gx + td.w + 5
+	end
+	y = y - 26
 
 	local steps, checkpoints = self:BuildActiveGuideSteps()
 	steps = steps or {}
 	checkpoints = checkpoints or {}
 
-	-- Jumpable Checkpoints Row!
-	y = y - 28
+	-- Jumpable Checkpoints Row (auto-wrapped)
 	local cpLbl = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	cpLbl:SetPoint("TOPLEFT", 12, y - 4)
+	cpLbl:SetPoint("TOPLEFT", padX, y - 4)
 	cpLbl:SetText("|cffffd100Checkpoints:|r")
 
-	local prevBtn = nil
+	local cpX = padX + 76
 	local cpMinLvl = 1
 	for _, cp in ipairs(checkpoints) do
 		local isAct = (self.activeCheckpoint == cp.id)
 		if isAct then cpMinLvl = cp.lvl or 1 end
-		local b = UI:CreateButton(parent, string.format("CP%d (%d)", cp.id, cp.lvl or 1), 66, 20, isAct and "primary" or "default")
-		if not prevBtn then
-			b:SetPoint("LEFT", cpLbl, "RIGHT", 8, 0)
-		else
-			b:SetPoint("LEFT", prevBtn, "RIGHT", 4, 0)
+		local bw = 64
+		if cpX > padX and (cpX + bw) > (padX + panelW) then
+			cpX = padX
+			y = y - 22
 		end
-		b:SetScript("OnClick", function()
-			self.activeCheckpoint = cp.id
-			cdb.savedCheckpoint = cp.id
+		local cpRef = cp
+		local b = UI:CreateButton(parent, string.format("CP%d (%d)", cpRef.id, cpRef.lvl or 1), bw, 19, function()
+			self.activeCheckpoint = cpRef.id
+			cdb.savedCheckpoint = cpRef.id
 			self:RenderPanel(parent)
-		end)
-		prevBtn = b
+		end, isAct)
+		b:SetPoint("TOPLEFT", parent, "TOPLEFT", cpX, y)
+		cpX = cpX + bw + 4
+	end
+	y = y - 25
+
+	-- Responsive ScrollFrame via UIFramework
+	local scrollH = math.max(150, math.floor(panelH - math.abs(y) - 8))
+	local sf = UI:CreateScrollFrame(parent, "PluribusComputeGuideScroll", panelW, scrollH)
+	sf:SetPoint("TOPLEFT", parent, "TOPLEFT", padX, y)
+	local content = sf.content
+	local rowW = math.max(260, panelW - 26)
+	local textW = math.max(120, rowW - 148)
+
+	local activeStepKey = (activeSummary and activeSummary.currentStep) and StepStorageKey(activeSummary.currentStep) or nil
+	local pageLimit = tonumber(self.stepPageLimit) or 60
+
+	local cy = -2
+	local shown = 0
+	local totalVisible = 0
+	for _, st in ipairs(steps) do
+		if (tonumber(st.lvl) or 1) >= cpMinLvl or self.customWoWProSteps then
+			local done = IsStepDone(st, cdb, qState)
+			if not (self.hideCompletedSteps and done and st.k ~= "checkpoint") then
+				totalVisible = totalVisible + 1
+				if shown < pageLimit then
+					shown = shown + 1
+					local stRef = st
+					local isActiveStep = (activeStepKey ~= nil and st.k ~= "checkpoint" and StepStorageKey(st) == activeStepKey)
+					local rowH = (st.k == "checkpoint") and 28 or 42
+					local row = CreateFrame("Frame", nil, content, BackdropTemplateMixin and "BackdropTemplate" or nil)
+					row:SetSize(rowW, rowH)
+					row:SetPoint("TOPLEFT", content, "TOPLEFT", 2, cy)
+					if UI and UI.ApplyBackdrop then
+						if isActiveStep then
+							UI:ApplyBackdrop(row, 0.08, 0.16, 0.26, 0.96, 0.22, 0.72, 0.98, 0.96)
+						elseif st.k == "checkpoint" then
+							UI:ApplyBackdrop(row, 0.08, 0.15, 0.24, 0.94, 0.22, 0.62, 0.85, 0.85)
+						else
+							UI:ApplyBackdrop(row, 0.07, 0.10, 0.16, 0.88, 0.18, 0.26, 0.38, 0.70)
+						end
+					end
+
+					local badgeColor, badgeText = GetStepBadge(st)
+					local txt = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+					txt:SetPoint("TOPLEFT", row, "TOPLEFT", 8, -5)
+					ClampLine(txt, textW)
+					local activeTag = isActiveStep and "|cff00ccff> |r" or ""
+					local prefix = done and "|cff666666[OK] " or (badgeColor .. "[" .. badgeText .. " L" .. tostring(st.lvl or 1) .. "]|r ")
+					txt:SetText(activeTag .. prefix .. tostring(st.t or "Schritt"))
+
+					if st.k ~= "checkpoint" then
+						local sub = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+						sub:SetPoint("TOPLEFT", row, "TOPLEFT", 8, -22)
+						ClampLine(sub, textW)
+						local meta = {}
+						if st.npc and st.npc ~= "" then table.insert(meta, "|cff4ade80NPC: " .. tostring(st.npc) .. "|r") end
+						if st.spell and st.spell ~= "" then table.insert(meta, "|cffff99ddZauber: " .. tostring(st.spell) .. "|r") end
+						if st.unlock and st.unlock ~= "" then table.insert(meta, "|cff38bdf8Freischaltung: " .. tostring(st.unlock) .. "|r") end
+						if st.z and st.z ~= "" then table.insert(meta, string.format("%s (%.1f, %.1f)", st.z, tonumber(st.x) or 50, tonumber(st.y) or 50)) end
+						local qlVal = tonumber(st._plannedQL or st.ql)
+						if qlVal and (st.act == "A" or st.act == "C" or st.act == "T") then
+							table.insert(meta, string.format("QL:%d/%d", qlVal, MAX_ACTIVE_QUESTS))
+						end
+						if st.eta then table.insert(meta, string.format("~%.1f Min", tonumber(st.eta) or 0)) end
+						if st.saveMin then table.insert(meta, string.format("AH spart ~%dm", tonumber(st.saveMin) or 0)) end
+						if st.dr and tonumber(st.dr) < 0.99 then table.insert(meta, string.format("Drop %d%%", math.floor(tonumber(st.dr) * 100))) end
+						if st.note and st.note ~= "" then table.insert(meta, tostring(st.note)) end
+						sub:SetText(table.concat(meta, " · "))
+
+						local doneBtn = UI:CreateButton(row, done and "OK" or "Fertig", 46, 22, function()
+							local key = StepStorageKey(stRef)
+							cdb.completedSteps[key] = not done
+							if isActiveStep and not done then
+								self:CompleteCurrentGuideStep()
+							else
+								self:RefreshGuideTrackerHUD()
+								self:RenderPanel(parent)
+							end
+						end, not done)
+						doneBtn:SetPoint("RIGHT", row, "RIGHT", -84, 0)
+
+						local navBtn = UI:CreateButton(row, isActiveStep and "Aktiv" or "Ab hier", 72, 22, function()
+							self:SetAsCurrentJourney(stRef)
+						end, true)
+						navBtn:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+					else
+						local setCpBtn = UI:CreateButton(row, "Checkpoint", 84, 20, function()
+							self.activeCheckpoint = stRef.cp or 1
+							cdb.savedCheckpoint = self.activeCheckpoint
+							PluribusHive:Print("|cff00ffffCheckpoint gespeichert:|r " .. tostring(stRef.t))
+							self:RenderPanel(parent)
+						end, false)
+						setCpBtn:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+					end
+
+					cy = cy - (rowH + 4)
+				end
+			end
+		end
 	end
 
-	-- Scroll list of filtered steps from activeCheckpoint onwards
-	local sf = CreateFrame("ScrollFrame", nil, parent, "UIPanelScrollFrameTemplate")
-	sf:SetPoint("TOPLEFT", 10, y - 28)
-	sf:SetPoint("BOTTOMRIGHT", -30, 10)
-
-	local content = CreateFrame("Frame", nil, sf)
-	content:SetWidth(math.max(540, (parent:GetWidth() or 620) - 48))
-	sf:SetScrollChild(content)
-
-	local activeSummary = self:GetActiveGuideSummary()
-	local activeStepKey = (activeSummary and activeSummary.currentStep) and StepStorageKey(activeSummary.currentStep) or nil
-
-	local cy = -4
-	local shown = 0
-	for idx, st in ipairs(steps) do
-		if (tonumber(st.lvl) or 1) >= cpMinLvl or self.customWoWProSteps then
-			shown = shown + 1
-			local done = IsStepDone(st, cdb, qState)
-			local isActiveStep = (activeStepKey ~= nil and st.k ~= "checkpoint" and StepStorageKey(st) == activeStepKey)
-			local row = CreateFrame("Frame", nil, content, BackdropTemplateMixin and "BackdropTemplate" or nil)
-			row:SetPoint("TOPLEFT", 2, cy)
-			row:SetPoint("TOPRIGHT", -2, cy)
-			row:SetHeight(st.k == "checkpoint" and 28 or 42)
-			if UI and UI.ApplyBackdrop then
-				if isActiveStep then
-					UI:ApplyBackdrop(row, 0.08, 0.16, 0.26, 0.96, 0.22, 0.72, 0.98, 0.96)
-				elseif st.k == "checkpoint" then
-					UI:ApplyBackdrop(row, 0.08, 0.15, 0.24, 0.94, 0.22, 0.62, 0.85, 0.85)
-				else
-					UI:ApplyBackdrop(row, 0.07, 0.10, 0.16, 0.88, 0.18, 0.26, 0.38, 0.70)
-				end
-			end
-
-			local badgeColor, badgeText = GetStepBadge(st)
-
-			local txt = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-			txt:SetPoint("TOPLEFT", 8, -5)
-			txt:SetPoint("TOPRIGHT", -142, -5)
-			txt:SetJustifyH("LEFT")
-			local activeTag = isActiveStep and "|cff00ccff> |r" or ""
-			local prefix = done and "|cff666666[✓] " or (badgeColor .. "[" .. badgeText .. " L" .. tostring(st.lvl or 1) .. "]|r ")
-			txt:SetText(activeTag .. prefix .. tostring(st.t or "Schritt"))
-
-			if st.k ~= "checkpoint" then
-				local sub = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-				sub:SetPoint("BOTTOMLEFT", 8, 4)
-				sub:SetPoint("BOTTOMRIGHT", -142, 4)
-				sub:SetJustifyH("LEFT")
-				local meta = {}
-				if st.npc and st.npc ~= "" then table.insert(meta, "|cff4ade80NPC: " .. tostring(st.npc) .. "|r") end
-				if st.spell and st.spell ~= "" then table.insert(meta, "|cffff99ddZauber: " .. tostring(st.spell) .. "|r") end
-				if st.unlock and st.unlock ~= "" then table.insert(meta, "|cff38bdf8Freischaltung: " .. tostring(st.unlock) .. "|r") end
-				if st.z and st.z ~= "" then table.insert(meta, string.format("%s (%.1f, %.1f)", st.z, tonumber(st.x) or 50, tonumber(st.y) or 50)) end
-				local qlVal = tonumber(st._plannedQL or st.ql)
-				if qlVal and (st.act == "A" or st.act == "C" or st.act == "T") then
-					table.insert(meta, string.format("QL:%d/%d", qlVal, MAX_ACTIVE_QUESTS))
-				end
-				if st.eta then table.insert(meta, string.format("~%.1f Min", tonumber(st.eta) or 0)) end
-				if st.saveMin then table.insert(meta, string.format("AH spart ~%dm", tonumber(st.saveMin) or 0)) end
-				if st.dr and tonumber(st.dr) < 0.99 then table.insert(meta, string.format("Drop %d%%", math.floor(tonumber(st.dr) * 100))) end
-				if st.note and st.note ~= "" then table.insert(meta, tostring(st.note)) end
-				sub:SetText(table.concat(meta, " · "))
-
-				local doneBtn = UI:CreateButton(row, done and "✓" or "OK", 38, 22, done and "default" or "primary")
-				doneBtn:SetPoint("RIGHT", -86, 0)
-				doneBtn:SetScript("OnClick", function()
-					local key = StepStorageKey(st)
-					cdb.completedSteps[key] = not done
-					if isActiveStep and not done then
-						self:CompleteCurrentGuideStep()
-					else
-						self:RefreshGuideTrackerHUD()
-						self:RenderPanel(parent)
-					end
-				end)
-
-				local navBtn = UI:CreateButton(row, isActiveStep and "Aktiv" or "Ab hier", 74, 22, "primary")
-				navBtn:SetPoint("RIGHT", -6, 0)
-				navBtn:SetScript("OnClick", function()
-					self:StartGuideRoute(st)
-				end)
-			else
-				local setCpBtn = UI:CreateButton(row, "Checkpoint", 84, 20, "default")
-				setCpBtn:SetPoint("RIGHT", -6, 0)
-				setCpBtn:SetScript("OnClick", function()
-					self.activeCheckpoint = st.cp or 1
-					cdb.savedCheckpoint = self.activeCheckpoint
-					PluribusHive:Print("|cff00ffffCheckpoint gespeichert:|r " .. tostring(st.t))
-				end)
-			end
-
-			cy = cy - (st.k == "checkpoint" and 32 or 46)
-		end
+	if totalVisible > shown then
+		local moreBtn = UI:CreateButton(content, string.format("+60 weitere Schritte laden (%d/%d)", shown, totalVisible), 260, 24, function()
+			self.stepPageLimit = pageLimit + 60
+			self:RenderPanel(parent)
+		end, true)
+		moreBtn:SetPoint("TOPLEFT", content, "TOPLEFT", 2, cy - 4)
+		cy = cy - 34
 	end
 
 	if shown == 0 then
 		local empty = content:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 		empty:SetPoint("TOPLEFT", 12, -16)
+		empty:SetWidth(math.max(220, rowW - 24))
 		empty:SetText("|cffffcc00Keine vorkompilierten Guides gefunden.|r Bitte 'PluribusDB' aktivieren oder via Python erzeugen (--guides-only).")
 	end
-	content:SetHeight(math.max(200, math.abs(cy) + 20))
+	content:SetHeight(math.max(200, math.abs(cy) + 16))
 end
 
-function PluribusHiveCompute:RenderDataDumpSubPanel(parent)
+function PluribusHiveCompute:RenderDataDumpSubPanel(parent, startY)
 	local UI = PluribusUIFramework
 	local DD = _G.PluribusHiveDataDump
 	if not DD then return end
@@ -1473,8 +1625,8 @@ function PluribusHiveCompute:RenderDataDumpSubPanel(parent)
 	local st = DD:GetStats()
 
 	local box = CreateFrame("Frame", nil, parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-	box:SetPoint("TOPLEFT", 12, -72)
-	box:SetPoint("BOTTOMRIGHT", -12, 12)
+	box:SetPoint("TOPLEFT", 10, startY or -70)
+	box:SetPoint("BOTTOMRIGHT", -10, 10)
 	if UI and UI.ApplyBackdrop then
 		UI:ApplyBackdrop(box, 0.06, 0.09, 0.15, 0.92, 0.20, 0.30, 0.44, 0.85)
 	end
@@ -1494,21 +1646,22 @@ function PluribusHiveCompute:RenderDataDumpSubPanel(parent)
 	))
 
 	local y = -168
-	local btnCollect = UI:CreateButton(box, (dd.autoCollect and "[X] " or "[ ] ") .. "Automatisch mitschreiben", 210, 26, dd.autoCollect and "primary" or "default")
+	local btnCollect = UI:CreateButton(box, (dd.autoCollect and "[X] " or "[ ] ") .. "Automatisch mitschreiben", 210, 26, function()
+		dd.autoCollect = not dd.autoCollect; self:RenderPanel(parent)
+	end, dd.autoCollect == true)
 	btnCollect:SetPoint("TOPLEFT", 14, y)
-	btnCollect:SetScript("OnClick", function() dd.autoCollect = not dd.autoCollect; self:RenderPanel(parent) end)
 
-	local btnAutoSync = UI:CreateButton(box, (dd.autoSync and "[X] " or "[ ] ") .. "Auto-Sync (Gilde/Gruppe)", 210, 26, dd.autoSync and "primary" or "default")
+	local btnAutoSync = UI:CreateButton(box, (dd.autoSync and "[X] " or "[ ] ") .. "Auto-Sync (Gilde/Gruppe)", 210, 26, function()
+		dd.autoSync = not dd.autoSync; self:RenderPanel(parent)
+	end, dd.autoSync == true)
 	btnAutoSync:SetPoint("LEFT", btnCollect, "RIGHT", 10, 0)
-	btnAutoSync:SetScript("OnClick", function() dd.autoSync = not dd.autoSync; self:RenderPanel(parent) end)
 
 	y = y - 38
-	local btnSyncNow = UI:CreateButton(box, "Jetzt mit Clients synchronisieren", 225, 28, "primary")
-	btnSyncNow:SetPoint("TOPLEFT", 14, y)
-	btnSyncNow:SetScript("OnClick", function()
+	local btnSyncNow = UI:CreateButton(box, "Jetzt mit Clients synchronisieren", 225, 28, function()
 		DD:RequestPeerSync()
 		self:RenderPanel(parent)
-	end)
+	end, true)
+	btnSyncNow:SetPoint("TOPLEFT", 14, y)
 end
 
 function PluribusHiveCompute:Initialize()
@@ -1518,7 +1671,16 @@ function PluribusHiveCompute:Initialize()
 
 	if not self._eventFrame then
 		local ef = CreateFrame("Frame")
-		for _, ev in ipairs({ "QUEST_TURNED_IN", "QUEST_ACCEPTED", "QUEST_LOG_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD" }) do
+		for _, ev in ipairs({
+			"QUEST_TURNED_IN",
+			"QUEST_ACCEPTED",
+			"QUEST_LOG_UPDATE",
+			"BAG_UPDATE_DELAYED",
+			"SKILL_LINES_CHANGED",
+			"PLAYER_LEVEL_UP",
+			"ZONE_CHANGED_NEW_AREA",
+			"PLAYER_ENTERING_WORLD",
+		}) do
 			pcall(ef.RegisterEvent, ef, ev)
 		end
 		ef:SetScript("OnEvent", function(_, event)
@@ -1551,6 +1713,14 @@ function PluribusHiveCompute:Initialize()
 					PluribusHiveCompute:CheckAutoAdvance()
 				end
 			end
+		end)
+		local proxAccum = 0
+		ef:SetScript("OnUpdate", function(_, elapsed)
+			if not PluribusHiveCompute.activeGuideRoute or not PluribusHiveCompute.activeGuideRoute.active then return end
+			proxAccum = proxAccum + (elapsed or 0)
+			if proxAccum < 1.0 then return end
+			proxAccum = 0
+			PluribusHiveCompute:CheckProximityArrival()
 		end)
 		self._eventFrame = ef
 	end

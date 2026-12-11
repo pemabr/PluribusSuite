@@ -534,10 +534,13 @@ function PluribusHiveProfessions:UpdateNativeTradeSkillProfits()
 			local bar = CreateFrame("Frame", nil, detailParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
 			bar:SetSize(296, 26)
 			bar:SetPoint("TOPLEFT", detailParent, "TOPLEFT", 4, -2)
+			bar:SetFrameLevel((detailParent:GetFrameLevel() or 5) + 25)
 			UI:ApplyBackdrop(bar, 0.06, 0.09, 0.15, 0.94, 0.22, 0.56, 0.84, 0.85)
 
 			local lbl = UI:CreateLabel(bar, "", 0.88, 0.94, 1.0, "GameFontHighlightSmall")
 			lbl:SetPoint("LEFT", bar, "LEFT", 6, 0)
+			lbl:SetWidth(174)
+			if lbl.SetWordWrap then lbl:SetWordWrap(false) end
 			bar.lbl = lbl
 
 			local addShopBtn = UI:CreateButton(bar, L("PROF_ADD_TODO"), 56, 20, function()
@@ -566,6 +569,7 @@ function PluribusHiveProfessions:UpdateNativeTradeSkillProfits()
 
 		local bar = detailParent._plbProfitBar
 		if bar then
+			bar:SetFrameLevel((detailParent:GetFrameLevel() or 5) + 25)
 			if selInfo then
 				bar._selInfo = selInfo
 				local sellTxt = selInfo.sellTotal and PluribusUtils:FormatGold(selInfo.sellTotal) or "?"
@@ -586,6 +590,10 @@ function PluribusHiveProfessions:HookTradeSkillProfitDisplay()
 		self.tradeHooksInstalled = true
 		pcall(hooksecurefunc, "TradeSkillFrame_Update", function()
 			PluribusHiveProfessions:UpdateNativeTradeSkillProfits()
+			local st = _G.TradeSkillFrame and profHostState and profHostState[_G.TradeSkillFrame]
+			if st and st.pager and st.pager.overlay and st.pager.overlay:IsShown() then
+				st.pager:RaiseOverlay()
+			end
 		end)
 	end
 end
@@ -2303,17 +2311,19 @@ function PluribusHiveProfessions:AttachToSkillWindow(hostFrame, key)
 	profHostState[hostFrame] = st
 
 	local UI = _G.PluribusUIFramework
+	local isModernProf = (hostFrame == _G.ProfessionsFrame)
 	local pager = UI:GetOrCreateHostPager(hostFrame, "prof_" .. tostring(key or "main"), {
 		preferredY = -66,
 		minYOffset = -56,
 		spacing = 44,
 		tabSize = 34,
 		insetLeft = 14,
-		insetRight = 32,
+		insetRight = isModernProf and 14 or 32,
 		insetTop = 64,
-		insetBottom = 38,
+		insetBottom = isModernProf and 28 or 38,
 	})
 	if not pager then return end
+	st.pager = pager
 
 	local tabs = {}
 	st.profTabs = tabs
@@ -2487,13 +2497,22 @@ function PluribusHiveProfessions:Initialize()
 			PluribusHiveProfessions:UpdateNativeTradeSkillProfits()
 			for _, host in ipairs({ _G.TradeSkillFrame, _G.CraftFrame, _G.ProfessionsFrame }) do
 				local st = host and profHostState[host]
-				if host and host:IsShown() and st and st.profDrawer and st.profDrawer:IsShown() and st.profDrawer.activeMode == "unlearned" then
-					PluribusHiveProfessions:RenderDrawerContent(st.profDrawer, "unlearned")
+				if host and host:IsShown() and st and st.pager then
+					st.pager:RelayoutTabs()
+					if st.pager.overlay and st.pager.overlay:IsShown() then
+						st.pager:RefreshActivePage()
+					end
 				end
 			end
 		elseif event == "TRADE_SKILL_UPDATE" or event == "CRAFT_UPDATE" then
 			PluribusHiveProfessions:ScheduleTradeSkillScan(0.25)
 			PluribusHiveProfessions:UpdateNativeTradeSkillProfits()
+			for _, host in ipairs({ _G.TradeSkillFrame, _G.CraftFrame, _G.ProfessionsFrame }) do
+				local st = host and profHostState[host]
+				if host and host:IsShown() and st and st.pager and st.pager.overlay and st.pager.overlay:IsShown() then
+					st.pager:RaiseOverlay()
+				end
+			end
 		elseif event == "ADDON_LOADED" and (arg1 == "Blizzard_TradeSkillUI" or arg1 == "Blizzard_CraftUI" or arg1 == "Blizzard_Professions") then
 			PluribusHiveProfessions:TryAttachNativeWindows()
 		end

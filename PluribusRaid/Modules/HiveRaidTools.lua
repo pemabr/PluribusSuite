@@ -119,15 +119,17 @@ end
 
 local function GetUnitBuffName(unit, index)
 	local isSec = PluribusUtils and PluribusUtils.IsSecret
-	if C_UnitAuras and C_UnitAuras.GetBuffDataByIndex then
-		local ok, data = pcall(C_UnitAuras.GetBuffDataByIndex, unit, index)
-		if ok and data and data.name and not (isSec and isSec(PluribusUtils, data.name)) then
+	local getBuffData = C_UnitAuras and C_UnitAuras.GetBuffDataByIndex
+	if getBuffData then
+		local data = getBuffData(unit, index)
+		if data and data.name and not (isSec and isSec(PluribusUtils, data.name)) then
 			return data.name
 		end
+		return nil
 	end
 	if UnitBuff then
-		local ok, name = pcall(UnitBuff, unit, index)
-		if ok and name and not (isSec and isSec(PluribusUtils, name)) then
+		local name = UnitBuff(unit, index)
+		if name and not (isSec and isSec(PluribusUtils, name)) then
 			return name
 		end
 	end

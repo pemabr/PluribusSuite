@@ -55,11 +55,13 @@ local function ApplySlotIconTexture(btn, iconTex)
 	local btnName = btn.GetName and btn:GetName() or nil
 	local icon = btn.icon or btn.Icon or (btnName and _G[btnName .. "IconTexture"]) or nil
 	if icon and icon.SetTexture then
-		icon:SetTexture(iconTex)
 		if iconTex then
+			icon:SetTexture(iconTex)
 			icon:SetAlpha(1)
 			icon:Show()
 		else
+			icon:SetTexture(nil)
+			icon:SetAlpha(0)
 			icon:Hide()
 		end
 	end
@@ -1379,6 +1381,8 @@ local QUALITY_BORDER_RGB = {
 local unifiedHiddenBagParent = nil
 local unifiedSlotOverlays = {}
 local unifiedSlotBorders = {}
+local unifiedSlotRenderSig = setmetatable({}, { __mode = "k" })
+local unifiedSlotPosKey = setmetatable({}, { __mode = "k" })
 
 local function GetHiddenBagParent()
 	if not unifiedHiddenBagParent then
@@ -1898,10 +1902,66 @@ function PluribusHiveInventory:ToggleTrashManagerWindow()
 	end
 end
 
-function PluribusHiveInventory:ScheduleUnifiedBagRefresh(includeBank)
+function PluribusHiveInventory:UpdateSingleBagSlotLock(bag, slot)
+	if bag == nil or slot == nil then return false end
+	local updated = false
+	local bagBtn = unifiedSlotButtons[bag] and unifiedSlotButtons[bag][slot]
+	if bagBtn and self.unifiedBagFrame and self.unifiedBagFrame:IsShown() then
+		local _, _, _, _, isLocked = GetContainerSlotItem(bag, slot)
+		if SetItemButtonDesaturated then
+			pcall(SetItemButtonDesaturated, bagBtn, isLocked == true)
+		end
+		updated = true
+	end
+	if self.unifiedBankFrame and self.unifiedBankFrame:IsShown() and unifiedBankSlotButtons and unifiedBankSlotButtons[bag] and unifiedBankSlotButtons[bag][slot] then
+		local bankBtn = unifiedBankSlotButtons[bag][slot]
+		local _, _, _, _, isLocked = GetContainerSlotItem(bag, slot)
+		if SetItemButtonDesaturated then
+			pcall(SetItemButtonDesaturated, bankBtn, isLocked == true)
+		end
+		updated = true
+	end
+	return updated
+end
+
+function PluribusHiveInventory:RefreshVisibleBagCooldowns()
+	if self.unifiedBagFrame and self.unifiedBagFrame:IsShown() then
+		local maxBag = NUM_BAG_SLOTS or 4
+		for bag = 0, maxBag do
+			local rowBtns = unifiedSlotButtons[bag]
+			if rowBtns then
+				for slot, btn in pairs(rowBtns) do
+					if btn and btn:IsShown() then
+						UpdateSlotCooldown(btn, bag, slot)
+					end
+				end
+			end
+		end
+	end
+end
+
+function PluribusHiveInventory:ScheduleUnifiedCooldownRefresh()
+	if self._unifiedCdScheduled then return end
+	if not (self.unifiedBagFrame and self.unifiedBagFrame:IsShown()) then return end
+	self._unifiedCdScheduled = true
+	local function RunCd()
+		PluribusHiveInventory._unifiedCdScheduled = false
+		PluribusHiveInventory:RefreshVisibleBagCooldowns()
+	end
+	if C_Timer and C_Timer.After then
+		C_Timer.After(0.15, RunCd)
+	else
+		RunCd()
+	end
+end
+
+function PluribusHiveInventory:ScheduleUnifiedBagRefresh(includeBank, delay)
 	if includeBank then
 		self._pendingBankRefresh = true
 	end
+	local bagShown = self.unifiedBagFrame and self.unifiedBagFrame:IsShown()
+	local bankShown = includeBank and self.unifiedBankFrame and self.unifiedBankFrame:IsShown()
+	if not bagShown and not bankShown then return end
 	if self._unifiedRefreshScheduled then return end
 	self._unifiedRefreshScheduled = true
 	local function Run()
@@ -1916,7 +1976,7 @@ function PluribusHiveInventory:ScheduleUnifiedBagRefresh(includeBank)
 		end
 	end
 	if C_Timer and C_Timer.After then
-		C_Timer.After(0, Run)
+		C_Timer.After(delay ~= nil and delay or 0.04, Run)
 	else
 		Run()
 	end
@@ -2056,11 +2116,22 @@ function PluribusHiveInventory:RefreshUnifiedBagWindow()
 				local isUpg = false
 				local gearEval = false
 				local isEquippableSlot = meta.equipLoc and meta.equipLoc ~= "" and meta.equipLoc ~= "INVTYPE_BAG"
-				if isEquippableSlot and gj and gj.EvaluateItem and (link or meta.link) then
-					local ev = gj:EvaluateItem(link or meta.link)
-					if ev then
-						gearEval = ev
-						if ev.isUpgrade then isUpg = true end
+				local evalLink = link or meta.link
+				if isEquippableSlot and gj and gj.EvaluateItem and evalLink then
+					if self._gearEvalCacheRev ~= gearRev then
+						self._gearEvalCache = {}
+						self._gearEvalCacheRev = gearRev
+					end
+					self._gearEvalCache = self._gearEvalCache or {}
+					local cachedEv = self._gearEvalCache[evalLink]
+					if cachedEv == nil then
+						local ev = gj:EvaluateItem(evalLink)
+						cachedEv = ev or false
+						self._gearEvalCache[evalLink] = cachedEv
+					end
+					if cachedEv then
+						gearEval = cachedEv
+						if cachedEv.isUpgrade then isUpg = true end
 					end
 				end
 
@@ -2072,7 +2143,7 @@ function PluribusHiveInventory:RefreshUnifiedBagWindow()
 					slot = slot,
 					btn = btn,
 					itemID = itemID,
-					link = link or meta.link,
+					link = evalLink,
 					count = count or 1,
 					isLocked = isLocked == true,
 					itemIcon = itemIcon,
@@ -2092,7 +2163,8 @@ function PluribusHiveInventory:RefreshUnifiedBagWindow()
 			for s, b in pairs(unifiedSlotButtons[bag]) do
 				if s > slots and b then
 					b:Hide()
-					b._plbRenderSig = nil
+					unifiedSlotRenderSig[b] = nil
+					unifiedSlotPosKey[b] = nil
 				end
 			end
 		end
@@ -2128,8 +2200,8 @@ function PluribusHiveInventory:RefreshUnifiedBagWindow()
 				local col = (idx - 1) % cols
 				local row = math.floor((idx - 1) / cols)
 				local posKey = col .. ":" .. row
-				if btn._plbPosKey ~= posKey or not btn:IsShown() then
-					btn._plbPosKey = posKey
+				if unifiedSlotPosKey[btn] ~= posKey or not btn:IsShown() then
+					unifiedSlotPosKey[btn] = posKey
 					btn:ClearAllPoints()
 					btn:SetPoint("TOPLEFT", c, "TOPLEFT", 4 + col * (slotSize + gap), -4 - row * (slotSize + gap))
 					btn:Show()
@@ -2141,8 +2213,8 @@ function PluribusHiveInventory:RefreshUnifiedBagWindow()
 					.. "|" .. tostring(entry.quality or 1) .. "|" .. (entry.isCustomTrash and "1" or "0")
 					.. "|" .. (entry.isUpg and "1" or "0") .. "|" .. (entry.matches and "1" or "0")
 					.. "|" .. tostring(gearRev) .. "|" .. tostring(entry.itemIcon or "")
-				if btn._plbRenderSig ~= sig then
-					btn._plbRenderSig = sig
+				if unifiedSlotRenderSig[btn] ~= sig then
+					unifiedSlotRenderSig[btn] = sig
 					ApplySlotIconTexture(btn, entry.itemIcon)
 					if SetItemButtonCount then
 						pcall(SetItemButtonCount, btn, entry.count or 1)
@@ -2168,13 +2240,13 @@ function PluribusHiveInventory:RefreshUnifiedBagWindow()
 						unifiedUpgDots[btn]:SetShown((not arrowShown) and (entry.isUpg == true))
 					end
 					btn:SetAlpha(entry.matches and 1.0 or 0.16)
+					UpdateSlotCooldown(btn, entry.bag, entry.slot)
 				end
-				UpdateSlotCooldown(btn, entry.bag, entry.slot)
 			else
 				-- Empty real bag slot (droppable for dragging items into empty slots!)
 				local sig = "EMPTY|" .. emptyAlphaKey
-				if btn._plbRenderSig ~= sig then
-					btn._plbRenderSig = sig
+				if unifiedSlotRenderSig[btn] ~= sig then
+					unifiedSlotRenderSig[btn] = sig
 					ApplySlotIconTexture(btn, nil)
 					if SetItemButtonCount then
 						pcall(SetItemButtonCount, btn, 0)
@@ -2207,7 +2279,12 @@ function PluribusHiveInventory:RefreshUnifiedBagWindow()
 		f.trashMgrBtn:SetText(string.format("Trash (%d)", self:GetCustomTrashCount()))
 	end
 	local gold = GetMoney and GetMoney() or 0
-	local dur = self:GetAverageDurabilityPct()
+	local nowT = (GetTime and GetTime()) or 0
+	if self._cachedDurPct == nil or (nowT - (self._cachedDurAt or 0)) > 2.5 then
+		self._cachedDurPct = self:GetAverageDurabilityPct()
+		self._cachedDurAt = nowT
+	end
+	local dur = self._cachedDurPct or 100
 	local durCol = (dur >= 70 and "|cff4ade80") or (dur >= 35 and "|cfffbbf24") or "|cfff87171"
 	f.footer:SetText(string.format("|cfffbbf24%s|r · |cff38bdf8%d/%d frei|r · Wert: |cff4ade80%s|r · Haltb.: %s%d%%|r",
 		PluribusUtils:FormatGold(gold), freeSlots, totalSlots, PluribusUtils:FormatGold(totalVal), durCol, dur))
@@ -3378,9 +3455,13 @@ function PluribusHiveInventory:Initialize()
 	local f = CreateFrame("Frame")
 	for _, ev in ipairs({
 		"PLAYER_ENTERING_WORLD",
+		"BAG_UPDATE",
 		"BAG_UPDATE_DELAYED",
 		"ITEM_LOCK_CHANGED",
 		"BAG_UPDATE_COOLDOWN",
+		"GET_ITEM_INFO_RECEIVED",
+		"UPDATE_INVENTORY_DURABILITY",
+		"PLAYER_EQUIPMENT_CHANGED",
 		"PLAYER_REGEN_ENABLED",
 		"BANKFRAME_OPENED",
 		"BANKFRAME_CLOSED",
@@ -3459,7 +3540,7 @@ function PluribusHiveInventory:Initialize()
 		PluribusHiveInventory:CloseUnifiedGuildBankWindow()
 	end
 
-	f:SetScript("OnEvent", function(_, event, arg1)
+	f:SetScript("OnEvent", function(_, event, arg1, arg2)
 		if event == "PLAYER_ENTERING_WORLD" then
 			PluribusHiveInventory:PruneDuplicateCharacters()
 			PluribusHiveInventory:ScanBags()
@@ -3472,15 +3553,33 @@ function PluribusHiveInventory:Initialize()
 					PluribusHiveInventory:BroadcastBank()
 				end)
 			end
+		elseif event == "BAG_UPDATE" then
+			local isBankBag = arg1 ~= nil and (arg1 == (BANK_CONTAINER or -1) or arg1 > (NUM_BAG_SLOTS or 4))
+			PluribusHiveInventory:ScheduleUnifiedBagRefresh(isBankBag, 0.04)
 		elseif event == "BAG_UPDATE_DELAYED" or event == "PLAYER_MONEY" then
-			PluribusHiveInventory:AttachBagFrameButton()
+			if not PluribusHiveInventory.bagButtonAttached then
+				PluribusHiveInventory:AttachBagFrameButton()
+			end
 			PluribusHiveInventory:ScheduleBagSync()
-			PluribusHiveInventory:ScheduleUnifiedBagRefresh(true)
+			PluribusHiveInventory:ScheduleUnifiedBagRefresh(PluribusHiveInventory.bankOpen == true, 0.04)
 			if PluribusHiveInventory.unifiedGuildBankFrame and PluribusHiveInventory.unifiedGuildBankFrame:IsShown() then
 				PluribusHiveInventory:RefreshUnifiedGuildBankTaxStrip()
 			end
-		elseif event == "ITEM_LOCK_CHANGED" or event == "BAG_UPDATE_COOLDOWN" then
-			PluribusHiveInventory:ScheduleUnifiedBagRefresh(true)
+		elseif event == "ITEM_LOCK_CHANGED" then
+			if arg1 ~= nil and arg2 ~= nil then
+				PluribusHiveInventory:UpdateSingleBagSlotLock(arg1, arg2)
+			end
+		elseif event == "BAG_UPDATE_COOLDOWN" then
+			PluribusHiveInventory:ScheduleUnifiedCooldownRefresh()
+		elseif event == "GET_ITEM_INFO_RECEIVED" then
+			if arg1 and PluribusHiveInventory._itemMetaCache then
+				PluribusHiveInventory._itemMetaCache[arg1] = nil
+			end
+			PluribusHiveInventory:ScheduleUnifiedBagRefresh(PluribusHiveInventory.bankOpen == true, 0.15)
+		elseif event == "UPDATE_INVENTORY_DURABILITY" or event == "PLAYER_EQUIPMENT_CHANGED" then
+			PluribusHiveInventory._cachedDurPct = nil
+			PluribusHiveInventory._gearEvalCacheRev = nil
+			PluribusHiveInventory:ScheduleUnifiedBagRefresh(false, 0.12)
 		elseif event == "PLAYER_REGEN_ENABLED" then
 			if PluribusHiveInventory.pendingBagSuppressionSync then
 				PluribusHiveInventory.pendingBagSuppressionSync = false

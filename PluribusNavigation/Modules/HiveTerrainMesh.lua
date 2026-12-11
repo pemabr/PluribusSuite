@@ -1797,24 +1797,27 @@ function PluribusHiveTerrainMesh:GetPlayerFallSurvivalState()
 		end
 	end
 
-	for i = 1, 32 do
-		local name = nil
-		if C_UnitAuras and C_UnitAuras.GetBuffDataByIndex then
-			local okB, bd = pcall(C_UnitAuras.GetBuffDataByIndex, "player", i)
-			if okB and bd and bd.name then name = bd.name end
-		elseif UnitBuff then
-			local okB, bName = pcall(UnitBuff, "player", i)
-			if okB and bName then name = bName end
-		end
-		if not name then break end
-		local low = tostring(name):lower()
-		for _, pat in ipairs(SAFE_FALL_BUFF_PATTERNS) do
-			if low:find(pat, 1, true) then
-				immune = true
-				break
+	local getBuffData = C_UnitAuras and C_UnitAuras.GetBuffDataByIndex
+	local unitBuffFn = (not getBuffData) and UnitBuff or nil
+	if getBuffData or unitBuffFn then
+		for i = 1, 32 do
+			local name = nil
+			if getBuffData then
+				local bd = getBuffData("player", i)
+				if bd and bd.name then name = bd.name end
+			else
+				name = unitBuffFn("player", i)
 			end
+			if not name then break end
+			local low = tostring(name):lower()
+			for _, pat in ipairs(SAFE_FALL_BUFF_PATTERNS) do
+				if low:find(pat, 1, true) then
+					immune = true
+					break
+				end
+			end
+			if immune then break end
 		end
-		if immune then break end
 	end
 
 	return {

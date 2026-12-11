@@ -1202,20 +1202,22 @@ function PluribusHiveDBM:CheckEnemyUnitBuffs(unit)
 	local now = GetTime and GetTime() or 0
 	self.seenEnemyBuffs = self.seenEnemyBuffs or {}
 
+	local getBuffData = C_UnitAuras and C_UnitAuras.GetBuffDataByIndex
+	local unitBuffFn = (not getBuffData) and UnitBuff or nil
+	if not getBuffData and not unitBuffFn then return end
+
 	for i = 1, 20 do
 		local bName, spellId
-		if C_UnitAuras and C_UnitAuras.GetBuffDataByIndex then
-			local ok, a = pcall(C_UnitAuras.GetBuffDataByIndex, unit, i)
-			if not ok or not a then break end
+		if getBuffData then
+			local a = getBuffData(unit, i)
+			if not a then break end
 			bName = SafeStrDBM(a.name)
 			spellId = (not IsSecretDBM(a.spellId)) and tonumber(a.spellId) or nil
-		elseif UnitBuff then
-			local n, _, _, _, _, _, _, _, _, sid = UnitBuff(unit, i)
+		else
+			local n, _, _, _, _, _, _, _, _, sid = unitBuffFn(unit, i)
 			if not n then break end
 			bName = SafeStrDBM(n)
 			spellId = (not IsSecretDBM(sid)) and tonumber(sid) or nil
-		else
-			break
 		end
 		if bName ~= "" then
 			local m = data:MatchGeneralEnemySpell(bName, spellId, "buff")
@@ -1265,20 +1267,21 @@ function PluribusHiveDBM:CheckPlayerSelfDebuffs()
 	else
 		for k in pairs(activeNow) do activeNow[k] = nil end
 	end
+	local getDebuffData = C_UnitAuras and C_UnitAuras.GetDebuffDataByIndex
+	local unitDebuffFn = (not getDebuffData) and UnitDebuff or nil
+	if not getDebuffData and not unitDebuffFn then return end
 	for i = 1, 24 do
 		local name, spellId
-		if C_UnitAuras and C_UnitAuras.GetDebuffDataByIndex then
-			local ok, d = pcall(C_UnitAuras.GetDebuffDataByIndex, "player", i)
-			if not ok or not d then break end
+		if getDebuffData then
+			local d = getDebuffData("player", i)
+			if not d then break end
 			name = d.name
 			spellId = (not IsSecretDBM(d.spellId)) and tonumber(d.spellId) or nil
-		elseif UnitDebuff then
-			local n, _, _, _, _, _, _, _, _, sid = UnitDebuff("player", i)
+		else
+			local n, _, _, _, _, _, _, _, _, sid = unitDebuffFn("player", i)
 			if not n then break end
 			name = n
 			spellId = (not IsSecretDBM(sid)) and tonumber(sid) or nil
-		else
-			break
 		end
 		if IsSecretDBM(name) then name = nil end
 		if name then

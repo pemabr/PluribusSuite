@@ -155,19 +155,20 @@ local function RenderGuildMailPage(c, w, _, onRefresh)
 	local unread = (mail and mail.GetUnreadCount) and mail:GetUnreadCount() or 0
 	local hdr = UI:CreateLabel(c, string.format("|cffffd100Gilden-Postfach (%d Nachrichten · %d ungelesen):|r", #msgs, unread))
 	hdr:SetPoint("TOPLEFT", c, "TOPLEFT", 4, y)
-	y = y - 20
+	hdr:SetWidth(rw - 8)
+	if hdr.SetWordWrap then hdr:SetWordWrap(false) end
+	y = y - 22
 
-	local toBox = UI:CreateInputBox(c, math.floor(rw * 0.42), 22)
+	local toW = math.max(84, math.floor((rw - 12) * 0.42))
+	local subjW = math.max(88, (rw - 12) - toW - 4)
+	local toBox = UI:CreateInputBox(c, toW, 22, "Empfänger")
 	toBox:SetPoint("TOPLEFT", c, "TOPLEFT", 4, y)
-	toBox:SetText("Empfänger")
-	local subjBox = UI:CreateInputBox(c, math.floor(rw * 0.54) - 4, 22)
+	local subjBox = UI:CreateInputBox(c, subjW, 22, "Betreff")
 	subjBox:SetPoint("LEFT", toBox, "RIGHT", 4, 0)
-	subjBox:SetText("Betreff")
-	y = y - 26
+	y = y - 28
 
-	local bodyBox = UI:CreateInputBox(c, rw - 72, 22)
+	local bodyBox = UI:CreateInputBox(c, math.max(110, rw - 76), 22, "Nachricht...")
 	bodyBox:SetPoint("TOPLEFT", c, "TOPLEFT", 4, y)
-	bodyBox:SetText("Nachricht...")
 	local sendBtn = UI:CreateButton(c, "Senden", 64, 22, function()
 		if mail and mail.SendAddonMessage then
 			mail:SendAddonMessage(toBox:GetText(), subjBox:GetText(), bodyBox:GetText())
@@ -175,27 +176,35 @@ local function RenderGuildMailPage(c, w, _, onRefresh)
 		end
 	end, true)
 	sendBtn:SetPoint("LEFT", bodyBox, "RIGHT", 4, 0)
-	y = y - 30
+	y = y - 32
 
 	for idx, m in ipairs(msgs) do
 		if idx > 30 then break end
-		local row = UI:CreateListRow(c, rw, 36, idx, function()
+		local row = UI:CreateListRow(c, rw, 44, idx, function()
 			if mail and mail.MarkRead then mail:MarkRead(m.id) end
 			if onRefresh then onRefresh() end
 		end)
 		row:SetPoint("TOPLEFT", c, "TOPLEFT", 2, y)
 		local tag = m.read and "|cff94a3b8" or "|cff4ade80[NEU] |cffffffff"
-		local l1 = UI:CreateLabel(row, tag .. tostring(m.from or m.sender or "?") .. ": " .. tostring(m.subject or "(Kein Betreff)"):sub(1, 24) .. "|r")
-		l1:SetPoint("TOPLEFT", row, "TOPLEFT", 6, -3)
-		local l2 = UI:CreateLabel(row, tostring(m.body or ""):sub(1, 46), 0.72, 0.80, 0.90, "GameFontHighlightSmall")
-		l2:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 6, 3)
-		y = y - 38
+		local l1 = UI:CreateLabel(row, tag .. tostring(m.from or m.sender or "?") .. ": " .. tostring(m.subject or "(Kein Betreff)") .. "|r")
+		l1:SetPoint("TOPLEFT", row, "TOPLEFT", 6, -5)
+		l1:SetWidth(math.max(120, rw - 12))
+		if l1.SetHeight then l1:SetHeight(16) end
+		if l1.SetWordWrap then l1:SetWordWrap(false) end
+		if l1.SetMaxLines then l1:SetMaxLines(1) end
+		local l2 = UI:CreateLabel(row, tostring(m.body or ""), 0.72, 0.80, 0.90, "GameFontHighlightSmall")
+		l2:SetPoint("TOPLEFT", row, "TOPLEFT", 6, -24)
+		l2:SetWidth(math.max(120, rw - 12))
+		if l2.SetHeight then l2:SetHeight(14) end
+		if l2.SetWordWrap then l2:SetWordWrap(false) end
+		if l2.SetMaxLines then l2:SetMaxLines(1) end
+		y = y - 46
 	end
 	if #msgs == 0 then
 		local empty = UI:CreateLabel(c, "Keine Gilden-Nachrichten im Postfach. Sende oben direkt eine Hive-Nachricht!", 0.70, 0.78, 0.86)
 		empty:SetPoint("TOPLEFT", c, "TOPLEFT", 6, y)
 		empty:SetWidth(rw - 12)
-		y = y - 30
+		y = y - 34
 	end
 	c:SetHeight(math.max(260, math.abs(y) + 12))
 end
@@ -704,13 +713,19 @@ function PluribusHiveNativeTabs:AttachForeverQuickTab(host, key, tabDef)
 
 	local UI = _G.PluribusUIFramework
 	local isWorldMap = (host == _G.WorldMapFrame)
-	local pager = UI:GetOrCreateHostPager(host, isWorldMap and "worldmap" or key, {
-		preferredY = tabDef.yOffset or -64,
+	local isCharacter = (host == _G.CharacterFrame)
+	local isClassicProf = (host == _G.TradeSkillFrame or host == _G.CraftFrame)
+	local insetL = isWorldMap and 14 or (isCharacter or isClassicProf) and 14 or 12
+	local insetR = isWorldMap and 14 or (isCharacter or isClassicProf) and 32 or 12
+	local insetT = isWorldMap and 42 or 64
+	local insetB = isWorldMap and 18 or (isCharacter and 74 or (isClassicProf and 38 or 28))
+	local pager = UI:GetOrCreateHostPager(host, isWorldMap and "worldmap" or (isCharacter and "character" or (isClassicProf and "prof_tradeskill" or key)), {
+		preferredY = tabDef.yOffset or -66,
 		minYOffset = isWorldMap and -64 or -56,
-		insetLeft = isWorldMap and 14 or 12,
-		insetRight = isWorldMap and 14 or 12,
-		insetTop = isWorldMap and 42 or 62,
-		insetBottom = isWorldMap and 18 or 28,
+		insetLeft = insetL,
+		insetRight = insetR,
+		insetTop = insetT,
+		insetBottom = insetB,
 	})
 	if not pager then return end
 
@@ -744,6 +759,15 @@ function PluribusHiveNativeTabs:TryAttachAll()
 	if _G.TradeSkillFrame then
 		self:AttachForeverQuickTab(_G.TradeSkillFrame, "skillup", {
 			icon = "Interface\\Icons\\Trade_Alchemy",
+			title = "SkillUp Forever (1-300)",
+			tooltip = "Optimale 1-300 Berufs-Routen & Skill-Up-Chancen direkt im Berufsfenster.",
+			foreverTab = "skillup",
+			yOffset = -66,
+		})
+	end
+	if _G.CraftFrame then
+		self:AttachForeverQuickTab(_G.CraftFrame, "skillup", {
+			icon = "Interface\\Icons\\Trade_Engraving",
 			title = "SkillUp Forever (1-300)",
 			tooltip = "Optimale 1-300 Berufs-Routen & Skill-Up-Chancen direkt im Berufsfenster.",
 			foreverTab = "skillup",

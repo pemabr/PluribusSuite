@@ -569,20 +569,23 @@ local function ScanUnitDebuff(unit, onlyDispellable)
 	if not unit or not UnitExists or not UnitExists(unit) then return nil end
 	local cfg = PluribusHealDecursive.config
 	local best = nil
+	local getDebuffData = C_UnitAuras and C_UnitAuras.GetDebuffDataByIndex
+	local unitDebuffFn = (not getDebuffData) and UnitDebuff or nil
+	if not getDebuffData and not unitDebuffFn then return nil end
 
 	for i = 1, 40 do
 		local name, icon, count, dispelType, duration, expirationTime
-		if C_UnitAuras and C_UnitAuras.GetDebuffDataByIndex then
-			local ok, aura = pcall(C_UnitAuras.GetDebuffDataByIndex, unit, i)
-			if not ok or not aura then break end
+		if getDebuffData then
+			local aura = getDebuffData(unit, i)
+			if not aura then break end
 			name = SafeStr(aura.name, nil)
 			icon = IsSecretVal(aura.icon) and nil or aura.icon
 			count = SafeNum(aura.applications, 0)
 			dispelType = SafeStr(aura.dispelName, nil)
 			duration = SafeNum(aura.duration, 0)
 			expirationTime = SafeNum(aura.expirationTime, 0)
-		elseif UnitDebuff then
-			local a1, a2, a3, a4, a5, a6, a7 = UnitDebuff(unit, i)
+		else
+			local a1, a2, a3, a4, a5, a6, a7 = unitDebuffFn(unit, i)
 			if a1 == nil then break end
 			local ic, cnt, dType, dur, exp
 			if IsLegacyRankAura(a2, a3, a4) then
@@ -596,8 +599,6 @@ local function ScanUnitDebuff(unit, onlyDispellable)
 			dispelType = SafeStr(dType, nil)
 			duration = SafeNum(dur, 0)
 			expirationTime = SafeNum(exp, 0)
-		else
-			break
 		end
 
 		if name or dispelType then
@@ -633,6 +634,7 @@ local function ScanUnitDebuff(unit, onlyDispellable)
 	end
 	return best
 end
+PluribusHealDecursive.ScanUnitDebuff = ScanUnitDebuff
 
 -- Reusable scratch pool for ScanUnitHoTsAndMissingBuff (zero per-call table allocations)
 local _scanHotPool = {
@@ -650,6 +652,9 @@ local function ScanUnitHoTsAndMissingBuff(unit, checkMissingBuff)
 	local foundCount = 0
 	local hasClassBuff = not checkMissingBuff
 	if not unit or not UnitExists or not UnitExists(unit) then return _scanHotOut, false end
+	local getBuffData = C_UnitAuras and C_UnitAuras.GetBuffDataByIndex
+	local unitBuffFn = (not getBuffData) and UnitBuff or nil
+	if not getBuffData and not unitBuffFn then return _scanHotOut, false end
 	local now = GetTime()
 	local activeBuffDef = checkMissingBuff and PluribusHealDecursive:GetActiveClassBuffDef() or nil
 	local buffMatches = (activeBuffDef and activeBuffDef.match) or (checkMissingBuff and CLASS_RAID_BUFFS[PluribusHealDecursive:GetPlayerClass()]) or nil
@@ -657,14 +662,14 @@ local function ScanUnitHoTsAndMissingBuff(unit, checkMissingBuff)
 
 	for i = 1, 40 do
 		local name, expirationTime, spellId
-		if C_UnitAuras and C_UnitAuras.GetBuffDataByIndex then
-			local ok, aura = pcall(C_UnitAuras.GetBuffDataByIndex, unit, i)
-			if not ok or not aura then break end
+		if getBuffData then
+			local aura = getBuffData(unit, i)
+			if not aura then break end
 			name = SafeStr(aura.name, nil)
 			expirationTime = SafeNum(aura.expirationTime, 0)
 			spellId = SafeNum(aura.spellId, nil)
-		elseif UnitBuff then
-			local a1, a2, a3, a4, _, a6, a7, _, _, a10, a11 = UnitBuff(unit, i)
+		else
+			local a1, a2, a3, a4, _, a6, a7, _, _, a10, a11 = unitBuffFn(unit, i)
 			if a1 == nil then break end
 			local exp, sid
 			if IsLegacyRankAura(a2, a3, a4) then
@@ -675,8 +680,6 @@ local function ScanUnitHoTsAndMissingBuff(unit, checkMissingBuff)
 			name = SafeStr(a1, nil)
 			expirationTime = SafeNum(exp, 0)
 			spellId = SafeNum(sid, nil)
-		else
-			break
 		end
 
 		if name then
@@ -709,6 +712,7 @@ local function ScanUnitHoTsAndMissingBuff(unit, checkMissingBuff)
 	end
 	return _scanHotOut, (not hasClassBuff)
 end
+PluribusHealDecursive.ScanUnitHoTsAndMissingBuff = ScanUnitHoTsAndMissingBuff
 
 local NON_SPELL_BIND_ACTIONS = {
 	target = true, ziel = true,

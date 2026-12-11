@@ -448,26 +448,41 @@ function PluribusHiveMail:AttachToMailFrame()
 			local rw = math.max(220, (w or 280) - 6)
 			local y = -4
 			local msgs = PluribusHiveMail:GetInbox() or {}
-			local hdr = UI:CreateLabel(c, string.format("|cffffd100Gilden-Postfach (%d Nachrichten):|r", #msgs))
+			local hdr = UI:CreateLabel(c, string.format("|cffffd100Gilden-Postfach (%d):|r", #msgs))
 			hdr:SetPoint("TOPLEFT", c, "TOPLEFT", 4, y)
-			y = y - 20
+			hdr:SetWidth(math.max(120, rw - 86))
+			if hdr.SetWordWrap then hdr:SetWordWrap(false) end
+			local newBtn = UI:CreateButton(c, "+ Neu", 68, 20, function()
+				PluribusHiveMail:OpenComposer("", "", "")
+			end, true)
+			newBtn:SetPoint("TOPRIGHT", c, "TOPRIGHT", -4, y + 2)
+			y = y - 26
 			for idx, msg in ipairs(msgs) do
 				if idx > 25 then break end
-				local row = UI:CreateListRow(c, rw, 34, idx, function()
+				local row = UI:CreateListRow(c, rw, 44, idx, function()
 					if PluribusHiveMail.MarkRead then PluribusHiveMail:MarkRead(msg.id) end
 					if onRefresh then onRefresh() end
 				end)
 				row:SetPoint("TOPLEFT", c, "TOPLEFT", 2, y)
 				local tag = msg.read and "|cff94a3b8" or "|cff4ade80[NEU] |cffffffff"
-				local l1 = UI:CreateLabel(row, tag .. tostring(msg.from or msg.sender or "?") .. ": " .. tostring(msg.subject or "(Kein Betreff)"):sub(1, 22) .. "|r")
-				l1:SetPoint("TOPLEFT", row, "TOPLEFT", 6, -3)
-				local l2 = UI:CreateLabel(row, tostring(msg.body or ""):sub(1, 42), 0.72, 0.80, 0.90, "GameFontHighlightSmall")
-				l2:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 6, 3)
-				y = y - 36
+				local l1 = UI:CreateLabel(row, tag .. tostring(msg.from or msg.sender or "?") .. ": " .. tostring(msg.subject or "(Kein Betreff)") .. "|r")
+				l1:SetPoint("TOPLEFT", row, "TOPLEFT", 6, -5)
+				l1:SetWidth(math.max(120, rw - 14))
+				if l1.SetHeight then l1:SetHeight(16) end
+				if l1.SetWordWrap then l1:SetWordWrap(false) end
+				if l1.SetMaxLines then l1:SetMaxLines(1) end
+				local l2 = UI:CreateLabel(row, tostring(msg.body or ""), 0.72, 0.80, 0.90, "GameFontHighlightSmall")
+				l2:SetPoint("TOPLEFT", row, "TOPLEFT", 6, -24)
+				l2:SetWidth(math.max(120, rw - 14))
+				if l2.SetHeight then l2:SetHeight(14) end
+				if l2.SetWordWrap then l2:SetWordWrap(false) end
+				if l2.SetMaxLines then l2:SetMaxLines(1) end
+				y = y - 46
 			end
 			if #msgs == 0 then
 				local empty = UI:CreateLabel(c, "Keine Gilden-Nachrichten vorhanden.", 0.70, 0.78, 0.86)
 				empty:SetPoint("TOPLEFT", c, "TOPLEFT", 6, y)
+				empty:SetWidth(math.max(140, rw - 12))
 				y = y - 28
 			end
 			c:SetHeight(math.max(220, math.abs(y) + 12))
@@ -475,14 +490,22 @@ function PluribusHiveMail:AttachToMailFrame()
 	})
 	st.mailTab = tab
 
-	-- 1-click "Alle öffnen" button docked cleanly on InboxFrame
+	-- 1-click "Alle öffnen" button docked cleanly in Classic InboxFrame header strip (clear of title & MailItem1)
 	local inboxHost = _G.InboxFrame or host
 	if inboxHost and not self.openAllBtn then
-		local openAllBtn = UI:CreateButton(inboxHost, "Alle öffnen", 88, 22, function()
+		local openAllBtn = UI:CreateButton(inboxHost, "Alle öffnen", 88, 20, function()
 			PluribusHiveMail:StartOpenAllMail()
 		end, true)
-		openAllBtn:SetPoint("TOP", inboxHost, "TOP", -10, -34)
+		openAllBtn:SetPoint("TOPRIGHT", inboxHost, "TOPRIGHT", -38, -40)
+		openAllBtn:SetFrameLevel((inboxHost:GetFrameLevel() or 5) + 15)
 		self.openAllBtn = openAllBtn
+	end
+	if pager and pager.OnVisibilityChanged then
+		pager:OnVisibilityChanged(function(isOverlayShown)
+			if PluribusHiveMail.openAllBtn then
+				PluribusHiveMail.openAllBtn:SetShown(not isOverlayShown)
+			end
+		end)
 	end
 
 	if host.HookScript then

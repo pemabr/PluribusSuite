@@ -130,6 +130,17 @@ export const STATIC_AUDIT_RULES = Object.freeze([
     suggestedFix: "Guard the API existence directly (`if C_Map and C_Map.GetBestMapForUnit then ...`) instead of calling pcall.",
   },
   {
+    id: "pcall_aura_scan_overhead",
+    type: "performance",
+    priority: "high",
+    historicalIssues: ["#143"],
+    title: "Expensive pcall() wrapper around aura scanning API (C_UnitAuras / UnitBuff / UnitDebuff / UnitAura)",
+    description:
+      "Wrapping C_UnitAuras.Get*DataByIndex or UnitBuff/UnitDebuff/UnitAura inside pcall in aura scan loops creates unnecessary per-iteration CPU and GC overhead.",
+    suggestedFix:
+      "Resolve `local getAura = C_UnitAuras and C_UnitAuras.GetBuffDataByIndex` (or UnitBuff/UnitDebuff) once outside the loop and invoke it directly without pcall.",
+  },
+  {
     id: "bogus_cleu_spellid_fallback",
     type: "bug",
     priority: "high",
@@ -366,6 +377,15 @@ export function auditLuaSource(src, relPath = "unknown.lua") {
       (normPath.endsWith("HiveForever.lua") && /\bpcall\s*\(\s*(?:C_Map\.GetBestMapForUnit|C_Map\.GetPlayerMapPosition)\b/.test(code))
     ) {
       findings.push(makeFinding("pcall_safe_getter_overhead", normPath, lineNo, raw));
+    }
+
+    // Rule: Expensive pcall around aura scanning APIs (Issue #143)
+    if (
+      /\bpcall\s*\(\s*(?:C_UnitAuras\.(?:GetBuffDataByIndex|GetDebuffDataByIndex|GetAuraDataByIndex)|UnitBuff|UnitDebuff|UnitAura)\b/.test(
+        code
+      )
+    ) {
+      findings.push(makeFinding("pcall_aura_scan_overhead", normPath, lineNo, raw));
     }
 
     // Rule: Bogus CLEU spellId-as-amount fallback (`or tonumber(a1)`)

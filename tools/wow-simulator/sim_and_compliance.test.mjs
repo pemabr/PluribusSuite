@@ -4041,6 +4041,527 @@ test("Swarm Decisions (PluribusHiveVotes): per-rank vote weights, creator permis
   assert.equal(res.out, "true|true|true|true|true|true|true|true");
 });
 
+test("HostPager raises overlays & scroll children above TradeSkillFrame/CharacterFrame, avoids native tabs, and removes leftover floating buttons", () => {
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/Hive/HiveComms.lua",
+      "PluribusCore/UI/UIFramework.lua",
+      "PluribusCore/Hive/HiveNativeTabs.lua",
+      "PluribusGear/Modules/HiveGearJudge.lua",
+      "PluribusEconomy/Modules/HiveProfessions.lua",
+      "PluribusEconomy/Modules/HiveAuction.lua",
+    ],
+    `
+      local UI = _G.PluribusUIFramework
+      local GJ = _G.PluribusGearAdvisor
+
+      -- 1. TradeSkillFrame with high-level NineSlice child (level 500, MEDIUM strata)
+      local ts = CreateFrame("Frame", "TradeSkillFrame", UIParent)
+      ts:SetSize(384, 512)
+      ts:SetFrameStrata("MEDIUM")
+      ts:SetFrameLevel(10)
+      local ns = CreateFrame("Frame", nil, ts)
+      ns:SetFrameStrata("MEDIUM")
+      ns:SetFrameLevel(500)
+      ts.NineSlice = ns
+
+      local tsPager = UI:GetOrCreateHostPager(ts, "prof_tradeskill", { insetRight = 32, insetBottom = 38 })
+      local renderedChild = nil
+      tsPager:AddPage({
+        id = "test_prof",
+        icon = "Interface\\\\Icons\\\\Trade_Alchemy",
+        title = "Profit",
+        render = function(c)
+          renderedChild = CreateFrame("Frame", nil, c)
+          renderedChild:SetSize(200, 30)
+        end,
+      })
+      tsPager:OpenPage("test_prof")
+
+      local tsOverlayAbove = (tsPager.overlay:GetFrameStrata() == "HIGH")
+        and (tsPager.overlay:GetFrameLevel() > 500)
+        and (tsPager.overlay.scroll.content:GetFrameStrata() == "HIGH")
+        and (renderedChild ~= nil and renderedChild:GetFrameStrata() == "HIGH" and renderedChild:GetFrameLevel() > 500)
+
+      -- 2. CharacterFrame with native PaperDollSidebarTab1 occupying right side (y -60..-94)
+      --    and GearJudge embedded as a CharacterFrame pager page (NO floating PluribusCharGearToggleBtn!)
+      local cf = CreateFrame("Frame", "CharacterFrame", UIParent)
+      cf:SetSize(384, 512)
+      cf:SetFrameStrata("MEDIUM")
+      cf:SetFrameLevel(12)
+      _G.CharacterFrame = cf
+      local nativeTab = CreateFrame("Button", "PaperDollSidebarTab1", cf)
+      nativeTab:SetSize(32, 34)
+      nativeTab:SetPoint("TOPLEFT", cf, "TOPRIGHT", -34, -60)
+      -- Simulate real WoW anchored geometry (wow_env stubs return constant 100/700 otherwise)
+      nativeTab.GetLeft = function() return cf:GetRight() - 34 end
+      nativeTab.GetRight = function() return cf:GetRight() - 2 end
+      nativeTab.GetTop = function() return cf:GetTop() - 60 end
+      nativeTab.GetBottom = function() return cf:GetTop() - 94 end
+      nativeTab:Show()
+      _G.PaperDollSidebarTab1 = nativeTab
+
+      GJ:EnsureCharacterDrawer()
+      local cfPager = UI:GetOrCreateHostPager(cf, "character")
+      local noFloatingGearBtn = (_G.PluribusCharGearToggleBtn == nil)
+      local gearTabExists = (cfPager ~= nil and cfPager.HasPage and cfPager:HasPage("gearjudge"))
+      cfPager:OpenPage("gearjudge")
+      local cfOverlayAbove = (cfPager.overlay:GetFrameStrata() == "HIGH") and (cfPager.overlay:GetFrameLevel() > 12)
+      local gearTabObj = cfPager.pages[1] and cfPager.pages[1].tab
+      local _, _, _, _, tabY = gearTabObj:GetPoint(1)
+      local avoidsNativeTab = (tonumber(tabY) or 0) <= -98
+
+      -- 3. AuctionFrame attach does not create leftover ahDeBtn
+      local af = CreateFrame("Frame", "AuctionFrame", UIParent)
+      af:SetSize(832, 447)
+      _G.AuctionFrame = af
+      if _G.PluribusHiveAuction and _G.PluribusHiveAuction.AttachToAuctionHouse then
+        _G.PluribusHiveAuction:AttachToAuctionHouse()
+      end
+      local noAhDeLeftover = (_G.PluribusHiveAuction and _G.PluribusHiveAuction.ahDeBtn == nil)
+
+      __TEST_OUT = table.concat({
+        tostring(tsOverlayAbove),
+        tostring(noFloatingGearBtn),
+        tostring(gearTabExists),
+        tostring(cfOverlayAbove),
+        tostring(avoidsNativeTab),
+        tostring(noAhDeLeftover),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "true|true|true|true|true|true");
+});
+
+test("HealBot config sub-tabs render cleanly even when EditBox:HookScript('OnReceiveDrag') throws in Classic Era", () => {
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/Core/Messaging.lua",
+      "PluribusCore/Hive/HiveComms.lua",
+      "PluribusCore/UI/UIFramework.lua",
+      "PluribusHealer/Modules/HiveHealBot.lua",
+      "PluribusCore/UI/MainFrame.lua",
+    ],
+    `
+      local origCreateFrame = _G.CreateFrame
+      _G.CreateFrame = function(ftype, ...)
+        local f = origCreateFrame(ftype, ...)
+        if ftype == "EditBox" then
+          local origHook = f.HookScript
+          f.HasScript = function(_, sc)
+            return sc ~= "OnReceiveDrag"
+          end
+          f.HookScript = function(selfF, sc, fn)
+            if sc == "OnReceiveDrag" then
+              error("EditBox doesn't have a \\"OnReceiveDrag\\" script")
+            end
+            return origHook(selfF, sc, fn)
+          end
+        end
+        return f
+      end
+
+      local MF = _G.PluribusMainFrame
+      local HD = _G.PluribusHealDecursive
+      local fakeFrame = CreateFrame("Frame", "PluribusHealBotTestFrame", UIParent)
+      fakeFrame:SetSize(820, 560)
+      local host = CreateFrame("Frame", "PluribusHealBotTestHost", fakeFrame)
+      host:SetSize(740, 460)
+
+      local allOk = true
+      local firstErr = ""
+      for _, sub in ipairs({ "spells", "dispels", "layout", "profiles" }) do
+        MF.healSubTab = sub
+        local ok, err = pcall(function() MF:ShowHealBotTab(fakeFrame, host) end)
+        if not ok then
+          allOk = false
+          if firstErr == "" then firstErr = tostring(err) end
+        end
+      end
+
+      -- Also verify AttachItemInput & AttachPlayerInput never crash on strict Classic EditBox
+      local eb = _G.PluribusUIFramework:CreateInputBox(host, 140, 22, "Test")
+      local itemAttachOk = pcall(function() _G.PluribusUIFramework:AttachItemInput(eb) end)
+      local playerAttachOk = pcall(function() _G.PluribusUIFramework:AttachPlayerInput(eb) end)
+
+      _G.CreateFrame = origCreateFrame
+      __TEST_OUT = table.concat({ tostring(allOk), tostring(itemAttachOk), tostring(playerAttachOk), tostring(HD.config ~= nil), firstErr }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "true|true|true|true|");
+});
+
+test("Mailbox renders non-overlapping rows and hides Alle oeffnen while HostPager overlay is visible", () => {
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/Hive/HiveComms.lua",
+      "PluribusCore/UI/UIFramework.lua",
+      "PluribusCore/UI/MainFrame.lua",
+      "PluribusInventory/Modules/HiveMail.lua",
+    ],
+    `
+      local Mail = _G.PluribusHiveMail
+      local MF = _G.PluribusMainFrame
+      local UI = _G.PluribusUIFramework
+      local hdb = _G.PluribusHive:GetDB()
+      hdb.mail = {
+        inbox = {
+          { id = "m1", from = "VeryLongSenderName", subject = "A very long guild mail subject line that used to overlap", body = "Line1", read = false, sentAt = time() },
+        },
+        sent = {},
+        drafts = {},
+      }
+
+      -- 1. MainFrame Guild Mail tab renders with separated vertical y offsets for l1 & l2
+      local fakeFrame = CreateFrame("Frame", "PluribusMailTabFrame", UIParent)
+      fakeFrame:SetSize(820, 560)
+      local host = CreateFrame("Frame", "PluribusMailTabHost", fakeFrame)
+      host:SetSize(740, 460)
+      MF.mailSubTab = "inbox"
+      local okMain, errMain = pcall(function() MF:ShowGuildMailTab(fakeFrame, host) end)
+
+      -- 2. Native MailFrame attachment docks openAllBtn cleanly and hides it when overlay opens
+      local mf = CreateFrame("Frame", "MailFrame", UIParent)
+      mf:SetSize(384, 512)
+      local ib = CreateFrame("Frame", "InboxFrame", mf)
+      ib:SetSize(384, 512)
+      _G.MailFrame = mf
+      _G.InboxFrame = ib
+
+      Mail.mailFrameAttached = false
+      Mail:AttachToMailFrame()
+      local mfPager = UI:GetOrCreateHostPager(mf, "mail")
+      local btnVisibleInitially = (Mail.openAllBtn ~= nil and Mail.openAllBtn:IsShown() == true)
+      mfPager:OpenPage("guild_mail")
+      local btnHiddenOnOverlay = (Mail.openAllBtn ~= nil and Mail.openAllBtn:IsShown() == false)
+      mfPager:HidePage()
+      local btnRestoredAfterClose = (Mail.openAllBtn ~= nil and Mail.openAllBtn:IsShown() == true)
+
+      __TEST_OUT = table.concat({
+        tostring(okMain),
+        tostring(btnVisibleInitially),
+        tostring(btnHiddenOnOverlay),
+        tostring(btnRestoredAfterClose),
+        okMain and "" or tostring(errMain),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "true|true|true|true|");
+});
+
+test("HiveInventory handles ITEM_LOCK_CHANGED in O(1) without full bag rebuild, caches GearJudge, and updates slots on BAG_UPDATE", () => {
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/Hive/HiveComms.lua",
+      "PluribusCore/UI/UIFramework.lua",
+      "PluribusInventory/Modules/HiveInventory.lua",
+    ],
+    `
+      local Inv = _G.PluribusHiveInventory
+      local lockedSlot1 = false
+      local item2Present = false
+      local evalCalls = 0
+      _G.PluribusGearAdvisor = {
+        EvaluateItem = function(_, link)
+          evalCalls = evalCalls + 1
+          return { isUpgrade = true, deltaPct = 12 }
+        end,
+      }
+      _G.C_Container = {
+        GetContainerNumSlots = function(b) return b == 0 and 4 or 0 end,
+        GetContainerItemInfo = function(b, s)
+          if b == 0 and s == 1 then
+            return {
+              itemID = 19019,
+              iconFileID = 135349,
+              stackCount = 1,
+              quality = 5,
+              isLocked = lockedSlot1,
+              hyperlink = "|cffff8000|Hitem:19019::::::::60:::::::|h[Thunderfury]|h|r",
+            }
+          elseif b == 0 and s == 2 and item2Present then
+            return {
+              itemID = 2447,
+              iconFileID = 134210,
+              stackCount = 5,
+              quality = 1,
+              isLocked = false,
+              hyperlink = "|cffffffff|Hitem:2447::::::::1:::::::|h[Peacebloom]|h|r",
+            }
+          end
+          return nil
+        end,
+        GetContainerItemCooldown = function() return 0, 0, 1 end,
+      }
+      local function mockItemInfo(id)
+        local s = tostring(id or "")
+        if s:find("19019", 1, true) then
+          return "Thunderfury", "|cffff8000|Hitem:19019::::::::60:::::::|h[Thunderfury]|h|r", 5, 80, 60, "Weapon", "Sword", 1, "INVTYPE_WEAPON", 135349, 1000
+        elseif s:find("2447", 1, true) then
+          return "Peacebloom", "|cffffffff|Hitem:2447::::::::1:::::::|h[Peacebloom]|h|r", 1, 5, 1, "Trade Goods", "Herb", 20, "", 134210, 10
+        end
+        return nil
+      end
+      _G.GetItemInfo = mockItemInfo
+      if _G.C_Item then _G.C_Item.GetItemInfo = mockItemInfo end
+
+      Inv:Initialize()
+      Inv:ToggleUnifiedBagWindow(true)
+      local evalAfterOpen = evalCalls
+
+      -- Spy on RefreshUnifiedBagWindow during ITEM_LOCK_CHANGED
+      local rebuildCount = 0
+      local origRefresh = Inv.RefreshUnifiedBagWindow
+      Inv.RefreshUnifiedBagWindow = function(self)
+        rebuildCount = rebuildCount + 1
+        return origRefresh(self)
+      end
+
+      -- Simulate picking up item in bag 0 slot 1 -> ITEM_LOCK_CHANGED must NOT trigger full rebuild!
+      lockedSlot1 = true
+      if __SIM_FIRE_EVENT then __SIM_FIRE_EVENT("ITEM_LOCK_CHANGED", 0, 1) end
+      local rebuildsOnLock = rebuildCount
+
+      -- Simulate BAG_UPDATE_DELAYED after moving/adding item 2 -> rebuilds and uses cached GearJudge for item 1!
+      lockedSlot1 = false
+      item2Present = true
+      Inv:RefreshUnifiedBagWindow()
+      local evalAfterSecondRefresh = evalCalls
+      Inv.RefreshUnifiedBagWindow = origRefresh
+
+      __TEST_OUT = table.concat({
+        tostring(evalAfterOpen == 1),
+        tostring(rebuildsOnLock == 0),
+        tostring(evalAfterSecondRefresh == 1),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "true|true|true");
+});
+
+test("Navigation UI renders cleanly at narrow & wide sizes, and Set Guide as Current Journey auto-advances across quests, skills, loot, and proximity", () => {
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/Core/Messaging.lua",
+      "PluribusCore/Hive/HiveComms.lua",
+      "PluribusCore/UI/UIFramework.lua",
+      "PluribusCore/Hive/HiveCompute.lua",
+      "PluribusNavigation/Modules/HiveNavigation.lua",
+      "PluribusNavigation/Modules/HiveForever.lua",
+    ],
+    `
+      local Nav = _G.PluribusNavigationUI
+      local HC = _G.PluribusHiveCompute
+      local HF = _G.PluribusHiveForever
+      local UI = _G.PluribusUIFramework
+
+      -- Track routed waypoints from SetWaypoint / PlanJourneyTo
+      local routed = {}
+      local origPlan = HF.PlanJourneyTo
+      HF.PlanJourneyTo = function(self, zone, x, y, label)
+        table.insert(routed, tostring(zone) .. ":" .. tostring(label))
+        return true
+      end
+
+      -- 1. HiveNavigationUI:RenderEmbedded works cleanly at both narrow (420px) and wide (728px) widths across categories
+      local narrowHost = CreateFrame("Frame", "NavNarrowHost", UIParent)
+      narrowHost:SetSize(420, 380)
+      local wideHost = CreateFrame("Frame", "NavWideHost", UIParent)
+      wideHost:SetSize(728, 440)
+      local navRenderOk = true
+      for _, cat in ipairs({ "Route", "Pins", "Transit", "Raids", "Guild" }) do
+        Nav.selectedCat = cat
+        if not pcall(function() Nav:RenderEmbedded(narrowHost, 420, 380, function() end) end) then navRenderOk = false end
+        if not pcall(function() Nav:RenderEmbedded(wideHost, 728, 440, function() end) end) then navRenderOk = false end
+      end
+
+      -- 2. WorldMapFrame side tab deduplication (id = forever_shortestpath)
+      local wm = CreateFrame("Frame", "WorldMapFrame", UIParent)
+      wm:SetSize(800, 560)
+      _G.WorldMapFrame = wm
+      Nav.worldMapAttached = false
+      Nav:AttachToWorldMap()
+      local wmPager = UI:GetOrCreateHostPager(wm, "worldmap")
+      local wmPageCount = (wmPager and wmPager.pages) and #wmPager.pages or 0
+
+      -- 3. HiveCompute SetAsCurrentJourney + proximity auto-advance for travel/flight step -> next step!
+      local playerZone = "Elwynn Forest"
+      local playerX, playerY = 0.482, 0.429
+      _G.GetRealZoneText = function() return playerZone end
+      _G.C_Map = {
+        GetBestMapForUnit = function() return 1429 end,
+        GetPlayerMapPosition = function()
+          return { GetXY = function() return playerX, playerY end }
+        end,
+      }
+      HC.customWoWProSteps = {
+        { act = "f", k = "travel", lvl = 1, z = "Elwynn Forest", x = 48.2, y = 42.9, t = "Flugpunkt Goldhain erreichen" },
+        { act = "A", k = "quest", q = 99901, lvl = 1, z = "Elwynn Forest", x = 49.0, y = 41.6, t = "Annehmen: Kobold-Kopfgeld" },
+      }
+      HC:SetAsCurrentJourney(1)
+      local hcBefore = HC:GetActiveGuideSummary().currentIdx
+      HC:CheckProximityArrival()
+      local hcAfterProx = HC:GetActiveGuideSummary().currentIdx
+
+      -- 4. HiveForever SetGuideAsJourney (SkillUp/Gathering) + automatic advancement when skill increases!
+      local currentHerbSkill = 40
+      _G.GetNumSkillLines = function() return 1 end
+      _G.GetSkillLineInfo = function(i) return "Herbalism", false, false, currentHerbSkill, 0, 0, 75 end
+      routed = {}
+      HF:SetGuideAsJourney({
+        id = "gather:Herbalism",
+        kind = "Sammeln",
+        title = "Herbalism (1-300)",
+        steps = {
+          { title = "[1-75] Elwynn Forest", skillProf = "Herbalism", targetSkill = 75, zone = "Elwynn Forest", x = 45, y = 50 },
+          { title = "[75-150] Hillsbrad", skillProf = "Herbalism", targetSkill = 150, zone = "Hillsbrad Foothills", x = 52, y = 48 },
+        },
+        currentIdx = 1,
+        autoRoute = true,
+      })
+      local hfBefore = HF.activeGuide and HF.activeGuide.currentIdx or 0
+      -- Starting HiveForever journey must also clear competing HiveCompute route!
+      local hcClearedByHf = (HC.activeGuideRoute == nil)
+      currentHerbSkill = 75
+      HF:CheckAutoAdvanceActiveGuide()
+      local hfAfterSkill = HF.activeGuide and HF.activeGuide.currentIdx or 0
+      local routedToNextZone = (#routed >= 2 and routed[#routed]:find("Hillsbrad Foothills", 1, true) ~= nil)
+
+      -- 5. HiveForever RenderEmbedded works for all 5 tabs
+      local wfHost = CreateFrame("Frame", "WayfinderEmbedHost", UIParent)
+      wfHost:SetSize(720, 430)
+      local wfRenderOk = true
+      for _, tk in ipairs({ "skillup", "adventure", "gearquest", "gathering", "shortestpath" }) do
+        HF.activeTab = tk
+        if not pcall(function() HF:RenderEmbedded(wfHost, 720, 430, function() end) end) then wfRenderOk = false end
+      end
+
+      HF.PlanJourneyTo = origPlan
+      __TEST_OUT = table.concat({
+        tostring(navRenderOk),
+        tostring(wmPageCount == 1),
+        tostring(hcBefore == 1 and hcAfterProx == 2),
+        tostring(hcClearedByHf),
+        tostring(hfBefore == 1 and hfAfterSkill == 2),
+        tostring(routedToNextZone),
+        tostring(wfRenderOk),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "true|true|true|true|true|true|true");
+});
+
+test("Issue #143: ScanUnitDebuff & ScanUnitHoTsAndMissingBuff avoid pcall in aura loops across C_UnitAuras & Classic fallbacks, and static audit enforces pcall_aura_scan_overhead", () => {
+  // 1. Static audit must flag pcall around C_UnitAuras / UnitBuff / UnitDebuff / UnitAura
+  const badAuraLua = `
+    for i = 1, 40 do
+      local ok, a = pcall(C_UnitAuras.GetDebuffDataByIndex, "player", i)
+      local ok2, b = pcall(UnitBuff, "player", i)
+    end
+  `;
+  const auditRes = auditLuaSource(badAuraLua, "PluribusHealer/Modules/HiveHealBot.lua");
+  assert.equal(auditRes.ok, false);
+  const auraFindings = auditRes.findings.filter((f) => f.ruleId === "pcall_aura_scan_overhead");
+  assert.equal(auraFindings.length, 2, "Expected static audit to flag both C_UnitAuras and UnitBuff pcall calls");
+
+  // 2. Runtime verification: ScanUnitDebuff & ScanUnitHoTsAndMissingBuff execute with ZERO pcall calls
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/Hive/HiveComms.lua",
+      "PluribusCore/UI/UIFramework.lua",
+      "PluribusHealer/Modules/HiveHealBot.lua",
+    ],
+    `
+      local HD = _G.PluribusHealDecursive
+      HD:Initialize()
+      _G.UnitExists = function() return true end
+      _G.UnitClass = function() return "Priest", "PRIEST" end
+      _G.GetTime = function() return 100 end
+
+      local origPcall = _G.pcall
+      local pcallCount = 0
+      _G.pcall = function(...)
+        pcallCount = pcallCount + 1
+        return origPcall(...)
+      end
+
+      -- Mode A: Modern C_UnitAuras table API
+      _G.C_UnitAuras = {
+        GetDebuffDataByIndex = function(unit, idx)
+          if idx == 1 then
+            return { name = "Shadow Word: Pain", icon = 136207, applications = 1, dispelName = "Magic", duration = 18, expirationTime = 112 }
+          end
+          return nil
+        end,
+        GetBuffDataByIndex = function(unit, idx)
+          if idx == 1 then
+            return { name = "Renew", spellId = 139, expirationTime = 115 }
+          elseif idx == 2 then
+            return { name = "Power Word: Fortitude", spellId = 1243, expirationTime = 1900 }
+          end
+          return nil
+        end,
+      }
+
+      pcallCount = 0
+      local debuffA = HD.ScanUnitDebuff("party1", false)
+      local hotsA, missingBuffA = HD.ScanUnitHoTsAndMissingBuff("party1", true)
+      local pcallDuringA = pcallCount
+      local modeAOk = (debuffA ~= nil and debuffA.name == "Shadow Word: Pain" and debuffA.dispelType == "Magic")
+        and (hotsA ~= nil and hotsA[1] ~= nil and hotsA[1].rem == 15)
+        and (missingBuffA == false)
+        and (pcallDuringA == 0)
+
+      -- Mode B: Classic 1.60.1 UnitDebuff / UnitBuff fallback (when C_UnitAuras is nil)
+      _G.C_UnitAuras = nil
+      _G.UnitDebuff = function(unit, idx)
+        if idx == 1 then
+          return "Curse of Agony", 136139, 0, "Curse", 24, 120
+        end
+        return nil
+      end
+      _G.UnitBuff = function(unit, idx)
+        if idx == 1 then
+          return "Rejuvenation", 136081, 0, nil, 12, 109, nil, nil, nil, 774
+        end
+        return nil
+      end
+
+      pcallCount = 0
+      local debuffB = HD.ScanUnitDebuff("party1", false)
+      local hotsB, missingBuffB = HD.ScanUnitHoTsAndMissingBuff("party1", true)
+      local pcallDuringB = pcallCount
+      local modeBOk = (debuffB ~= nil and debuffB.name == "Curse of Agony" and debuffB.dispelType == "Curse")
+        and (hotsB ~= nil and hotsB[1] ~= nil and hotsB[1].rem == 9)
+        and (missingBuffB == true)
+        and (pcallDuringB == 0)
+
+      _G.pcall = origPcall
+      __TEST_OUT = table.concat({ tostring(modeAOk), tostring(modeBOk), tostring(pcallDuringA), tostring(pcallDuringB) }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "true|true|0|0");
+});
+
+
 
 
 

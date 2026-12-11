@@ -1604,11 +1604,12 @@ function PluribusMainFrame:ShowGuildMailTab(frame, host)
 		return
 	end
 
+	local panelW = math.max(540, math.floor((p:GetWidth() or 752) - 24))
 	local unread = mail:GetUnreadCount()
-	local banner = UI:CreateBannerCard(p, 728, 50, "Interface\\Icons\\INV_Letter_15",
+	local banner = UI:CreateBannerCard(p, panelW, 50, "Interface\\Icons\\INV_Letter_15",
 		"|cfffbbf24Guild Mail & Craft Orders|r",
 		string.format("%d ungelesene Nachrichten · Offline-Nachrichten werden automatisch zugestellt.", unread),
-		0.92, 0.72, 0.22, 184)
+		0.92, 0.72, 0.22, 168)
 	banner:SetPoint("TOPLEFT", p, "TOPLEFT", 12, -8)
 
 	local composeBtn = UI:CreateButton(banner, "+ Neue Nachricht", 136, 24, function()
@@ -1630,13 +1631,15 @@ function PluribusMainFrame:ShowGuildMailTab(frame, host)
 	sentBtn:SetPoint("LEFT", inboxBtn, "RIGHT", 6, 0)
 	sentBtn:SetActiveState(self.mailSubTab == "sent")
 
-	local scroll = UI:CreateScrollFrame(p, "PluribusHubMailScroll", 726, host and 318 or 352)
+	local scrollH = math.max(220, math.floor((p:GetHeight() or (host and 420 or 458)) - 100))
+	local scroll = UI:CreateScrollFrame(p, "PluribusHubMailScroll", panelW, scrollH)
 	scroll:SetPoint("TOPLEFT", inboxBtn, "BOTTOMLEFT", 0, -6)
 
+	local rowW = math.max(480, panelW - 28)
 	local list = self.mailSubTab == "sent" and mail:GetSent() or mail:GetInbox()
 	local y = -2
 	for idx, msg in ipairs(list) do
-		local row = UI:CreateListRow(scroll.content, 698, 54, idx, function()
+		local row = UI:CreateListRow(scroll.content, rowW, 54, idx, function()
 			if PluribusMainFrame.mailSubTab == "inbox" and not msg.read then
 				mail:MarkRead(msg.id)
 				PluribusMainFrame:ShowTab(frame, "Guild Hub")
@@ -1652,16 +1655,22 @@ function PluribusMainFrame:ShowGuildMailTab(frame, host)
 		local peerTag = self.mailSubTab == "sent"
 			and ("An: |cff38bdf8" .. tostring(msg.to) .. "|r  " .. (msg.delivered and "|cff4ade80[Zugestellt]|r" or "|cfffbbf24[Warteschlange]|r"))
 			or ((not msg.read and "|cfffbbf24[NEU]|r " or "") .. "Von: |cff38bdf8" .. tostring(msg.from) .. "|r")
-		local mailRightPad = (self.mailSubTab == "inbox") and -94 or -38
-		local l1 = UI:CreateLabel(row, peerTag .. "  —  |cffffffff" .. tostring(msg.subject):sub(1, 34) .. "|r")
-		l1:SetPoint("TOPLEFT", badge, "TOPRIGHT", 8, -2)
-		l1:SetPoint("RIGHT", row, "RIGHT", mailRightPad, 0)
+		local btnReserve = (self.mailSubTab == "inbox") and 98 or 42
+		local textW = math.max(180, rowW - 48 - btnReserve)
+
+		local l1 = UI:CreateLabel(row, peerTag .. "  —  |cffffffff" .. tostring(msg.subject or "(Kein Betreff)") .. "|r")
+		l1:SetPoint("TOPLEFT", row, "TOPLEFT", 48, -8)
+		l1:SetWidth(textW)
+		if l1.SetHeight then l1:SetHeight(16) end
 		if l1.SetWordWrap then l1:SetWordWrap(false) end
+		if l1.SetMaxLines then l1:SetMaxLines(1) end
 
 		local l2 = UI:CreateLabel(row, tostring(msg.body or ""), 0.74, 0.82, 0.90, "GameFontHighlightSmall")
-		l2:SetPoint("BOTTOMLEFT", badge, "BOTTOMRIGHT", 8, 2)
-		l2:SetPoint("RIGHT", row, "RIGHT", mailRightPad, 0)
+		l2:SetPoint("TOPLEFT", row, "TOPLEFT", 48, -28)
+		l2:SetWidth(textW)
+		if l2.SetHeight then l2:SetHeight(16) end
 		if l2.SetWordWrap then l2:SetWordWrap(false) end
+		if l2.SetMaxLines then l2:SetMaxLines(1) end
 
 		local delBtn = UI:CreateButton(row, "X", 24, 20, function()
 			mail:DeleteMessage(msg.id, PluribusMainFrame.mailSubTab == "sent")
@@ -1677,12 +1686,13 @@ function PluribusMainFrame:ShowGuildMailTab(frame, host)
 			replyBtn:SetPoint("RIGHT", delBtn, "LEFT", -6, 0)
 		end
 
-		y = y - 56
+		y = y - 58
 	end
 
 	if #list == 0 then
 		local em = UI:CreateLabel(scroll.content, self.mailSubTab == "sent" and "Noch keine gesendeten Gilden-Nachrichten." or "Dein Posteingang ist leer. Klicke oben auf '+ Neue Nachricht' oder schreibe direkt einen Handwerker an.", 0.68, 0.78, 0.88)
 		em:SetPoint("TOPLEFT", scroll.content, "TOPLEFT", 6, -8)
+		em:SetWidth(math.max(240, rowW - 12))
 	end
 	scroll.content:SetHeight(math.max(290, math.abs(y) + 12))
 end
@@ -2203,30 +2213,45 @@ function PluribusMainFrame:ShowNavigationTab(frame)
 		PluribusMainFrame:ShowTab(frame, "Nav & Guides")
 	end
 
-	local bCompass = UI:CreateButton(p, "Compass & Waypoints", 168, 26, function() SwitchNav("compass") end)
+	local bCompass = UI:CreateButton(p, "Compass & Waypoints", 164, 26, function() SwitchNav("compass") end)
 	bCompass:SetPoint("TOPLEFT", p, "TOPLEFT", 14, -10)
-	bCompass:SetActiveState(self.navSubTab ~= "guides")
+	bCompass:SetActiveState(self.navSubTab ~= "guides" and self.navSubTab ~= "wayfinder")
 
-	local bGuides = UI:CreateButton(p, "Hive Compute Guides (Leveling & Farming)", 272, 26, function() SwitchNav("guides") end)
+	local bGuides = UI:CreateButton(p, "1-60 Leveling Guides", 174, 26, function() SwitchNav("guides") end)
 	bGuides:SetPoint("LEFT", bCompass, "RIGHT", 6, 0)
 	bGuides:SetActiveState(self.navSubTab == "guides")
+
+	local bWayfinder = UI:CreateButton(p, "Wayfinder (Skill/Zonen/Gear)", 202, 26, function() SwitchNav("wayfinder") end)
+	bWayfinder:SetPoint("LEFT", bGuides, "RIGHT", 6, 0)
+	bWayfinder:SetActiveState(self.navSubTab == "wayfinder")
 
 	local holder = CreateFrame("Frame", nil, p)
 	holder:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -40)
 	holder:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", 0, 0)
 
+	local availW = math.max(580, math.floor((p:GetWidth() or 752) - 24))
+	local availH = math.max(340, math.floor((p:GetHeight() or 462) - 46))
+
 	if self.navSubTab == "guides" then
 		if _G.PluribusHiveCompute and _G.PluribusHiveCompute.RenderPanel then
-			_G.PluribusHiveCompute:RenderPanel(holder, 728, 404, function()
+			_G.PluribusHiveCompute:RenderPanel(holder, availW, availH, function()
 				PluribusMainFrame:ShowTab(frame, "Nav & Guides")
 			end)
 		else
 			local lbl = UI:CreateLabel(holder, "Hive Compute Engine is loading...", 0.85, 0.72, 0.35)
 			lbl:SetPoint("CENTER")
 		end
+	elseif self.navSubTab == "wayfinder" then
+		if _G.PluribusHiveForever and _G.PluribusHiveForever.RenderEmbedded then
+			_G.PluribusHiveForever:RenderEmbedded(holder, availW, availH, function()
+				PluribusMainFrame:ShowTab(frame, "Nav & Guides")
+			end)
+		else
+			RenderDisabledAddonNotice(holder, "PluribusNavigation", "Wayfinder Guides")
+		end
 	else
 		if _G.PluribusNavigationUI and _G.PluribusNavigationUI.RenderEmbedded then
-			_G.PluribusNavigationUI:RenderEmbedded(holder, 728, 404, function()
+			_G.PluribusNavigationUI:RenderEmbedded(holder, availW, availH, function()
 				PluribusMainFrame:ShowTab(frame, "Nav & Guides")
 			end)
 		else
@@ -2785,7 +2810,7 @@ function PluribusMainFrame:ShowHealBotTab(frame, host)
 	local content = host or frame.contentFrame
 	local hd = _G.PluribusHealDecursive
 	if hd and not hd.initialized and hd.Initialize then
-		hd:Initialize()
+		pcall(hd.Initialize, hd)
 	end
 	if not hd then
 		RenderDisabledAddonNotice(content, "PluribusHealer", "HealBot & Decursive")
@@ -2793,14 +2818,18 @@ function PluribusMainFrame:ShowHealBotTab(frame, host)
 	end
 	if not UI then return end
 
+	hd.config = type(hd.config) == "table" and hd.config or {}
 	local cfg = hd.config
+	if type(cfg.bindings) ~= "table" then cfg.bindings = {} end
+	if type(cfg.customDebuffs) ~= "table" then cfg.customDebuffs = {} end
+	if type(cfg.ignoredDebuffs) ~= "table" then cfg.ignoredDebuffs = {} end
 	local activeSub = self.healSubTab or "clickcast"
 	if activeSub == "preview" then
 		activeSub = "clickcast"
 		self.healSubTab = "clickcast"
 	end
 	local activeMod = self.healModTab or "none" -- none | shift | ctrl | alt
-	local cls = hd.GetPlayerClass and hd:GetPlayerClass() or "PRIEST"
+	local cls = (hd.GetPlayerClass and select(2, pcall(hd.GetPlayerClass, hd))) or "PRIEST"
 	local gridVisible = (hd.gridFrame and hd.gridFrame:IsShown()) or false
 	local panelW = math.max(700, math.floor((content:GetWidth() or 752) - 28))
 	local bodyH = math.max(260, math.floor((content:GetHeight() or (host and 424 or 464)) - 114))
@@ -2813,7 +2842,7 @@ function PluribusMainFrame:ShowHealBotTab(frame, host)
 	title:SetPoint("TOPLEFT", 14, -8)
 	title:SetText("|cff38bdf8Pluribus HealBot + Decursive|r")
 
-	local dispMode = (hd.GetDisplayMode and hd:GetDisplayMode()) or (cfg.enabled == false and "off" or (cfg.showSolo and "always" or "group"))
+	local dispMode = (hd.GetDisplayMode and select(2, pcall(hd.GetDisplayMode, hd))) or (cfg.enabled == false and "off" or (cfg.showSolo and "always" or "group"))
 	local stateStr = (hd.testBarCount and hd.testBarCount > 0)
 		and ("|cfffbbf24Test-Balken (" .. hd.testBarCount .. ")|r")
 		or (dispMode == "always" and "|cff4ade80Immer an|r"
@@ -2822,33 +2851,41 @@ function PluribusMainFrame:ShowHealBotTab(frame, host)
 	local modeStr = cfg.compactMUF and "Kompakt-MUF" or ("Skin: " .. tostring(cfg.activeSkin or "Standard"))
 	local sub = banner:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	sub:SetPoint("TOPLEFT", 14, -30)
+	sub:SetWidth(math.max(220, panelW - 306))
+	if sub.SetJustifyH then sub:SetJustifyH("LEFT") end
+	if sub.SetWordWrap then sub:SetWordWrap(false) end
 	sub:SetText(string.format("Status: %s  ·  %s  ·  Klasse: |cfffbbf24%s|r  ·  Heilungen: |cff4ade80%d|r  ·  Cleanse: |cff38bdf8%d|r",
-		stateStr, modeStr, cls, (hd.sessionStats and hd.sessionStats.casts) or 0, (hd.sessionStats and hd.sessionStats.cleanses) or 0))
+		stateStr, modeStr, tostring(cls), (hd.sessionStats and hd.sessionStats.casts) or 0, (hd.sessionStats and hd.sessionStats.cleanses) or 0))
+
+	local function RefreshHealTab()
+		PluribusMainFrame.raidHealSubTab = "healbot"
+		PluribusMainFrame:ShowTab(frame, "Raid & Heal")
+	end
 
 	local offBtn = UI:CreateButton(banner, "Aus", 48, 24, function()
 		if hd.testBarCount and hd.testBarCount > 0 then hd:SetTestBars(0) end
 		hd:SetDisplayMode("off")
-		PluribusMainFrame:ShowTab(frame, "Raid & Heal")
+		RefreshHealTab()
 	end, dispMode == "off")
 	offBtn:SetPoint("RIGHT", -10, 0)
 
 	local grpBtn = UI:CreateButton(banner, "Gruppe/Raid", 94, 24, function()
 		if hd.testBarCount and hd.testBarCount > 0 then hd:SetTestBars(0) end
 		hd:SetDisplayMode("group")
-		PluribusMainFrame:ShowTab(frame, "Raid & Heal")
+		RefreshHealTab()
 	end, dispMode == "group")
 	grpBtn:SetPoint("RIGHT", offBtn, "LEFT", -4, 0)
 
 	local alwaysBtn = UI:CreateButton(banner, "Immer an", 74, 24, function()
 		if hd.testBarCount and hd.testBarCount > 0 then hd:SetTestBars(0) end
 		hd:SetDisplayMode("always")
-		PluribusMainFrame:ShowTab(frame, "Raid & Heal")
+		RefreshHealTab()
 	end, dispMode == "always")
 	alwaysBtn:SetPoint("RIGHT", grpBtn, "LEFT", -4, 0)
 
 	local mufBtn = UI:CreateButton(banner, cfg.compactMUF and "MUF" or "Grid", 52, 24, function()
 		hd:ToggleCompactMUF()
-		PluribusMainFrame:ShowTab(frame, "HealBot")
+		RefreshHealTab()
 	end)
 	mufBtn:SetPoint("RIGHT", alwaysBtn, "LEFT", -6, 0)
 

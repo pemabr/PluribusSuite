@@ -223,6 +223,8 @@ function PluribusRaidCommand:ScanRaidBuffs()
 		table.insert(units, "player")
 	end
 
+	local getBuffData = C_UnitAuras and C_UnitAuras.GetBuffDataByIndex
+	local unitBuffFn = (not getBuffData) and UnitBuff or nil
 	local rows = {}
 	for _, u in ipairs(units) do
 		if UnitExists and UnitExists(u) then
@@ -231,29 +233,29 @@ function PluribusRaidCommand:ScanRaidBuffs()
 			if UnitClass then local _, c = UnitClass(u); if c then cls = c end end
 			local hasFort, hasMotw, hasInt, hasFlask, hasFood, wbCount = false, false, false, false, false, 0
 
-			for i = 1, 40 do
-				local bName
-				if C_UnitAuras and C_UnitAuras.GetBuffDataByIndex then
-					local ok, a = pcall(C_UnitAuras.GetBuffDataByIndex, u, i)
-					if not ok or not a then break end
-					bName = a.name
-				elseif UnitBuff then
-					bName = UnitBuff(u, i)
-					if not bName then break end
-				else
-					break
-				end
-				if _G.PluribusUtils and _G.PluribusUtils.IsSecret and _G.PluribusUtils:IsSecret(bName) then
-					bName = nil
-				end
-				if bName then
-					local low = bName:lower()
-					if low:find("fortitude", 1, true) or low:find("seelenstärke", 1, true) then hasFort = true end
-					if low:find("wild", 1, true) or low:find("wildnis", 1, true) then hasMotw = true end
-					if low:find("intellect", 1, true) or low:find("brilliance", 1, true) or low:find("intelligenz", 1, true) or low:find("brillanz", 1, true) then hasInt = true end
-					for _, k in ipairs(FLASK_KEYS) do if low:find(k, 1, true) then hasFlask = true; break end end
-					for _, k in ipairs(FOOD_KEYS) do if low:find(k, 1, true) then hasFood = true; break end end
-					for _, k in ipairs(WORLD_BUFF_KEYS) do if low:find(k, 1, true) then wbCount = wbCount + 1; break end end
+			if getBuffData or unitBuffFn then
+				for i = 1, 40 do
+					local bName
+					if getBuffData then
+						local a = getBuffData(u, i)
+						if not a then break end
+						bName = a.name
+					else
+						bName = unitBuffFn(u, i)
+						if not bName then break end
+					end
+					if _G.PluribusUtils and _G.PluribusUtils.IsSecret and _G.PluribusUtils:IsSecret(bName) then
+						bName = nil
+					end
+					if bName then
+						local low = bName:lower()
+						if low:find("fortitude", 1, true) or low:find("seelenstärke", 1, true) then hasFort = true end
+						if low:find("wild", 1, true) or low:find("wildnis", 1, true) then hasMotw = true end
+						if low:find("intellect", 1, true) or low:find("brilliance", 1, true) or low:find("intelligenz", 1, true) or low:find("brillanz", 1, true) then hasInt = true end
+						for _, k in ipairs(FLASK_KEYS) do if low:find(k, 1, true) then hasFlask = true; break end end
+						for _, k in ipairs(FOOD_KEYS) do if low:find(k, 1, true) then hasFood = true; break end end
+						for _, k in ipairs(WORLD_BUFF_KEYS) do if low:find(k, 1, true) then wbCount = wbCount + 1; break end end
+					end
 				end
 			end
 

@@ -1198,6 +1198,12 @@ function PluribusHiveAuction:OpenTab(mode)
 	if self.panel.headerLbl then
 		self.panel.headerLbl:SetText(titles[mode] or "|cff38bdf8Pluribus Market|r")
 	end
+	local UI = _G.PluribusUIFramework
+	if UI and UI.RaiseOverlayAboveHost and self.attachedFrame then
+		UI:RaiseOverlayAboveHost(self.panel, self.attachedFrame, self.sideTabs and {
+			self.sideTabs.sell, self.sideTabs.shop, self.sideTabs.cancel, self.sideTabs.de, self.sideTabs.needs, self.sideTabs.prices
+		} or nil)
+	end
 	self.panel:Show()
 
 	if mode == "sell" or mode == "shop" or mode == "cancel" or mode == "de" then
@@ -1217,6 +1223,11 @@ function PluribusHiveAuction:OpenTab(mode)
 		end
 		if self.panel.searchBox then self.panel.searchBox:Show() end
 		self:RefreshPanel()
+	end
+	if UI and UI.RaiseOverlayAboveHost and self.attachedFrame then
+		UI:RaiseOverlayAboveHost(self.panel, self.attachedFrame, self.sideTabs and {
+			self.sideTabs.sell, self.sideTabs.shop, self.sideTabs.cancel, self.sideTabs.de, self.sideTabs.needs, self.sideTabs.prices
+		} or nil)
 	end
 end
 
@@ -1474,15 +1485,6 @@ function PluribusHiveAuction:AttachToAuctionHouse()
 	end, true)
 	fullScanBtn:SetPoint("RIGHT", closeBtn, "LEFT", -5, 0)
 
-	local deQuickBtn = UI:CreateButton(panel, "Entzaubern", 78, 20, function()
-		PluribusHiveAuction:OpenTab("de")
-		if _G.PluribusMarket then
-			_G.PluribusMarket:ScanCachedDisenchantDeals()
-			_G.PluribusMarket:RefreshActiveView()
-		end
-	end)
-	deQuickBtn:SetPoint("RIGHT", fullScanBtn, "LEFT", -5, 0)
-
 	local scanStatusLbl = UI:CreateLabel(panel, "", 0.65, 0.78, 0.90, "GameFontHighlightSmall")
 	scanStatusLbl:SetPoint("TOPLEFT", panel, "TOPLEFT", 12, -32)
 	panel.scanStatusLbl = scanStatusLbl
@@ -1540,17 +1542,6 @@ function PluribusHiveAuction:AttachToAuctionHouse()
 	emptyLbl:Hide()
 	panel._emptyLbl = emptyLbl
 	panel.listContent = pricesVList
-
-	-- Direct 1-click Disenchant button right on the AH window top-right bar
-	local ahDeBtn = UI:CreateButton(host, "Entzaubern (DE)", 114, 22, function()
-		PluribusHiveAuction:OpenTab("de")
-		if _G.PluribusMarket then
-			_G.PluribusMarket:StartLiveDisenchantScan()
-		end
-	end, true)
-	ahDeBtn:SetPoint("TOPRIGHT", host, "TOPRIGHT", -34, -14)
-	ahDeBtn:SetFrameLevel((host:GetFrameLevel() or 5) + 12)
-	self.ahDisenchantBtn = ahDeBtn
 
 	-- Mutually exclusive right-edge side bookmark tabs on the Auction House window
 	local function ToggleSide(mode)

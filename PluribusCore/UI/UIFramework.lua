@@ -1118,9 +1118,146 @@ function PluribusUIFramework:SetUIScale(scale)
 	end
 end
 
+local STRATA_RANK = {
+	BACKGROUND = 1,
+	LOW = 2,
+	MEDIUM = 3,
+	HIGH = 4,
+	DIALOG = 5,
+	FULLSCREEN = 6,
+	FULLSCREEN_DIALOG = 7,
+	TOOLTIP = 8,
+}
+local STRATA_BY_RANK = {
+	"BACKGROUND",
+	"LOW",
+	"MEDIUM",
+	"HIGH",
+	"DIALOG",
+	"FULLSCREEN",
+	"FULLSCREEN_DIALOG",
+	"TOOLTIP",
+}
+
+local function GetStrataRank(strata)
+	return STRATA_RANK[strata or "MEDIUM"] or 3
+end
+
+local function ComputeHostStrataAndLevel(root, skipFrame, depth)
+	local bestRank = GetStrataRank(root and root.GetFrameStrata and root:GetFrameStrata() or "MEDIUM")
+	local bestLevel = (root and root.GetFrameLevel and root:GetFrameLevel()) or 5
+	if not root or (depth or 0) >= 10 or not root.GetChildren then
+		return bestRank, bestLevel
+	end
+	local ok, children = pcall(function() return { root:GetChildren() } end)
+	if not ok or type(children) ~= "table" then
+		return bestRank, bestLevel
+	end
+	for i = 1, #children do
+		local child = children[i]
+		if child and child ~= skipFrame and not child._plbDrawer and not child._plbSideTab then
+			local cRank = GetStrataRank(child.GetFrameStrata and child:GetFrameStrata() or nil)
+			if cRank < 8 and cRank > bestRank then bestRank = cRank end
+			local cLvl = (child.GetFrameLevel and child:GetFrameLevel()) or 0
+			if cLvl > bestLevel then bestLevel = cLvl end
+			local subRank, subLvl = ComputeHostStrataAndLevel(child, skipFrame, (depth or 0) + 1)
+			if subRank < 8 and subRank > bestRank then bestRank = subRank end
+			if subLvl > bestLevel then bestLevel = subLvl end
+		end
+	end
+	return bestRank, bestLevel
+end
+
+local function PromoteOverlayStrata(maxHostRank)
+	-- Strictly promote above hostFrame & native descendants (MEDIUM->HIGH, HIGH->DIALOG, etc.), always staying below TOOLTIP (8)
+	local promotedRank = math.min(7, math.max(4, (maxHostRank or 3) + 1))
+	return STRATA_BY_RANK[promotedRank] or "HIGH"
+end
+
+local function ApplyOverlaySubtree(node, strata, baseLevel, depth)
+	if not node or (depth or 0) > 12 then return baseLevel end
+	if node.SetFrameStrata then pcall(node.SetFrameStrata, node, strata) end
+	if node.SetFrameLevel then pcall(node.SetFrameLevel, node, baseLevel) end
+	local maxUsed = baseLevel
+	if node.GetScrollChild then
+		local okSC, sc = pcall(node.GetScrollChild, node)
+		if okSC and sc and sc ~= node then
+			local used = ApplyOverlaySubtree(sc, strata, baseLevel + 2, (depth or 0) + 1)
+			if used > maxUsed then maxUsed = used end
+		end
+	end
+	if node.GetChildren then
+		local okC, children = pcall(function() return { node:GetChildren() } end)
+		if okC and type(children) == "table" then
+			for i = 1, #children do
+				local ch = children[i]
+				if ch and ch ~= node then
+					local used = ApplyOverlaySubtree(ch, strata, baseLevel + 2, (depth or 0) + 1)
+					if used > maxUsed then maxUsed = used end
+				end
+			end
+		end
+	end
+	return maxUsed
+end
+
+function PluribusUIFramework:RaiseOverlayAboveHost(overlay, hostFrame, extraTabs)
+	if not overlay or not hostFrame then return nil, nil end
+	local hostRank, maxLevel = ComputeHostStrataAndLevel(hostFrame, overlay, 0)
+	local targetStrata = PromoteOverlayStrata(hostRank)
+	local targetLevel = math.max((hostFrame:GetFrameLevel() or 5) + 70, maxLevel + 25)
+	ApplyOverlaySubtree(overlay, targetStrata, targetLevel, 0)
+	if type(extraTabs) == "table" then
+		for _, tab in ipairs(extraTabs) do
+			if tab then
+				if tab.SetFrameStrata then pcall(tab.SetFrameStrata, tab, targetStrata) end
+				if tab.SetFrameLevel then pcall(tab.SetFrameLevel, tab, targetLevel + 10) end
+			end
+		end
+	end
+	return targetStrata, targetLevel
+end
+
+local function IsInteriorNativeControl(frame)
+	local name = frame and frame.GetName and frame:GetName() or ""
+	if name == "" then return false end
+	if name == "PaperDollItemsFrame"
+		or name:find("Slot$", 1)
+		or name:find("^Character.+Slot")
+		or name:find("^Inspect.+Slot")
+		or name:find("^ContainerFrame%d+Item")
+		or name:find("^MailItem%d+")
+		or name:find("^TradeSkillSkill%d+")
+		or name:find("^Craft%d+")
+		or name:find("^SkillRankFrame")
+		or name:find("CloseButton$", 1)
+	then
+		return true
+	end
+	return false
+end
+
+local function DetectHostVisualRight(hostFrame, hostRight)
+	if not hostFrame or not hostRight then return hostRight end
+	local closeBtn = hostFrame.CloseButton
+	if not closeBtn then
+		local hName = hostFrame.GetName and hostFrame:GetName() or nil
+		if hName and hName ~= "" then
+			closeBtn = _G[hName .. "CloseButton"]
+		end
+	end
+	if closeBtn and closeBtn.GetRight then
+		local cr = closeBtn:GetRight()
+		if cr and cr < (hostRight - 14) and cr > (hostRight - 70) then
+			return cr + 4
+		end
+	end
+	return hostRight
+end
+
 -- Inspect a native WoW window (and its parent if nested, e.g. SkillFrame inside CharacterFrame)
 -- to find the lowest visible native right-edge tab so Pluribus side tabs NEVER overlap native tabs
-function PluribusUIFramework:FindSafeSideTabStartY(hostFrame, tabCount, spacing, preferredY, minYOffset)
+function PluribusUIFramework:FindSafeSideTabStartY(hostFrame, tabCount, spacing, preferredY, minYOffset, selfTabSet)
 	local startY = preferredY or -46
 	if minYOffset and minYOffset < startY then
 		startY = minYOffset
@@ -1131,51 +1268,69 @@ function PluribusUIFramework:FindSafeSideTabStartY(hostFrame, tabCount, spacing,
 
 	local hostTop = hostFrame:GetTop()
 	local hostRight = hostFrame:GetRight()
+	local hostBottom = hostFrame.GetBottom and hostFrame:GetBottom() or nil
 	if not hostTop or not hostRight then
 		return startY
 	end
 
+	local visualRight = DetectHostVisualRight(hostFrame, hostRight)
+	local effectiveRight = visualRight or hostRight
 	local lowestRelBottom = nil
-	local function scanChildrenOf(container)
-		if not container or not container.GetChildren then return end
-		local children = { container:GetChildren() }
+
+	local function recordBlocker(cBottom, cTop)
+		if not cBottom then return end
+		-- Ignore bottom tab strips protruding below the host window's bottom edge
+		if hostBottom and cTop and cTop <= (hostBottom + 8) then return end
+		local relBottom = cBottom - hostTop
+		if relBottom < -10 and (not lowestRelBottom or relBottom < lowestRelBottom) then
+			lowestRelBottom = relBottom
+		end
+	end
+
+	local function scanChildrenOf(container, depth)
+		if not container or not container.GetChildren or (depth or 0) > 4 then return end
+		local ok, children = pcall(function() return { container:GetChildren() } end)
+		if not ok or type(children) ~= "table" then return end
 		for _, child in ipairs(children) do
-			if child and not child._plbSideTab and not child._plbDrawer and child.IsShown and child:IsShown() then
-				local cLeft = child.GetLeft and child:GetLeft()
-				local cRight = child.GetRight and child:GetRight()
-				local cTop = child.GetTop and child:GetTop()
-				local cBottom = child.GetBottom and child:GetBottom()
-				local cH = (cTop and cBottom) and (cTop - cBottom) or 0
-				local cW = (cLeft and cRight) and (cRight - cLeft) or 0
-				-- Detect native side tabs / right-edge bookmarks protruding near or past hostRight
-				if cLeft and cRight and cTop and cBottom and cH >= 18 and cH <= 90 and cW <= 90 then
-					if cRight >= (hostRight - 14) and cLeft >= (hostRight - 58) then
-						local relBottom = cBottom - hostTop
-						if relBottom < -10 and (not lowestRelBottom or relBottom < lowestRelBottom) then
-							lowestRelBottom = relBottom
+			if child and not child._plbDrawer and child.IsShown and child:IsShown() then
+				local isOwnTab = (selfTabSet and selfTabSet[child]) or (not selfTabSet and child._plbSideTab)
+				if not isOwnTab and not IsInteriorNativeControl(child) then
+					local cLeft = child.GetLeft and child:GetLeft()
+					local cRight = child.GetRight and child:GetRight()
+					local cTop = child.GetTop and child:GetTop()
+					local cBottom = child.GetBottom and child:GetBottom()
+					local cH = (cTop and cBottom) and (cTop - cBottom) or 0
+					local cW = (cLeft and cRight) and (cRight - cLeft) or 0
+					-- Detect native side tabs / right-edge bookmarks (and sibling host Pluribus side tabs!)
+					if cLeft and cRight and cTop and cBottom and cH >= 18 and cH <= 96 and cW <= 96 then
+						if cRight >= (effectiveRight - 22) and cLeft >= (effectiveRight - 72) then
+							recordBlocker(cBottom, cTop)
 						end
+					end
+					-- Recurse into sub-panels (e.g. PaperDollFrame -> PaperDollSidebarTabs) unless it's a Pluribus side tab
+					if not child._plbSideTab then
+						scanChildrenOf(child, (depth or 0) + 1)
 					end
 				end
 			end
 		end
 	end
 
-	scanChildrenOf(hostFrame)
+	scanChildrenOf(hostFrame, 0)
 	local parent = hostFrame.GetParent and hostFrame:GetParent()
 	if parent and parent ~= UIParent and parent ~= WorldFrame then
-		scanChildrenOf(parent)
+		scanChildrenOf(parent, 0)
 	end
 
-	-- Also check known Blizzard SpellBook / TradeSkill / Guild / Communities / Dungeon Finder native side tabs
+	-- Also check known Blizzard SpellBook / Character / TradeSkill / Guild / Communities / Dungeon Finder native side tabs
 	local function checkNativeTab(tabObj)
 		if not tabObj or not tabObj.IsShown or not tabObj:IsShown() then return end
+		if selfTabSet and selfTabSet[tabObj] then return end
 		local cRight = tabObj.GetRight and tabObj:GetRight()
 		local cBottom = tabObj.GetBottom and tabObj:GetBottom()
-		if cRight and cBottom and cRight >= (hostRight - 28) then
-			local relBottom = cBottom - hostTop
-			if relBottom < -10 and (not lowestRelBottom or relBottom < lowestRelBottom) then
-				lowestRelBottom = relBottom
-			end
+		local cTop = tabObj.GetTop and tabObj:GetTop()
+		if cRight and cBottom and cRight >= (effectiveRight - 36) then
+			recordBlocker(cBottom, cTop)
 		end
 	end
 
@@ -1184,12 +1339,20 @@ function PluribusUIFramework:FindSafeSideTabStartY(hostFrame, tabCount, spacing,
 		if parent and parent[fieldName] then checkNativeTab(parent[fieldName]) end
 	end
 
+	-- Classic / SoD / Cata CharacterFrame right-edge controls (Rune engraving button, Gear Manager, Sidebar Tabs, Expand)
+	if hostFrame == _G.CharacterFrame or parent == _G.CharacterFrame then
+		for _, gName in ipairs({ "RuneFrameControlButton", "GearManagerToggleButton", "CharacterFrameExpandButton", "PaperDollSidebarTab1", "PaperDollSidebarTab2", "PaperDollSidebarTab3", "PaperDollSidebarTab4" }) do
+			if _G[gName] then checkNativeTab(_G[gName]) end
+		end
+	end
+
 	for i = 1, 12 do
-		for _, prefix in ipairs({ "SpellBookSkillLineTab", "TradeSkillFrameTab", "ProfessionsFrameTab", "GuildFrameTab", "CommunitiesFrameTab", "PVEFrameTab", "LFGParentFrameTab" }) do
+		for _, prefix in ipairs({ "SpellBookSkillLineTab", "TradeSkillFrameTab", "CraftFrameTab", "ProfessionsFrameTab", "PaperDollSidebarTab", "GuildFrameTab", "CommunitiesFrameTab", "PVEFrameTab", "LFGParentFrameTab" }) do
 			local gTab = _G[prefix .. i]
 			if gTab and gTab.IsShown and gTab:IsShown() then
 				local p = gTab.GetParent and gTab:GetParent()
-				if p == hostFrame or p == parent then
+				local gp = p and p.GetParent and p:GetParent() or nil
+				if p == hostFrame or p == parent or gp == hostFrame or gp == parent then
 					checkNativeTab(gTab)
 				end
 			end
@@ -1215,7 +1378,14 @@ function PluribusUIFramework:LayoutSideTabs(hostFrame, tabList, opts)
 	opts = opts or {}
 	local spacing = opts.spacing or 44
 	local xOff = opts.xOffset ~= nil and opts.xOffset or 0
-	local startY = self:FindSafeSideTabStartY(hostFrame, #tabList, spacing, opts.preferredY or -46, opts.minYOffset)
+	local selfTabSet = {}
+	for _, tab in ipairs(tabList) do
+		if tab then selfTabSet[tab] = true end
+	end
+	local startY = self:FindSafeSideTabStartY(hostFrame, #tabList, spacing, opts.preferredY or -46, opts.minYOffset, selfTabSet)
+	local hostRank, maxLevel = ComputeHostStrataAndLevel(hostFrame, nil, 0)
+	local tabStrata = PromoteOverlayStrata(hostRank)
+	local tabLevel = math.max((hostFrame:GetFrameLevel() or 5) + 80, maxLevel + 35)
 
 	for i, tab in ipairs(tabList) do
 		if tab then
@@ -1224,6 +1394,8 @@ function PluribusUIFramework:LayoutSideTabs(hostFrame, tabList, opts)
 			tab._baseY = yPos
 			tab:ClearAllPoints()
 			tab:SetPoint("TOPLEFT", hostFrame, "TOPRIGHT", xOff + (tab._isActive and 3 or 0), yPos)
+			if tab.SetFrameStrata then pcall(tab.SetFrameStrata, tab, tabStrata) end
+			if tab.SetFrameLevel then pcall(tab.SetFrameLevel, tab, tabLevel) end
 		end
 	end
 
@@ -1251,7 +1423,9 @@ function PluribusUIFramework:CreateSideTab(hostFrame, index, opts)
 	local tab = CreateFrame("Button", nil, hostFrame)
 	tab:SetSize(size, size)
 	tab._plbLevelOffset = 14
-	tab:SetFrameLevel((hostFrame:GetFrameLevel() or 5) + 14)
+	local hostRank, maxLevel = ComputeHostStrataAndLevel(hostFrame, nil, 0)
+	if tab.SetFrameStrata then pcall(tab.SetFrameStrata, tab, PromoteOverlayStrata(hostRank)) end
+	tab:SetFrameLevel(math.max((hostFrame:GetFrameLevel() or 5) + 80, maxLevel + 35))
 	tab:SetPoint("TOPLEFT", hostFrame, "TOPRIGHT", xOff, yOff)
 	tab._baseX = xOff
 	tab._baseY = yOff
@@ -1408,34 +1582,19 @@ function PluribusUIFramework:GetOrCreateHostPager(hostFrame, hostKey, opts)
 	local insetT = opts.insetTop or 62
 	local insetB = opts.insetBottom or 28
 
-	local function ComputeMaxDescendantLevel(root, skipFrame, depth)
-		local best = (root and root.GetFrameLevel and root:GetFrameLevel()) or 5
-		if not root or (depth or 0) >= 4 or not root.GetChildren then return best end
-		local ok, children = pcall(function() return { root:GetChildren() } end)
-		if not ok or type(children) ~= "table" then return best end
-		for i = 1, #children do
-			local child = children[i]
-			if child and child ~= skipFrame and not child._plbDrawer and not child._plbSideTab then
-				local lvl = (child.GetFrameLevel and child:GetFrameLevel()) or 0
-				if lvl > best then best = lvl end
-				local sub = ComputeMaxDescendantLevel(child, skipFrame, (depth or 0) + 1)
-				if sub > best then best = sub end
-			end
-		end
-		return best
-	end
-
 	-- Single embedded page frame overlaying the interior body of hostFrame (same window!)
 	local overlay = CreateFrame("Frame", "PluribusHostPage_" .. tostring(hostKey or "win"), hostFrame, BACKDROP_TEMPLATE)
 	overlay:SetPoint("TOPLEFT", hostFrame, "TOPLEFT", insetL, -insetT)
 	overlay:SetPoint("BOTTOMRIGHT", hostFrame, "BOTTOMRIGHT", -insetR, insetB)
-	overlay:SetFrameStrata(hostFrame:GetFrameStrata() or "HIGH")
-	local initLevel = math.max((hostFrame:GetFrameLevel() or 5) + 70, ComputeMaxDescendantLevel(hostFrame, overlay, 0) + 25)
+	local initHostRank, initMaxLvl = ComputeHostStrataAndLevel(hostFrame, overlay, 0)
+	local initStrata = PromoteOverlayStrata(initHostRank)
+	local initLevel = math.max((hostFrame:GetFrameLevel() or 5) + 70, initMaxLvl + 25)
+	overlay:SetFrameStrata(initStrata)
 	overlay:SetFrameLevel(initLevel)
 	overlay:EnableMouse(true) -- Prevent clicks passing through to hidden native page underneath
 	overlay._plbDrawer = true
 
-	-- Solid opaque backing so underlying Blizzard split-pane dividers (e.g. CommunitiesFrame) never bleed through
+	-- Solid opaque backing so underlying Blizzard split-pane dividers (e.g. CommunitiesFrame, CharacterModelFrame, TradeSkillFrame) never bleed through
 	local solidBg = overlay:CreateTexture(nil, "BACKGROUND", nil, -8)
 	solidBg:SetPoint("TOPLEFT", overlay, "TOPLEFT", 2, -2)
 	solidBg:SetPoint("BOTTOMRIGHT", overlay, "BOTTOMRIGHT", -2, 2)
@@ -1514,11 +1673,45 @@ function PluribusUIFramework:GetOrCreateHostPager(hostFrame, hostKey, opts)
 		pageById = {},
 		tabs = {},
 		activePageId = nil,
+		visibilityListeners = {},
 		preferredY = opts.preferredY or -56,
 		minYOffset = opts.minYOffset or -56,
 		spacing = opts.spacing or 46,
 		tabSize = opts.tabSize or 34,
 	}
+
+	local function NotifyVisibility(isShown, activeId)
+		for _, fn in ipairs(pager.visibilityListeners) do
+			pcall(fn, isShown, activeId)
+		end
+	end
+
+	function pager:OnVisibilityChanged(fn)
+		if type(fn) == "function" then
+			table.insert(self.visibilityListeners, fn)
+		end
+	end
+
+	function pager:GetActivePageId()
+		return self.activePageId
+	end
+
+	function pager:HasPage(pageId)
+		return self.pageById[pageId] ~= nil
+	end
+
+	function pager:RaiseOverlay()
+		local targetStrata, targetLevel = PluribusUIFramework:RaiseOverlayAboveHost(overlay, hostFrame, self.tabs)
+		if targetLevel then
+			if hdr.SetFrameLevel then pcall(hdr.SetFrameLevel, hdr, targetLevel + 2) end
+			if bodyHolder.SetFrameLevel then pcall(bodyHolder.SetFrameLevel, bodyHolder, targetLevel + 2) end
+			if scroll.SetFrameLevel then pcall(scroll.SetFrameLevel, scroll, targetLevel + 3) end
+			if scroll.content then
+				ApplyOverlaySubtree(scroll.content, targetStrata, targetLevel + 5, 0)
+			end
+		end
+		return targetStrata, targetLevel
+	end
 
 	function pager:SyncDimensions()
 		local bw = math.max(240, (bodyHolder:GetWidth() or (hostFrame:GetWidth() or 360) - insetL - insetR - 12))
@@ -1530,17 +1723,21 @@ function PluribusUIFramework:GetOrCreateHostPager(hostFrame, hostKey, opts)
 	end
 
 	function pager:HidePage()
+		local wasShown = overlay:IsShown() or self.activePageId ~= nil
 		self.activePageId = nil
 		overlay:Hide()
 		for _, pDef in ipairs(self.pages) do
 			if pDef.tab then pDef.tab:SetActiveState(false) end
 		end
+		if wasShown then
+			NotifyVisibility(false, nil)
+		end
 	end
 
-	function pager:ShowPage(pageId)
+	function pager:ShowPage(pageId, forceOpen)
 		local pDef = self.pageById[pageId]
 		if not pDef then return end
-		if self.activePageId == pageId and overlay:IsShown() then
+		if not forceOpen and self.activePageId == pageId and overlay:IsShown() then
 			self:HidePage()
 			return
 		end
@@ -1556,13 +1753,9 @@ function PluribusUIFramework:GetOrCreateHostPager(hostFrame, hostKey, opts)
 		end
 		pageCounter:SetText(string.format("Seite %d/%d", pageNum, #self.pages + 1))
 
-		overlay:SetFrameStrata(hostFrame:GetFrameStrata() or "HIGH")
-		local targetLevel = math.max((hostFrame:GetFrameLevel() or 5) + 70, ComputeMaxDescendantLevel(hostFrame, overlay, 0) + 25)
-		overlay:SetFrameLevel(targetLevel)
-		if hdr.SetFrameLevel then hdr:SetFrameLevel(targetLevel + 2) end
-		if bodyHolder.SetFrameLevel then bodyHolder:SetFrameLevel(targetLevel + 2) end
-		if scroll.SetFrameLevel then scroll:SetFrameLevel(targetLevel + 3) end
+		self:RaiseOverlay()
 		overlay:Show()
+		NotifyVisibility(true, pageId)
 
 		local cw, ch = self:SyncDimensions()
 		PluribusUIFramework:ClearContainer(scroll.content)
@@ -1574,6 +1767,19 @@ function PluribusUIFramework:GetOrCreateHostPager(hostFrame, hostKey, opts)
 				end
 			end, overlay)
 		end
+		-- Re-raise entire rendered subtree (including scroll.content & newly created buttons/cards) strictly above native UI!
+		self:RaiseOverlay()
+		if C_Timer and C_Timer.After then
+			C_Timer.After(0, function()
+				if pager.activePageId == pageId and overlay:IsShown() then
+					pager:RaiseOverlay()
+				end
+			end)
+		end
+	end
+
+	function pager:OpenPage(pageId)
+		self:ShowPage(pageId, true)
 	end
 
 	function pager:RefreshActivePage()
@@ -1587,6 +1793,7 @@ function PluribusUIFramework:GetOrCreateHostPager(hostFrame, hostKey, opts)
 				pager:RefreshActivePage()
 			end
 		end, overlay)
+		self:RaiseOverlay()
 	end
 
 	function pager:RelayoutTabs()
@@ -1633,8 +1840,21 @@ function PluribusUIFramework:GetOrCreateHostPager(hostFrame, hostKey, opts)
 	if hostFrame.HookScript then
 		pcall(hostFrame.HookScript, hostFrame, "OnShow", function()
 			pager:RelayoutTabs()
+			if overlay:IsShown() then pager:RaiseOverlay() end
 			if C_Timer and C_Timer.After then
-				C_Timer.After(0.05, function() pager:RelayoutTabs() end)
+				C_Timer.After(0.05, function()
+					pager:RelayoutTabs()
+					if overlay:IsShown() then pager:RaiseOverlay() end
+				end)
+				C_Timer.After(0.25, function()
+					pager:RelayoutTabs()
+					if overlay:IsShown() then pager:RaiseOverlay() end
+				end)
+			end
+		end)
+		pcall(hostFrame.HookScript, hostFrame, "OnMouseDown", function()
+			if overlay:IsShown() then
+				pager:RaiseOverlay()
 			end
 		end)
 		pcall(hostFrame.HookScript, hostFrame, "OnHide", function()
@@ -1642,12 +1862,29 @@ function PluribusUIFramework:GetOrCreateHostPager(hostFrame, hostKey, opts)
 		end)
 	end
 
+	-- Re-layout CharacterFrame side tabs whenever PaperDollFrame opens (SidebarTabs / RuneButton may appear dynamically!)
+	if hostFrame == _G.CharacterFrame and _G.PaperDollFrame and _G.PaperDollFrame.HookScript then
+		pcall(_G.PaperDollFrame.HookScript, _G.PaperDollFrame, "OnShow", function()
+			pager:RelayoutTabs()
+			if C_Timer and C_Timer.After then
+				C_Timer.After(0.08, function() pager:RelayoutTabs() end)
+			end
+		end)
+	end
+
 	-- Switching any native Blizzard bottom tab on this host automatically returns to Page 1!
 	if hooksecurefunc and _G.PanelTemplates_SetTab then
 		pcall(hooksecurefunc, "PanelTemplates_SetTab", function(frame)
-			if frame == hostFrame and pager.activePageId then
-				pager:HidePage()
+			if frame == hostFrame then
+				if pager.activePageId then pager:HidePage() end
+				pager:RelayoutTabs()
 			end
+		end)
+	end
+	if hooksecurefunc and hostFrame == _G.CharacterFrame and _G.CharacterFrame_ShowSubFrame then
+		pcall(hooksecurefunc, "CharacterFrame_ShowSubFrame", function()
+			if pager.activePageId then pager:HidePage() end
+			pager:RelayoutTabs()
 		end)
 	end
 	-- CommunitiesFrame (Guild & Communities) uses SetDisplayMode / SelectClub instead of PanelTemplates_SetTab
@@ -2193,10 +2430,16 @@ function PluribusUIFramework:AttachItemInput(input, opts)
 		return false
 	end
 
-	input:HookScript("OnReceiveDrag", function(selfBox) AcceptCursorItem(selfBox) end)
-	input:HookScript("OnMouseUp", function(selfBox) AcceptCursorItem(selfBox) end)
-	input:HookScript("OnEditFocusGained", function(selfBox) _focusedItemInput = selfBox end)
-	input:HookScript("OnEditFocusLost", function(selfBox)
+	local function SafeHook(box, script, fn)
+		if not box or not box.HookScript then return end
+		if box.HasScript and not box:HasScript(script) then return end
+		pcall(box.HookScript, box, script, fn)
+	end
+
+	SafeHook(input, "OnReceiveDrag", function(selfBox) AcceptCursorItem(selfBox) end)
+	SafeHook(input, "OnMouseUp", function(selfBox) AcceptCursorItem(selfBox) end)
+	SafeHook(input, "OnEditFocusGained", function(selfBox) _focusedItemInput = selfBox end)
+	SafeHook(input, "OnEditFocusLost", function(selfBox)
 		if _focusedItemInput == selfBox then _focusedItemInput = nil end
 		if C_Timer and C_Timer.After then
 			C_Timer.After(0.18, function()
@@ -2204,7 +2447,7 @@ function PluribusUIFramework:AttachItemInput(input, opts)
 			end)
 		end
 	end)
-	input:HookScript("OnTextChanged", function(selfBox, isUser)
+	SafeHook(input, "OnTextChanged", function(selfBox, isUser)
 		if selfBox._plbSuppressAC then return end
 		if isUser == false then return end
 		local txt = selfBox:GetText() or ""
@@ -2214,7 +2457,7 @@ function PluribusUIFramework:AttachItemInput(input, opts)
 		end
 		ShowAutocompleteFor(selfBox, CollectItemSuggestions(txt, 8))
 	end)
-	input:HookScript("OnTabPressed", function(selfBox)
+	SafeHook(input, "OnTabPressed", function(selfBox)
 		if _acPopup and _acPopup:IsShown() and _acPopup.owner == selfBox and _acPopup.rows[1] and _acPopup.rows[1]:IsShown() then
 			_acPopup.rows[1]:Click()
 		end
@@ -2227,19 +2470,25 @@ function PluribusUIFramework:AttachPlayerInput(input, opts)
 	input._plbPlayerAttached = true
 	input._plbPlayerOpts = type(opts) == "table" and opts or {}
 
-	input:HookScript("OnEditFocusLost", function(selfBox)
+	local function SafeHook(box, script, fn)
+		if not box or not box.HookScript then return end
+		if box.HasScript and not box:HasScript(script) then return end
+		pcall(box.HookScript, box, script, fn)
+	end
+
+	SafeHook(input, "OnEditFocusLost", function(selfBox)
 		if C_Timer and C_Timer.After then
 			C_Timer.After(0.18, function()
 				if _acPopup and _acPopup.owner == selfBox and not selfBox:HasFocus() then _acPopup:Hide() end
 			end)
 		end
 	end)
-	input:HookScript("OnTextChanged", function(selfBox, isUser)
+	SafeHook(input, "OnTextChanged", function(selfBox, isUser)
 		if selfBox._plbSuppressAC then return end
 		if isUser == false then return end
 		ShowAutocompleteFor(selfBox, CollectPlayerSuggestions(selfBox:GetText() or "", 8))
 	end)
-	input:HookScript("OnTabPressed", function(selfBox)
+	SafeHook(input, "OnTabPressed", function(selfBox)
 		if _acPopup and _acPopup:IsShown() and _acPopup.owner == selfBox and _acPopup.rows[1] and _acPopup.rows[1]:IsShown() then
 			_acPopup.rows[1]:Click()
 		end
@@ -2333,8 +2582,14 @@ function PluribusUIFramework:CreateInputBox(parent, width, height, onchange, opt
 		self:AttachPlayerInput(input, opts)
 	elseif (width or 160) >= 110 and opts ~= false then
 		-- Every non-numeric wide input automatically supports Drag & Drop + Shift-Click Item Linking!
+		-- Guard HookScript via HasScript + pcall because Classic Era EditBox does not support OnReceiveDrag.
 		EnsureChatLinkHook()
-		input:HookScript("OnReceiveDrag", function(selfBox)
+		local function SafeHook(box, script, fn)
+			if not box or not box.HookScript then return end
+			if box.HasScript and not box:HasScript(script) then return end
+			pcall(box.HookScript, box, script, fn)
+		end
+		local function TryAcceptCursorItem(selfBox)
 			if not GetCursorInfo then return end
 			local cType, itemID, itemLink = GetCursorInfo()
 			if cType == "item" then
@@ -2342,18 +2597,11 @@ function PluribusUIFramework:CreateInputBox(parent, width, height, onchange, opt
 				selfBox:SetText(itemName)
 				if ClearCursor then ClearCursor() end
 			end
-		end)
-		input:HookScript("OnMouseUp", function(selfBox)
-			if not GetCursorInfo then return end
-			local cType, itemID, itemLink = GetCursorInfo()
-			if cType == "item" then
-				local itemName = (itemLink and itemLink:match("%[([^%]]+)%]")) or (itemID and GetItemInfo and GetItemInfo(itemID)) or tostring(itemID or "")
-				selfBox:SetText(itemName)
-				if ClearCursor then ClearCursor() end
-			end
-		end)
-		input:HookScript("OnEditFocusGained", function(selfBox) _focusedItemInput = selfBox end)
-		input:HookScript("OnEditFocusLost", function(selfBox)
+		end
+		SafeHook(input, "OnReceiveDrag", TryAcceptCursorItem)
+		SafeHook(input, "OnMouseUp", TryAcceptCursorItem)
+		SafeHook(input, "OnEditFocusGained", function(selfBox) _focusedItemInput = selfBox end)
+		SafeHook(input, "OnEditFocusLost", function(selfBox)
 			if _focusedItemInput == selfBox then _focusedItemInput = nil end
 		end)
 	end

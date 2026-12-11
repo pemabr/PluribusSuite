@@ -2835,119 +2835,102 @@ function PluribusGearAdvisor:OpenCharacterPanel()
 			pcall(_G.CharacterFrame.Show, _G.CharacterFrame)
 		end
 	end
-	self:EnsureCharacterDrawer()
-	if _G.PluribusCharacterGearDrawer then
-		_G.PluribusCharacterGearDrawer:Show()
-		self:RefreshCharacterDrawer()
+	local pager = self:EnsureCharacterDrawer()
+	if pager and pager.OpenPage then
+		pager:OpenPage("gearjudge")
 	end
 end
 
 function PluribusGearAdvisor:EnsureCharacterDrawer()
 	if not _G.CharacterFrame then return nil end
 	local UI = _G.PluribusUIFramework
+	if not UI or not UI.GetOrCreateHostPager then return nil end
+	if _G.PluribusHive and _G.PluribusHive:GetConfig().attachSideTabs == false then return nil end
+	if InCombatLockdown and InCombatLockdown() then return self.characterPager end
 
-	if not _G.PluribusCharGearToggleBtn then
-		local tBtn = CreateFrame("Button", "PluribusCharGearToggleBtn", _G.CharacterFrame, "UIPanelButtonTemplate")
-		tBtn:SetSize(92, 22)
-		tBtn:SetPoint("TOPRIGHT", _G.CharacterFrame, "TOPRIGHT", -36, -34)
-		tBtn:SetText("GearJudge")
-		tBtn:SetScript("OnClick", function()
-			local d = PluribusGearAdvisor:EnsureCharacterDrawer()
-			if d then
-				if d:IsShown() then d:Hide() else d:Show(); PluribusGearAdvisor:RefreshCharacterDrawer() end
-			end
-		end)
+	-- Hide legacy floating button/drawer if any old session created them
+	if _G.PluribusCharGearToggleBtn and _G.PluribusCharGearToggleBtn.Hide then
+		_G.PluribusCharGearToggleBtn:Hide()
+	end
+	if _G.PluribusCharacterGearDrawer and _G.PluribusCharacterGearDrawer.Hide then
+		_G.PluribusCharacterGearDrawer:Hide()
 	end
 
-	local f = _G.PluribusCharacterGearDrawer
-	if f then return f end
+	local pager = UI:GetOrCreateHostPager(_G.CharacterFrame, "character", {
+		preferredY = -66,
+		minYOffset = -56,
+		spacing = 46,
+		tabSize = 34,
+		insetLeft = 14,
+		insetRight = 32,
+		insetTop = 64,
+		insetBottom = 74,
+	})
+	if not pager then return nil end
+	self.characterPager = pager
+	self.charSubTab = self.charSubTab or "gear"
 
-	f = CreateFrame("Frame", "PluribusCharacterGearDrawer", _G.CharacterFrame, BackdropTemplateMixin and "BackdropTemplate" or nil)
-	f:SetSize(370, 440)
-	f:SetPoint("TOPLEFT", _G.CharacterFrame, "TOPRIGHT", 6, -12)
-	f:SetFrameStrata("HIGH")
-	f:SetClampedToScreen(true)
-	f:SetMovable(true)
-	f:EnableMouse(true)
-	f:RegisterForDrag("LeftButton")
-	f:SetScript("OnDragStart", f.StartMoving)
-	f:SetScript("OnDragStop", f.StopMovingOrSizing)
-	if UI and UI.ApplyBackdrop then
-		UI:ApplyBackdrop(f, 0.05, 0.07, 0.11, 0.97, 0.22, 0.56, 0.88, 1)
-	end
-	if UI and UI.MakeResizable then
-		UI:MakeResizable(f, { minWidth = 300, minHeight = 320, maxWidth = 680, maxHeight = 760, onResize = function() PluribusGearAdvisor:RefreshCharacterDrawer() end })
-	end
-
-	f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	f.title:SetPoint("TOPLEFT", 12, -10)
-	f.title:SetText("|cff00ccffPluribus GearJudge|r |cff94a3b8(Python-Sim)|r")
-
-	local closeBtn = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-	closeBtn:SetPoint("TOPRIGHT", -2, -2)
-
-	if UI and UI.CreateButton and UI.OpenIssueReporter then
-		local fbBtn = UI:CreateButton(f, "Bug / Idee", 68, 20, function()
-			UI:OpenIssueReporter("Pluribus GearJudge", "issues")
-		end)
-		fbBtn:SetPoint("RIGHT", closeBtn, "LEFT", -2, 0)
-		f.feedbackBtn = fbBtn
+	if not pager:HasPage("gearjudge") then
+		pager:AddPage({
+			id = "gearjudge",
+			icon = "Interface\\Icons\\INV_Chest_Chain_04",
+			title = "Pluribus GearJudge (Sim)",
+			tooltip = "Ausrüstungs-Ranking, Zauber-Priorität & Talent-Empfehlungen direkt im Charakterfenster.",
+			render = function(c, w, _, onRefresh)
+				PluribusGearAdvisor:RenderGearJudgePageInto(c, w, onRefresh)
+			end,
+		})
 	end
 
-	f.subTab = "gear" -- gear | spells | talents
-	f.body = CreateFrame("Frame", nil, f)
-	f.body:SetPoint("TOPLEFT", 8, -32)
-	f.body:SetPoint("BOTTOMRIGHT", -8, 12)
-
-	f:Hide()
-	return f
+	return pager
 end
 
-function PluribusGearAdvisor:RefreshCharacterDrawer()
-	local f = _G.PluribusCharacterGearDrawer
-	if not f or not f:IsShown() then return end
+function PluribusGearAdvisor:RenderGearJudgePageInto(sc, width, onRefresh)
 	local UI = _G.PluribusUIFramework
-	local body = f.body
-	for _, ch in ipairs({ body:GetChildren() }) do ch:Hide(); ch:SetParent(nil) end
-	for _, rg in ipairs({ body:GetRegions() }) do if rg.Hide then rg:Hide() end end
-
+	if not UI or not sc then return end
+	local w = math.max(240, (width or 300) - 4)
 	local myLvl = UnitLevel and UnitLevel("player") or 60
 	local role = self:GetSelectedSimRole()
 	local simProf, gs = self:GetActiveGearSimProfile(myLvl)
-	local w = math.max(280, (body:GetWidth() or 350) - 4)
+	self.charSubTab = self.charSubTab or "gear"
 
-	-- Role switcher + Sub-tabs
-	local roleBtn = UI:CreateButton(body, "Rolle: " .. (ROLE_LABELS[role] or role), 148, 22, function()
+	local cy = -4
+	local roleBtn = UI:CreateButton(sc, "Rolle: " .. (ROLE_LABELS[role] or role), math.min(164, w - 70), 22, function()
 		PluribusGearAdvisor:CycleSimRole()
+		if onRefresh then onRefresh() end
 	end, true)
-	roleBtn:SetPoint("TOPLEFT", 0, 0)
+	roleBtn:SetPoint("TOPLEFT", sc, "TOPLEFT", 2, cy)
 
-	local lvlLbl = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	local lvlLbl = sc:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	lvlLbl:SetPoint("LEFT", roleBtn, "RIGHT", 8, 0)
 	lvlLbl:SetText(string.format("|cffffd100Stufe %d|r", myLvl))
+	cy = cy - 28
 
-	local t1 = UI:CreateButton(body, "Ausrüstung", 92, 22, function() f.subTab = "gear"; PluribusGearAdvisor:RefreshCharacterDrawer() end, f.subTab == "gear")
-	t1:SetPoint("TOPLEFT", 0, -28)
-	local t2 = UI:CreateButton(body, "Zauber", 74, 22, function() f.subTab = "spells"; PluribusGearAdvisor:RefreshCharacterDrawer() end, f.subTab == "spells")
+	local tabW = math.floor((w - 12) / 3)
+	local t1 = UI:CreateButton(sc, "Ausrüstung", tabW, 22, function()
+		PluribusGearAdvisor.charSubTab = "gear"
+		if onRefresh then onRefresh() end
+	end, self.charSubTab == "gear")
+	t1:SetPoint("TOPLEFT", sc, "TOPLEFT", 2, cy)
+	local t2 = UI:CreateButton(sc, "Zauber", tabW, 22, function()
+		PluribusGearAdvisor.charSubTab = "spells"
+		if onRefresh then onRefresh() end
+	end, self.charSubTab == "spells")
 	t2:SetPoint("LEFT", t1, "RIGHT", 4, 0)
-	local t3 = UI:CreateButton(body, "Talente", 74, 22, function() f.subTab = "talents"; PluribusGearAdvisor:RefreshCharacterDrawer() end, f.subTab == "talents")
+	local t3 = UI:CreateButton(sc, "Talente", tabW, 22, function()
+		PluribusGearAdvisor.charSubTab = "talents"
+		if onRefresh then onRefresh() end
+	end, self.charSubTab == "talents")
 	t3:SetPoint("LEFT", t2, "RIGHT", 4, 0)
+	cy = cy - 30
 
-	local scroll = CreateFrame("ScrollFrame", nil, body, "UIPanelScrollFrameTemplate")
-	scroll:SetPoint("TOPLEFT", 0, -56)
-	scroll:SetPoint("BOTTOMRIGHT", -22, 0)
-	local sc = CreateFrame("Frame", nil, scroll)
-	sc:SetWidth(math.max(240, w - 26))
-	scroll:SetScrollChild(sc)
-
-	local cy = -2
 	if not simProf then
 		local em = sc:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		em:SetPoint("TOPLEFT", 4, -8)
-		em:SetWidth(w - 34)
+		em:SetPoint("TOPLEFT", sc, "TOPLEFT", 4, cy)
+		em:SetWidth(w - 8)
 		em:SetJustifyH("LEFT")
-		em:SetText("|cffffcc00Keine GearSim-Daten gefunden.|r Aktiviere 'PluribusDB' oder führe |cff00ccffpython3 tools/fetch_wowhead_db.py --sim-only|r aus.")
-		sc:SetHeight(80)
+		em:SetText("|cffffcc00Keine GearSim-Daten gefunden.|r Aktiviere 'PluribusDB' für Live-Simulationsprofile.")
+		sc:SetHeight(math.max(180, math.abs(cy) + 48))
 		return
 	end
 
@@ -2960,8 +2943,8 @@ function PluribusGearAdvisor:RefreshCharacterDrawer()
 	end
 	if #setParts > 0 then
 		local sTxt = sc:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		sTxt:SetPoint("TOPLEFT", 4, cy)
-		sTxt:SetWidth(w - 34)
+		sTxt:SetPoint("TOPLEFT", sc, "TOPLEFT", 4, cy)
+		sTxt:SetWidth(w - 8)
 		sTxt:SetJustifyH("LEFT")
 		sTxt:SetText("|cff4ade80Aktive Sets:|r " .. table.concat(setParts, ", "))
 		cy = cy - 22
@@ -2969,7 +2952,7 @@ function PluribusGearAdvisor:RefreshCharacterDrawer()
 
 	local guide = self:GetGearSimGuide(nil, role)
 
-	if f.subTab == "gear" then
+	if self.charSubTab == "gear" then
 		local slotOrder = { "Head", "Neck", "Shoulder", "Back", "Chest", "Wrist", "Hands", "Waist", "Legs", "Feet", "Finger1", "Trinket1", "MainHand", "OffHand", "Ranged" }
 		for _, sName in ipairs(slotOrder) do
 			local list = self:GetSimSlotRankingList(simProf, sName)
@@ -2977,39 +2960,44 @@ function PluribusGearAdvisor:RefreshCharacterDrawer()
 				local top = list[1]
 				local meta = gs and gs.items and gs.items[top.id]
 				local row = CreateFrame("Frame", nil, sc, BackdropTemplateMixin and "BackdropTemplate" or nil)
-				row:SetPoint("TOPLEFT", 0, cy)
-				row:SetSize(w - 30, 38)
+				row:SetPoint("TOPLEFT", sc, "TOPLEFT", 2, cy)
+				row:SetSize(w - 4, 42)
 				if UI and UI.ApplyBackdrop then UI:ApplyBackdrop(row, 0.08, 0.11, 0.17, 0.92, 0.20, 0.28, 0.40, 0.85) end
 
+				local hasRoute = meta and meta.src and (meta.src.z or meta.src.inst)
+				local txtW = math.max(120, w - (hasRoute and 76 or 16))
+
 				local lbl = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-				lbl:SetPoint("TOPLEFT", 6, -4)
-				lbl:SetWidth(w - 106)
+				lbl:SetPoint("TOPLEFT", row, "TOPLEFT", 6, -5)
+				lbl:SetWidth(txtW)
+				if lbl.SetWordWrap then lbl:SetWordWrap(false) end
 				lbl:SetJustifyH("LEFT")
 				local iName = (meta and meta.n) or ("Item #" .. tostring(top.id))
 				local setTag = (meta and meta.set and meta.set ~= "") and (" |cff4ade80[Set]|r") or ""
 				lbl:SetText(string.format("|cff38bdf8%s:|r |cffffd100%s|r%s", sName, iName, setTag))
 
 				local sub = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-				sub:SetPoint("BOTTOMLEFT", 6, 4)
-				sub:SetWidth(w - 106)
+				sub:SetPoint("TOPLEFT", row, "TOPLEFT", 6, -22)
+				sub:SetWidth(txtW)
+				if sub.SetWordWrap then sub:SetWordWrap(false) end
 				sub:SetJustifyH("LEFT")
 				local src = meta and meta.src
 				local srcLabel = (src and (src.label or src.z)) or "Dungeon/Quest"
 				local enchTxt = (top.e and top.e ~= "" and top.e ~= "Keine") and (" · VZ: " .. tostring(top.e)) or ""
-				sub:SetText(string.format("Sim-Score: %.0f%s · %s", tonumber(top.sc or top.s) or 0, enchTxt, srcLabel))
+				sub:SetText(string.format("Score: %.0f%s · %s", tonumber(top.sc or top.s) or 0, enchTxt, srcLabel))
 
-				if src and (src.z or src.inst) then
+				if hasRoute then
 					local rBtn = UI:CreateButton(row, "Route", 56, 20, function()
 						PluribusGearAdvisor:NavigateToItemSource(src)
 					end, true)
-					rBtn:SetPoint("RIGHT", -6, 0)
+					rBtn:SetPoint("RIGHT", row, "RIGHT", -6, 0)
 				end
-				cy = cy - 42
+				cy = cy - 45
 			end
 		end
-	elseif f.subTab == "spells" then
+	elseif self.charSubTab == "spells" then
 		local rotHdr = sc:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-		rotHdr:SetPoint("TOPLEFT", 4, cy)
+		rotHdr:SetPoint("TOPLEFT", sc, "TOPLEFT", 4, cy)
 		rotHdr:SetText("|cff38bdf8Zauber- & Kampf-Priorität (Stufe " .. tostring(myLvl) .. "):|r")
 		cy = cy - 18
 		local rotList = (guide and guide.rotation) or simProf.rotation or {}
@@ -3019,8 +3007,8 @@ function PluribusGearAdvisor:RefreshCharacterDrawer()
 			if reqLv <= myLvl then
 				rotIdx = rotIdx + 1
 				local fs = sc:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-				fs:SetPoint("TOPLEFT", 8, cy)
-				fs:SetWidth(w - 38)
+				fs:SetPoint("TOPLEFT", sc, "TOPLEFT", 6, cy)
+				fs:SetWidth(w - 12)
 				fs:SetJustifyH("LEFT")
 				if type(entry) == "table" then
 					local spName = tostring(entry.s or entry.name or "")
@@ -3034,7 +3022,7 @@ function PluribusGearAdvisor:RefreshCharacterDrawer()
 		end
 		cy = cy - 8
 		local trHdr = sc:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-		trHdr:SetPoint("TOPLEFT", 4, cy)
+		trHdr:SetPoint("TOPLEFT", sc, "TOPLEFT", 4, cy)
 		trHdr:SetText("|cff4ade80Klassenlehrer-Zauber (bis Stufe " .. tostring(myLvl) .. "):|r")
 		cy = cy - 18
 		local trList = (guide and guide.trainer) or simProf.trainer or {}
@@ -3042,8 +3030,8 @@ function PluribusGearAdvisor:RefreshCharacterDrawer()
 			local lv = type(sp) == "table" and (tonumber(sp.lvl) or 1) or 1
 			if lv <= myLvl + 2 then
 				local fs = sc:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-				fs:SetPoint("TOPLEFT", 8, cy)
-				fs:SetWidth(w - 38)
+				fs:SetPoint("TOPLEFT", sc, "TOPLEFT", 6, cy)
+				fs:SetWidth(w - 12)
 				fs:SetJustifyH("LEFT")
 				local tag = lv <= myLvl and "|cff4ade80[Lernen!]|r" or "|cff94a3b8[Bald]|r"
 				local spTitle = type(sp) == "table" and tostring(sp.s or sp.name or "") or tostring(sp)
@@ -3055,36 +3043,43 @@ function PluribusGearAdvisor:RefreshCharacterDrawer()
 	else
 		local buildTitle = (guide and guide.buildName) or simProf.tree or simProf.build or "Standard"
 		local tHdr = sc:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-		tHdr:SetPoint("TOPLEFT", 4, cy)
-		tHdr:SetWidth(w - 36)
+		tHdr:SetPoint("TOPLEFT", sc, "TOPLEFT", 4, cy)
+		tHdr:SetWidth(w - 10)
 		tHdr:SetJustifyH("LEFT")
 		tHdr:SetText("|cff38bdf8Build:|r |cffffd100" .. tostring(buildTitle) .. "|r")
 		cy = cy - 24
 
-		local openTBtn = UI:CreateButton(sc, "Talentfenster mit Overlay öffnen", 220, 22, function()
+		local openTBtn = UI:CreateButton(sc, "Talentfenster mit Overlay öffnen", math.min(220, w - 8), 22, function()
 			if ToggleTalentFrame then pcall(ToggleTalentFrame) end
 			PluribusGearAdvisor:RefreshTalentOverlay()
 		end, true)
-		openTBtn:SetPoint("TOPLEFT", 4, cy)
+		openTBtn:SetPoint("TOPLEFT", sc, "TOPLEFT", 4, cy)
 		cy = cy - 30
 
 		local ptsAvail = math.max(0, myLvl - 9)
 		local pInfo = sc:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		pInfo:SetPoint("TOPLEFT", 4, cy)
+		pInfo:SetPoint("TOPLEFT", sc, "TOPLEFT", 4, cy)
 		pInfo:SetText(string.format("|cff94a3b8Talentpunkte auf Stufe %d: %d|r", myLvl, ptsAvail))
 		cy = cy - 20
 
 		local talList = (guide and guide.talents) or simProf.talents or {}
 		for idx, tStep in ipairs(talList) do
 			local fs = sc:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-			fs:SetPoint("TOPLEFT", 8, cy)
-			fs:SetWidth(w - 38)
+			fs:SetPoint("TOPLEFT", sc, "TOPLEFT", 6, cy)
+			fs:SetWidth(w - 12)
 			fs:SetJustifyH("LEFT")
 			fs:SetText(string.format("|cffffd100%d.|r %s |cff4ade80(Ziel: %d Pkt · Baum %d)|r", idx, tostring(tStep.n or tStep.name or "Talent"), tonumber(tStep.r or tStep.ranks) or 1, tonumber(tStep.t or tStep.tab) or 1))
 			cy = cy - 18
 		end
 	end
-	sc:SetHeight(math.max(120, math.abs(cy) + 16))
+	sc:SetHeight(math.max(220, math.abs(cy) + 16))
+end
+
+function PluribusGearAdvisor:RefreshCharacterDrawer()
+	if self.characterPager and self.characterPager.overlay and self.characterPager.overlay:IsShown()
+		and self.characterPager:GetActivePageId() == "gearjudge" then
+		self.characterPager:RefreshActivePage()
+	end
 end
 
 function PluribusGearAdvisor:RefreshTalentOverlay()
@@ -3260,8 +3255,22 @@ function PluribusGearAdvisor:Initialize()
 			PluribusGearAdvisor:ScheduleBagUpgradeArrowsRefresh(0.02)
 			PluribusGearAdvisor:RefreshCharacterDrawer()
 			PluribusGearAdvisor:RefreshTalentOverlay()
-		elseif event == "BAG_UPDATE_DELAYED" or event == "LOOT_OPENED" or event == "START_LOOT_ROLL" or event == "MERCHANT_SHOW" or event == "MERCHANT_UPDATE" then
-			PluribusGearAdvisor:ScheduleBagUpgradeArrowsRefresh(0.05)
+		elseif event == "BAG_UPDATE_DELAYED" then
+			-- Skip redundant native bag arrow scan if Pluribus Unified Bags replaced native bags and no native container/loot/merchant frame is open
+			local anyNativeVisible = (_G.LootFrame and _G.LootFrame:IsShown())
+				or (_G.MerchantFrame and _G.MerchantFrame:IsShown())
+				or (_G.ContainerFrameCombinedBags and _G.ContainerFrameCombinedBags:IsShown())
+			if not anyNativeVisible then
+				for i = 1, 5 do
+					local cf = _G["ContainerFrame" .. i]
+					if cf and cf:IsShown() then anyNativeVisible = true break end
+				end
+			end
+			if anyNativeVisible then
+				PluribusGearAdvisor:ScheduleBagUpgradeArrowsRefresh(0.20)
+			end
+		elseif event == "LOOT_OPENED" or event == "START_LOOT_ROLL" or event == "MERCHANT_SHOW" or event == "MERCHANT_UPDATE" then
+			PluribusGearAdvisor:ScheduleBagUpgradeArrowsRefresh(0.08)
 		elseif event == "QUEST_COMPLETE" or event == "QUEST_DETAIL" then
 			if C_Timer and C_Timer.After then
 				C_Timer.After(0.1, function() PluribusGearAdvisor:RefreshQuestRewardBadges() end)
