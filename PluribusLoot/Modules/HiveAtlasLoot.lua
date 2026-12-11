@@ -1227,145 +1227,140 @@ function PluribusHiveAtlasLoot:RenderCompareBar()
 	clrBtn:SetPoint("RIGHT", bar, "RIGHT", -6, 0)
 end
 
-function PluribusHiveAtlasLoot:RenderLootRow(parent, y, rowW, idx, entry, isWishlistMode, isSearchMode, db, activeWL)
-	local UI = _G.PluribusUIFramework
-	local itemID = tonumber(entry.itemID) or 0
-	local name, link, quality, icon = GetItemDisplayData(itemID, entry.fallbackName, entry.quality)
-	db = db or self:GetDB()
-	local isWish = self:IsItemWishlisted(itemID, nil, db, activeWL)
+local _subPartsScratch = {}
 
-	local row = UI:CreateListRow(parent, rowW, 42, idx, nil)
-	row:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, y)
+local function HideLootPool(parent)
+	if not parent then return end
+	local pool = parent._plbLootRowPool
+	if pool then
+		for i = 1, #pool do
+			pool[i]:Hide()
+		end
+	end
+	if parent._plbLootEmptyLbl then
+		parent._plbLootEmptyLbl:Hide()
+	end
+end
+
+local function ShowLootEmptyMessage(parent, UI, text, lootW, yOff)
+	local lbl = parent._plbLootEmptyLbl
+	if not lbl then
+		lbl = UI:CreateLabel(parent, text, 0.72, 0.80, 0.90)
+		parent._plbLootEmptyLbl = lbl
+	end
+	lbl:ClearAllPoints()
+	lbl:SetPoint("TOPLEFT", parent, "TOPLEFT", 10, yOff or -14)
+	lbl:SetWidth((lootW or 546) - 20)
+	lbl:SetText(text)
+	lbl:Show()
+	return lbl
+end
+
+local function AcquirePooledLootRow(parent, idx, rowW, UI)
+	local pool = parent._plbLootRowPool
+	if not pool then
+		pool = {}
+		parent._plbLootRowPool = pool
+	end
+	local row = pool[idx]
+	if row then
+		return row
+	end
+
+	row = UI:CreateListRow(parent, rowW, 42, idx, nil)
 	row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 
-	-- Icon with quality border
+	-- Icon with quality border (created once per pooled row)
 	local iconBg = CreateFrame("Frame", nil, row, BackdropTemplateMixin and "BackdropTemplate" or nil)
 	iconBg:SetSize(34, 34)
 	iconBg:SetPoint("LEFT", row, "LEFT", 5, 0)
-	local qr, qg, qb = GetQualityRGB(quality)
-	UI:ApplyBackdrop(iconBg, 0.05, 0.06, 0.09, 1, qr, qg, qb, 0.95)
 	local iconTex = iconBg:CreateTexture(nil, "ARTWORK")
 	iconTex:SetPoint("TOPLEFT", iconBg, "TOPLEFT", 2, -2)
 	iconTex:SetPoint("BOTTOMRIGHT", iconBg, "BOTTOMRIGHT", -2, 2)
-	iconTex:SetTexture(icon)
 	iconTex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	row._iconBg = iconBg
+	row._iconTex = iconTex
 
-	-- Item Name + Class tag
-	local classPart = (entry.classToken and CLASS_LABELS[entry.classToken]) and (" |cff94a3b8[" .. CLASS_LABELS[entry.classToken] .. "]|r") or ""
-	local nameLbl = UI:CreateLabel(row, GetQualityHex(quality) .. tostring(name) .. "|r" .. classPart, 1, 1, 1, "GameFontNormal")
+	-- Item Name + Subline labels (created once per pooled row)
+	local nameLbl = UI:CreateLabel(row, "", 1, 1, 1, "GameFontNormal")
 	nameLbl:SetPoint("TOPLEFT", iconBg, "TOPRIGHT", 8, -2)
-	nameLbl:SetWidth(rowW - 224)
 	if nameLbl.SetJustifyH then nameLbl:SetJustifyH("LEFT") end
 	if nameLbl.SetWordWrap then nameLbl:SetWordWrap(false) end
+	row._nameLbl = nameLbl
 
-	-- Subline: Slot + Drop Rate + Source (in Search/Wishlist mode) + Note + Owned/AH
-	local subParts = {}
-	if entry.slot and entry.slot ~= "" then table.insert(subParts, entry.slot) end
-	if db.prefs.showDropRates ~= false and entry.dropRate and entry.dropRate ~= "" then
-		table.insert(subParts, "|cfffbbf24" .. entry.dropRate .. "|r")
-	end
-	if (isSearchMode or isWishlistMode) and entry.sourceText and entry.sourceText ~= "" then
-		table.insert(subParts, "|cff38bdf8" .. tostring(entry.sourceText):sub(1, 36) .. "|r")
-	end
-	if entry.note and entry.note ~= "" then
-		table.insert(subParts, "|cffa855f7Notiz: " .. tostring(entry.note):sub(1, 22) .. "|r")
-	end
-	if _G.PluribusHiveInventory and _G.PluribusHiveInventory.GetItemCounts then
-		local c = _G.PluribusHiveInventory:GetItemCounts(itemID)
-		if c then
-			local mine = (c.selfBags or 0) + (c.selfBank or 0)
-			if mine > 0 then table.insert(subParts, "|cff4ade80Du:" .. mine .. "|r")
-			elseif (c.totalAlts or 0) > 0 then table.insert(subParts, "|cff93c5fdTwink:" .. c.totalAlts .. "|r")
-			elseif (c.totalGuild or 0) > 0 then table.insert(subParts, "|cffcbd5e1Gilde:" .. c.totalGuild .. "|r") end
-		end
-	end
-	if db.prefs.showAhPrice ~= false and _G.PluribusHiveAuction and _G.PluribusHiveAuction.GetPrice then
-		local p = _G.PluribusHiveAuction:GetPrice(itemID)
-		if p and p.copper and p.copper > 0 and _G.PluribusUtils then
-			table.insert(subParts, "|cfffef08aAH:" .. _G.PluribusUtils:FormatGold(p.copper) .. "|r")
-		end
-	end
-	local subLbl = UI:CreateLabel(row, "|cff94a3b8" .. table.concat(subParts, "  ·  ") .. "|r", 0.72, 0.80, 0.90, "GameFontHighlightSmall")
+	local subLbl = UI:CreateLabel(row, "", 0.72, 0.80, 0.90, "GameFontHighlightSmall")
 	subLbl:SetPoint("BOTTOMLEFT", iconBg, "BOTTOMRIGHT", 8, 2)
-	subLbl:SetWidth(rowW - 224)
 	if subLbl.SetJustifyH then subLbl:SetJustifyH("LEFT") end
 	if subLbl.SetWordWrap then subLbl:SetWordWrap(false) end
+	row._subLbl = subLbl
 
-	-- GearAdvisor Upgrade % Badge
-	local rightAnchor = row
-	local rightX = -6
-
-	local starBtn = UI:CreateButton(row, isWish and "|cfffbbf24*|r" or "-", 26, 24, function()
-		PluribusHiveAtlasLoot:ToggleWishlistItem(itemID, nil, {
-			fallbackName = name,
-			quality = quality,
-			sourceText = entry.sourceText or PluribusHiveAtlasLoot:FormatPrimarySource(itemID),
+	-- Action buttons (created once per pooled row, reading mutable row._* metadata)
+	local starBtn = UI:CreateButton(row, "-", 26, 24, function()
+		local id = row._itemID
+		if not id then return end
+		PluribusHiveAtlasLoot:ToggleWishlistItem(id, nil, {
+			fallbackName = row._name,
+			quality = row._quality,
+			sourceText = row._sourceText or PluribusHiveAtlasLoot:FormatPrimarySource(id),
 		})
-	end, isWish)
-	starBtn:SetPoint("RIGHT", row, "RIGHT", rightX, 0)
-	rightAnchor = starBtn
+	end, false)
+	starBtn:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+	row._starBtn = starBtn
 
 	local cmpBtn = UI:CreateButton(row, "Vgl", 34, 24, function()
-		if not PluribusHiveAtlasLoot.compareItemA or PluribusHiveAtlasLoot.compareItemA == itemID then
-			PluribusHiveAtlasLoot.compareItemA = itemID
+		local id = row._itemID
+		if not id then return end
+		if not PluribusHiveAtlasLoot.compareItemA or PluribusHiveAtlasLoot.compareItemA == id then
+			PluribusHiveAtlasLoot.compareItemA = id
 		else
-			PluribusHiveAtlasLoot.compareItemB = itemID
+			PluribusHiveAtlasLoot.compareItemB = id
 		end
 		PluribusHiveAtlasLoot:RenderCompareBar()
 	end)
-	cmpBtn:SetPoint("RIGHT", rightAnchor, "LEFT", -4, 0)
-	rightAnchor = cmpBtn
+	cmpBtn:SetPoint("RIGHT", starBtn, "LEFT", -4, 0)
+	row._cmpBtn = cmpBtn
 
-	if isWishlistMode then
-		local noteBtn = UI:CreateButton(row, "Notiz", 44, 24, function()
-			PluribusHiveAtlasLoot:OpenNoteModal(itemID, entry.note)
-		end)
-		noteBtn:SetPoint("RIGHT", rightAnchor, "LEFT", -4, 0)
-		rightAnchor = noteBtn
-	else
-		local ahOrTodoBtn = UI:CreateButton(row, "+ToDo", 46, 24, function()
-			if _G.PluribusHiveProfessions and _G.PluribusHiveProfessions.AddNeededMaterial then
-				_G.PluribusHiveProfessions:AddNeededMaterial(itemID, 1)
-				UI:ShowNotification("|cff4ade80Zur To-Do Liste hinzugefügt:|r " .. name, 2.2)
-			end
-		end)
-		ahOrTodoBtn:SetPoint("RIGHT", rightAnchor, "LEFT", -4, 0)
-		rightAnchor = ahOrTodoBtn
-	end
-
-	-- Live GearAdvisor % badge to the left of action buttons
-	if db.prefs.showGearUpgrade ~= false and _G.PluribusHiveGearJudge and _G.PluribusHiveGearJudge.EvaluateItem then
-		local eval = _G.PluribusHiveGearJudge:EvaluateItem(link or itemID)
-		if eval and eval.equippable then
-			local pct = tonumber(eval.pctDelta or eval.pct) or 0
-			local bTxt
-			if eval.isEquipped then
-				bTxt = "|cff94a3b8Angelegt|r"
-			elseif pct > 0.25 then
-				bTxt = string.format("|cff4ade80+%.1f%%|r", pct)
-			elseif pct < -0.25 then
-				bTxt = string.format("|cfff87171%.1f%%|r", pct)
-			else
-				bTxt = "|cff94a3b80.0%|r"
-			end
-			local gLbl = UI:CreateLabel(row, bTxt, 1, 1, 1, "GameFontHighlightSmall")
-			gLbl:SetPoint("RIGHT", rightAnchor, "LEFT", -8, 0)
+	local noteBtn = UI:CreateButton(row, "Notiz", 44, 24, function()
+		if row._itemID then
+			PluribusHiveAtlasLoot:OpenNoteModal(row._itemID, row._note)
 		end
-	end
+	end)
+	noteBtn:SetPoint("RIGHT", cmpBtn, "LEFT", -4, 0)
+	row._noteBtn = noteBtn
 
-	-- Full AtlasLoot Tooltip + Click Interactions (Shift=ChatLink, Ctrl=DressUp, Alt=Wishlist, RightClick=Jump/AH)
+	local todoBtn = UI:CreateButton(row, "+ToDo", 46, 24, function()
+		local id = row._itemID
+		if not id then return end
+		if _G.PluribusHiveProfessions and _G.PluribusHiveProfessions.AddNeededMaterial then
+			_G.PluribusHiveProfessions:AddNeededMaterial(id, 1)
+			local uiFw = _G.PluribusUIFramework
+			if uiFw and uiFw.ShowNotification then
+				uiFw:ShowNotification("|cff4ade80Zur To-Do Liste hinzugefügt:|r " .. tostring(row._name or ""), 2.2)
+			end
+		end
+	end)
+	todoBtn:SetPoint("RIGHT", cmpBtn, "LEFT", -4, 0)
+	row._todoBtn = todoBtn
+
+	local gLbl = UI:CreateLabel(row, "", 1, 1, 1, "GameFontHighlightSmall")
+	gLbl:SetPoint("RIGHT", todoBtn, "LEFT", -8, 0)
+	row._gLbl = gLbl
+
+	-- Full AtlasLoot Tooltip + Click Interactions (wired once per pooled row)
 	row:SetScript("OnEnter", function(selfRow)
-		if GameTooltip and _G.PluribusUtils then
+		if GameTooltip and _G.PluribusUtils and selfRow._itemID then
 			GameTooltip:SetOwner(selfRow, "ANCHOR_RIGHT")
-			_G.PluribusUtils:SetTooltipItem(GameTooltip, itemID)
+			_G.PluribusUtils:SetTooltipItem(GameTooltip, selfRow._itemID)
 			GameTooltip:Show()
 		end
 	end)
 	row:SetScript("OnLeave", function()
 		if GameTooltip then GameTooltip:Hide() end
 	end)
-	row:SetScript("OnClick", function(_, button)
-		local itemLink = BuildItemLinkSafe(itemID, name, quality)
+	row:SetScript("OnClick", function(selfRow, button)
+		local id = selfRow._itemID
+		if not id then return end
+		local itemLink = BuildItemLinkSafe(id, selfRow._name, selfRow._quality)
 		if IsShiftKeyDown and IsShiftKeyDown() then
 			if ChatEdit_InsertLink then
 				pcall(ChatEdit_InsertLink, itemLink)
@@ -1381,28 +1376,146 @@ function PluribusHiveAtlasLoot:RenderLootRow(parent, y, rowW, idx, entry, isWish
 			return
 		end
 		if IsAltKeyDown and IsAltKeyDown() then
-			PluribusHiveAtlasLoot:ToggleWishlistItem(itemID, nil, {
-				fallbackName = name,
-				quality = quality,
-				sourceText = entry.sourceText or PluribusHiveAtlasLoot:FormatPrimarySource(itemID),
+			PluribusHiveAtlasLoot:ToggleWishlistItem(id, nil, {
+				fallbackName = selfRow._name,
+				quality = selfRow._quality,
+				sourceText = selfRow._sourceText or PluribusHiveAtlasLoot:FormatPrimarySource(id),
 			})
 			return
 		end
 		if button == "RightButton" then
-			if (isSearchMode or isWishlistMode) and entry.moduleKey and entry.moduleKey ~= "learned" then
-				PluribusHiveAtlasLoot:OpenToItem(itemID)
+			if (selfRow._isSearchMode or selfRow._isWishlistMode) and selfRow._moduleKey and selfRow._moduleKey ~= "learned" then
+				PluribusHiveAtlasLoot:OpenToItem(id)
 			elseif _G.PluribusMarket and _G.PluribusMarket.OpenShoppingForItem and _G.AuctionFrame and _G.AuctionFrame:IsShown() then
-				_G.PluribusMarket:OpenShoppingForItem(name)
+				_G.PluribusMarket:OpenShoppingForItem(selfRow._name)
 			else
-				PluribusHiveAtlasLoot:ToggleWishlistItem(itemID, nil, {
-					fallbackName = name,
-					quality = quality,
-					sourceText = entry.sourceText or PluribusHiveAtlasLoot:FormatPrimarySource(itemID),
+				PluribusHiveAtlasLoot:ToggleWishlistItem(id, nil, {
+					fallbackName = selfRow._name,
+					quality = selfRow._quality,
+					sourceText = selfRow._sourceText or PluribusHiveAtlasLoot:FormatPrimarySource(id),
 				})
 			end
 		end
 	end)
 
+	pool[idx] = row
+	return row
+end
+
+function PluribusHiveAtlasLoot:RenderLootRow(parent, y, rowW, idx, entry, isWishlistMode, isSearchMode, db, activeWL)
+	local UI = _G.PluribusUIFramework
+	local itemID = tonumber(entry.itemID) or 0
+	local name, link, quality, icon = GetItemDisplayData(itemID, entry.fallbackName, entry.quality)
+	db = db or self:GetDB()
+	local isWish = self:IsItemWishlisted(itemID, nil, db, activeWL)
+
+	local row = AcquirePooledLootRow(parent, idx, rowW, UI)
+	row:ClearAllPoints()
+	row:SetSize(rowW, 42)
+	row:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, y)
+	if UI and UI.palette and UI.ApplyBackdrop then
+		local p = UI.palette
+		local base = (idx % 2 == 0) and p.rowAlt or p.panel
+		UI:ApplyBackdrop(row, base[1], base[2], base[3], base[4], p.border[1], p.border[2], p.border[3], 0.35)
+	end
+
+	-- Bind mutable per-row state for recycled handlers
+	row._itemID = itemID
+	row._name = name
+	row._quality = quality
+	row._sourceText = entry.sourceText
+	row._note = entry.note
+	row._moduleKey = entry.moduleKey
+	row._isWishlistMode = isWishlistMode == true
+	row._isSearchMode = isSearchMode == true
+
+	-- Update Icon + Quality border
+	local qr, qg, qb = GetQualityRGB(quality)
+	UI:ApplyBackdrop(row._iconBg, 0.05, 0.06, 0.09, 1, qr, qg, qb, 0.95)
+	row._iconTex:SetTexture(icon)
+
+	-- Update Item Name + Class tag
+	local classPart = (entry.classToken and CLASS_LABELS[entry.classToken]) and (" |cff94a3b8[" .. CLASS_LABELS[entry.classToken] .. "]|r") or ""
+	row._nameLbl:SetWidth(rowW - 224)
+	row._nameLbl:SetText(GetQualityHex(quality) .. tostring(name) .. "|r" .. classPart)
+
+	-- Subline: Slot + Drop Rate + Source (in Search/Wishlist mode) + Note + Owned/AH
+	local subParts = _subPartsScratch
+	for i = #subParts, 1, -1 do subParts[i] = nil end
+	local subN = 0
+	if entry.slot and entry.slot ~= "" then subN = subN + 1; subParts[subN] = entry.slot end
+	if db.prefs.showDropRates ~= false and entry.dropRate and entry.dropRate ~= "" then
+		subN = subN + 1; subParts[subN] = "|cfffbbf24" .. entry.dropRate .. "|r"
+	end
+	if (isSearchMode or isWishlistMode) and entry.sourceText and entry.sourceText ~= "" then
+		subN = subN + 1; subParts[subN] = "|cff38bdf8" .. tostring(entry.sourceText):sub(1, 36) .. "|r"
+	end
+	if entry.note and entry.note ~= "" then
+		subN = subN + 1; subParts[subN] = "|cffa855f7Notiz: " .. tostring(entry.note):sub(1, 22) .. "|r"
+	end
+	if _G.PluribusHiveInventory and _G.PluribusHiveInventory.GetItemCounts then
+		local c = _G.PluribusHiveInventory:GetItemCounts(itemID)
+		if c then
+			local mine = (c.selfBags or 0) + (c.selfBank or 0)
+			if mine > 0 then subN = subN + 1; subParts[subN] = "|cff4ade80Du:" .. mine .. "|r"
+			elseif (c.totalAlts or 0) > 0 then subN = subN + 1; subParts[subN] = "|cff93c5fdTwink:" .. c.totalAlts .. "|r"
+			elseif (c.totalGuild or 0) > 0 then subN = subN + 1; subParts[subN] = "|cffcbd5e1Gilde:" .. c.totalGuild .. "|r" end
+		end
+	end
+	if db.prefs.showAhPrice ~= false and _G.PluribusHiveAuction and _G.PluribusHiveAuction.GetPrice then
+		local p = _G.PluribusHiveAuction:GetPrice(itemID)
+		if p and p.copper and p.copper > 0 and _G.PluribusUtils then
+			subN = subN + 1; subParts[subN] = "|cfffef08aAH:" .. _G.PluribusUtils:FormatGold(p.copper) .. "|r"
+		end
+	end
+	row._subLbl:SetWidth(rowW - 224)
+	row._subLbl:SetText("|cff94a3b8" .. table.concat(subParts, "  ·  ") .. "|r")
+
+	-- Update action buttons
+	row._starBtn:SetText(isWish and "|cfffbbf24*|r" or "-")
+	if row._starBtn.SetActiveState then
+		row._starBtn:SetActiveState(isWish)
+	end
+
+	local rightAnchor
+	if isWishlistMode then
+		row._noteBtn:Show()
+		row._todoBtn:Hide()
+		rightAnchor = row._noteBtn
+	else
+		row._noteBtn:Hide()
+		row._todoBtn:Show()
+		rightAnchor = row._todoBtn
+	end
+
+	-- Live GearAdvisor % badge to the left of action buttons
+	local showBadge = false
+	if db.prefs.showGearUpgrade ~= false and _G.PluribusHiveGearJudge and _G.PluribusHiveGearJudge.EvaluateItem then
+		local eval = _G.PluribusHiveGearJudge:EvaluateItem(link or itemID)
+		if eval and eval.equippable then
+			local pct = tonumber(eval.pctDelta or eval.pct) or 0
+			local bTxt
+			if eval.isEquipped then
+				bTxt = "|cff94a3b8Angelegt|r"
+			elseif pct > 0.25 then
+				bTxt = string.format("|cff4ade80+%.1f%%|r", pct)
+			elseif pct < -0.25 then
+				bTxt = string.format("|cfff87171%.1f%%|r", pct)
+			else
+				bTxt = "|cff94a3b80.0%|r"
+			end
+			row._gLbl:ClearAllPoints()
+			row._gLbl:SetPoint("RIGHT", rightAnchor, "LEFT", -8, 0)
+			row._gLbl:SetText(bTxt)
+			row._gLbl:Show()
+			showBadge = true
+		end
+	end
+	if not showBadge then
+		row._gLbl:Hide()
+	end
+
+	row:Show()
 	return y - 44
 end
 
@@ -1447,9 +1560,9 @@ function PluribusHiveAtlasLoot:RefreshUI()
 	local counts = data:GetCounts()
 	f.statsLbl:SetText(string.format("|cff64748b%d Instanzen · %d Items|r", counts.instances or 0, counts.uniqueItems or 0))
 
-	-- Clear & render Left Nav + Right Content
+	-- Clear Left Nav & recycle Right Loot Row pool (zero frame leaks on refresh)
 	UI:ClearContainer(f.navContent)
-	UI:ClearContainer(f.lootContent)
+	HideLootPool(f.lootContent)
 	local navY = -2
 	local lootY = -2
 	local navW = 196
@@ -1484,9 +1597,7 @@ function PluribusHiveAtlasLoot:RefreshUI()
 		navY = navY - 38
 
 		if #results == 0 then
-			local empty = UI:CreateLabel(f.lootContent, "Keine Treffer gefunden. Tipp: Prüfe Klassen-/Qualitäts-Filter oder suche nach Boss-, Instanz- oder Item-Namen.", 0.70, 0.78, 0.88)
-			empty:SetPoint("TOPLEFT", f.lootContent, "TOPLEFT", 10, -12)
-			empty:SetWidth(lootW - 20)
+			ShowLootEmptyMessage(f.lootContent, UI, "Keine Treffer gefunden. Tipp: Prüfe Klassen-/Qualitäts-Filter oder suche nach Boss-, Instanz- oder Item-Namen.", lootW, -12)
 		else
 			local activeWL = self:GetActiveWishlist()
 			for idx, r in ipairs(results) do
@@ -1578,9 +1689,7 @@ function PluribusHiveAtlasLoot:RefreshUI()
 		table.sort(wlEntries, function(a, b) return (a.quality or 0) > (b.quality or 0) end)
 
 		if #wlEntries == 0 then
-			local empty = UI:CreateLabel(f.lootContent, "Diese Wunschliste ist leer.\nKlicke auf - oder nutze Alt+Klick bei jedem AtlasLoot-Item, um es hier zu speichern — du wirst automatisch benachrichtigt, sobald es im Raid/Dungeon droppt!", 0.72, 0.80, 0.90)
-			empty:SetPoint("TOPLEFT", f.lootContent, "TOPLEFT", 10, -14)
-			empty:SetWidth(lootW - 20)
+			ShowLootEmptyMessage(f.lootContent, UI, "Diese Wunschliste ist leer.\nKlicke auf - oder nutze Alt+Klick bei jedem AtlasLoot-Item, um es hier zu speichern — du wirst automatisch benachrichtigt, sobald es im Raid/Dungeon droppt!", lootW, -14)
 		else
 			for idx, e in ipairs(wlEntries) do
 				lootY = self:RenderLootRow(f.lootContent, lootY, lootW, idx, e, true, false, db, activeWL)
@@ -1645,26 +1754,28 @@ function PluribusHiveAtlasLoot:RefreshUI()
 
 			local shown = 0
 			local activeWL = self:GetActiveWishlist()
+			local pageSourceText = string.format("%s (%s)", activePage.name, activeInst.name)
+			local rowEntry = self._renderEntryScratch or {}
+			self._renderEntryScratch = rowEntry
 			for _, tup in ipairs(activePage.items or {}) do
 				local itemID = tonumber(tup[1]) or 0
 				local _, _, liveQ = GetItemDisplayData(itemID, tup[2], tup[3])
 				if self:PassesFilters(itemID, tup[2], liveQ or tup[3], tup[6]) then
 					shown = shown + 1
-					lootY = self:RenderLootRow(f.lootContent, lootY, lootW, shown, {
-						itemID = itemID,
-						fallbackName = tup[2],
-						quality = liveQ or tup[3] or 3,
-						slot = tup[4] or "",
-						dropRate = tup[5] or "",
-						classToken = tup[6],
-						sourceText = string.format("%s (%s)", activePage.name, activeInst.name),
-					}, false, false, db, activeWL)
+					rowEntry.itemID = itemID
+					rowEntry.fallbackName = tup[2]
+					rowEntry.quality = liveQ or tup[3] or 3
+					rowEntry.slot = tup[4] or ""
+					rowEntry.dropRate = tup[5] or ""
+					rowEntry.classToken = tup[6]
+					rowEntry.sourceText = pageSourceText
+					rowEntry.note = nil
+					rowEntry.moduleKey = nil
+					lootY = self:RenderLootRow(f.lootContent, lootY, lootW, shown, rowEntry, false, false, db, activeWL)
 				end
 			end
 			if shown == 0 then
-				local empty = UI:CreateLabel(f.lootContent, "Keine Items auf dieser Seite passen zu den aktiven Filtern (Klasse / Qualität / Nur Upgrades).", 0.72, 0.80, 0.90)
-				empty:SetPoint("TOPLEFT", f.lootContent, "TOPLEFT", 10, -14)
-				empty:SetWidth(lootW - 20)
+				ShowLootEmptyMessage(f.lootContent, UI, "Keine Items auf dieser Seite passen zu den aktiven Filtern (Klasse / Qualität / Nur Upgrades).", lootW, -14)
 			end
 		end
 	end

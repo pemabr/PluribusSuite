@@ -30,30 +30,41 @@ local function InitModule()
 	})
 end
 
+local function IsInitialized()
+	return initialized
+end
+
 local f = CreateFrame("Frame")
 local retryScheduled = false
 local retryElapsed = 0
 local function ScheduleFallbackRetries(frame)
 	if initialized or retryScheduled then return end
-	retryScheduled = true
+	if _G.PluribusUtils and _G.PluribusUtils.ScheduleFallbackRetries then
+		retryScheduled = true
+		_G.PluribusUtils:ScheduleFallbackRetries(frame, InitModule, IsInitialized)
+		return
+	end
 	if _G.PluribusCore and _G.PluribusCore.After then
+		retryScheduled = true
 		_G.PluribusCore:After(0.5, InitModule)
 		_G.PluribusCore:After(2.0, InitModule)
-	elseif C_Timer and C_Timer.After then
-		C_Timer.After(0.5, InitModule)
-		C_Timer.After(2.0, InitModule)
-	elseif frame and frame.SetScript then
+	elseif frame and frame.SetScript and not (InCombatLockdown and InCombatLockdown()) then
+		retryScheduled = true
 		retryElapsed = 0
 		frame:SetScript("OnUpdate", function(selfFrame, elapsed)
 			retryElapsed = retryElapsed + (elapsed or 0)
 			if initialized or retryElapsed >= 2.5 then
 				InitModule()
-				selfFrame:SetScript("OnUpdate", nil)
+				if not (InCombatLockdown and InCombatLockdown()) then
+					selfFrame:SetScript("OnUpdate", nil)
+				end
 				if initialized then selfFrame:UnregisterAllEvents() end
 			elseif retryElapsed >= 0.5 then
 				InitModule()
 				if initialized then
-					selfFrame:SetScript("OnUpdate", nil)
+					if not (InCombatLockdown and InCombatLockdown()) then
+						selfFrame:SetScript("OnUpdate", nil)
+					end
 					selfFrame:UnregisterAllEvents()
 				end
 			end
@@ -72,7 +83,9 @@ f:SetScript("OnEvent", function(self, event, name)
 		if not initialized then
 			ScheduleFallbackRetries(self)
 		else
-			self:SetScript("OnUpdate", nil)
+			if not (InCombatLockdown and InCombatLockdown()) then
+				self:SetScript("OnUpdate", nil)
+			end
 			self:UnregisterAllEvents()
 		end
 	end

@@ -691,6 +691,11 @@ function PluribusCodex:InvalidateItemPresenceCache()
 	self._itemPresenceCacheAt = 0
 end
 
+local function ExtractItemIDFromLink(link)
+	if type(link) ~= "string" then return nil end
+	return tonumber(link:match("item:(%d+)"))
+end
+
 local function ScanItemAnywhereUncached(itemID)
 	-- 1. C_Item.GetItemCount or global GetItemCount (bags + bank + equipped)
 	local countFn = (C_Item and C_Item.GetItemCount) or GetItemCount
@@ -711,21 +716,37 @@ local function ScanItemAnywhereUncached(itemID)
 			local okS, eqId = pcall(GetInventoryItemID, "player", slot)
 			if okS and tonumber(eqId) == itemID then return true end
 		end
+	elseif GetInventoryItemLink then
+		for slot = 1, 19 do
+			local okL, link = pcall(GetInventoryItemLink, "player", slot)
+			if okL and ExtractItemIDFromLink(link) == itemID then return true end
+		end
 	end
 
-	-- 3. Classic Keyring container (bag -2: Scarlet Key, Shadowforge Key, Crescent Key, etc.)
-	local function ScanKeyring(numSlotsFn, getItemIdFn, getItemInfoFn)
+	-- 3. Classic container scanner (supports C_Container, GetContainerItemID, and Vanilla 1.60.1 GetContainerItemLink)
+	local function ScanContainer(bagID, numSlotsFn, getItemIdFn, getItemInfoFn, getItemLinkFn)
 		if not numSlotsFn then return false end
-		local okSlots, slots = pcall(numSlotsFn, -2)
+		local okSlots, slots = pcall(numSlotsFn, bagID)
 		if okSlots and tonumber(slots) and tonumber(slots) > 0 then
 			for s = 1, tonumber(slots) do
+				local foundId = nil
 				if getItemIdFn then
-					local okI, id = pcall(getItemIdFn, -2, s)
-					if okI and tonumber(id) == itemID then return true end
+					local okI, id = pcall(getItemIdFn, bagID, s)
+					if okI and id ~= nil then
+						foundId = tonumber(id)
+						if foundId == itemID then return true end
+					end
 				end
-				if getItemInfoFn then
-					local okInfo, info = pcall(getItemInfoFn, -2, s)
-					if okInfo and type(info) == "table" and tonumber(info.itemID) == itemID then
+				if foundId == nil and getItemInfoFn then
+					local okInfo, info = pcall(getItemInfoFn, bagID, s)
+					if okInfo and type(info) == "table" and info.itemID ~= nil then
+						foundId = tonumber(info.itemID)
+						if foundId == itemID then return true end
+					end
+				end
+				if foundId == nil and getItemLinkFn then
+					local okL, link = pcall(getItemLinkFn, bagID, s)
+					if okL and ExtractItemIDFromLink(link) == itemID then
 						return true
 					end
 				end
@@ -734,11 +755,25 @@ local function ScanItemAnywhereUncached(itemID)
 		return false
 	end
 
-	if C_Container and ScanKeyring(C_Container.GetContainerNumSlots, C_Container.GetContainerItemID, C_Container.GetContainerItemInfo) then
+	-- Classic Keyring container (bag -2: Scarlet Key, Shadowforge Key, Crescent Key, etc.)
+	if C_Container and ScanContainer(-2, C_Container.GetContainerNumSlots, C_Container.GetContainerItemID, C_Container.GetContainerItemInfo, C_Container.GetContainerItemLink) then
 		return true
 	end
-	if ScanKeyring(GetContainerNumSlots, GetContainerItemID, nil) then
+	if ScanContainer(-2, GetContainerNumSlots, GetContainerItemID, nil, GetContainerItemLink) then
 		return true
+	end
+
+	-- Pure Vanilla 1.60.1 fallback: if GetItemCount is absent, scan standard bags 0..NUM_BAG_SLOTS
+	if not countFn then
+		local maxBag = tonumber(NUM_BAG_SLOTS) or 4
+		for bag = 0, maxBag do
+			if C_Container and ScanContainer(bag, C_Container.GetContainerNumSlots, C_Container.GetContainerItemID, C_Container.GetContainerItemInfo, C_Container.GetContainerItemLink) then
+				return true
+			end
+			if ScanContainer(bag, GetContainerNumSlots, GetContainerItemID, nil, GetContainerItemLink) then
+				return true
+			end
+		end
 	end
 
 	return false

@@ -354,7 +354,7 @@ end
 function PluribusHiveForever:EstimateStepCost(step)
 	local perCraft = 0
 	for _, m in ipairs(step.mats or {}) do
-		local unitP = self:GetMarketUnitPrice(m.id)
+		local unitP = tonumber(self:GetMarketUnitPrice(m.id)) or 0
 		perCraft = perCraft + unitP * (m.qty or 1)
 	end
 	local total = perCraft * (step.crafts or 1)
@@ -585,7 +585,7 @@ function PluribusHiveForever:EstimateBracketGPH(bracket)
 	if not bracket or not bracket.itemIDs then return 0 end
 	local sum, cnt = 0, 0
 	for _, id in ipairs(bracket.itemIDs) do
-		local p = self:GetMarketUnitPrice(id)
+		local p = tonumber(self:GetMarketUnitPrice(id)) or 0
 		if p > 0 then sum = sum + p; cnt = cnt + 1 end
 	end
 	if cnt == 0 then return 0 end
@@ -2092,10 +2092,12 @@ function PluribusHiveForever:Initialize()
 				-- Gathering Guide Session Tracker!
 				if IsGatherItem(itemID) then
 					local qty = tonumber(arg1:match("x(%d+)")) or 1
+					PluribusHiveForever.gatherSession = PluribusHiveForever.gatherSession or {}
 					local gs = PluribusHiveForever.gatherSession
+					local unitPrice = tonumber(PluribusHiveForever:GetMarketUnitPrice(itemID)) or 0
 					gs.nodes = (gs.nodes or 0) + 1
 					gs.items = (gs.items or 0) + qty
-					gs.copperEst = (gs.copperEst or 0) + (PluribusHiveForever:GetMarketUnitPrice(itemID) * qty)
+					gs.copperEst = (gs.copperEst or 0) + (unitPrice * qty)
 				end
 			end
 			PluribusHiveForever:CheckAutoAdvanceActiveGuide()

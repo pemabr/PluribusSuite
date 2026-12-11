@@ -4561,6 +4561,459 @@ test("Issue #143: ScanUnitDebuff & ScanUnitHoTsAndMissingBuff avoid pcall in aur
   assert.equal(res.out, "true|true|0|0");
 });
 
+test("Issues #150-#156, #161-#164: Core Utilities, NetworkDB, Compute, Vanilla Init fallbacks & leveling guide builder limit", () => {
+  // #164: Python leveling guide builder enforces Classic 20-quest log limit (18 safe hub flush)
+  const pySrc = fs.readFileSync(path.join(REPO_ROOT, "tools/leveling_guide_builder.py"), "utf8");
+  assert.match(pySrc, /^MAX_ACTIVE_QUESTS\s*=\s*20\b/m, "Expected MAX_ACTIVE_QUESTS = 20 in leveling_guide_builder.py");
+  assert.match(pySrc, /^SAFE_HUB_FLUSH_QUESTS\s*=\s*18\b/m, "Expected SAFE_HUB_FLUSH_QUESTS = 18 in leveling_guide_builder.py");
+
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/Init.lua",
+      "PluribusCore/Hive/HiveComms.lua",
+      "PluribusCore/Hive/HiveNetworkDB.lua",
+      "PluribusCore/Hive/HiveCompute.lua",
+    ],
+    `
+      local U = _G.PluribusUtils
+      local NDB = _G.PluribusHiveNetworkDB
+      local Comp = _G.PluribusHiveCompute
+
+      -- #153: TableMerge safely handles nil/non-table override and nil base
+      local baseT = { a = 1, nested = { x = 10 } }
+      local m1 = U:TableMerge(baseT, nil)
+      local m2 = U:TableMerge(baseT, "not-a-table")
+      local m3 = U:TableMerge(nil, { b = 2 })
+      local mergeOk = (type(m1) == "table" and m1.a == 1 and m1.nested.x == 10)
+        and (type(m2) == "table" and m2.a == 1)
+        and (type(m3) == "table" and m3.b == 2)
+
+      -- #152: ScheduleFallbackRetries avoids SetScript("OnUpdate") during combat lockdown
+      local origICL = _G.InCombatLockdown
+      local savedCore = _G.PluribusCore
+      _G.PluribusCore = nil
+      local onUpdateSetCount = 0
+      local testF = CreateFrame("Frame", nil, UIParent)
+      local origSetScript = testF.SetScript
+      testF.SetScript = function(self, ev, fn)
+        if ev == "OnUpdate" and fn ~= nil then onUpdateSetCount = onUpdateSetCount + 1 end
+        return origSetScript(self, ev, fn)
+      end
+      _G.InCombatLockdown = function() return true end
+      U:ScheduleFallbackRetries(testF, function() end, function() return false end)
+      local combatBlockedOk = (onUpdateSetCount == 0 and testF._plbRetryScheduled ~= true)
+      _G.InCombatLockdown = function() return false end
+      U:ScheduleFallbackRetries(testF, function() end, function() return false end)
+      local outCombatOk = (onUpdateSetCount == 1 and testF._plbRetryScheduled == true)
+      _G.InCombatLockdown = origICL
+      _G.PluribusCore = savedCore
+
+      -- #154, #155, #156: NetworkDB debounces SyncCachedStats on DBRES, throttles DBREQ cleanup, and prunes queues with hoisted comparator
+      local prevCore = _G.PluribusCore
+      local deferredFns = {}
+      _G.PluribusCore = prevCore or {}
+      local origCoreAfter = _G.PluribusCore.After
+      _G.PluribusCore.After = function(_, delay, fn)
+        table.insert(deferredFns, { delay = delay, fn = fn })
+      end
+      NDB:EnsureCounts()
+      NDB:ScheduleSyncCachedStats()
+      NDB:ScheduleSyncCachedStats()
+      local debounceOk = (#deferredFns == 1) and (NDB._statsDirty == true)
+      if deferredFns[1] then deferredFns[1].fn() end
+      local flushedOk = (NDB._statsDirty == false)
+
+      -- PruneRequestQueues trims oversized missingQueue (> 500) cleanly with hoisted comparator
+      NDB.missingQueue = {}
+      local nowTs = (time and time()) or 1700000000
+      for i = 1, 515 do
+        NDB.missingQueue["item:" .. i] = { seenAt = nowTs - i }
+      end
+      NDB:PruneRequestQueues(true)
+      local remCnt = 0
+      for _ in pairs(NDB.missingQueue) do remCnt = remCnt + 1 end
+      local pruneOk = (remCnt == 500)
+
+      _G.PluribusCore.After = origCoreAfter
+      _G.PluribusCore = prevCore
+
+      -- #162 & #163: HiveCompute uses hoisted fallback table and EnforceQuestLogBudget maintains budget in O(N)
+      local lotusVal = Comp:GetItemValueCopper(13468)
+      local unknownVal = Comp:GetItemValueCopper(999999)
+      local fallbackOk = (lotusVal == 650000 and unknownVal == 4500)
+
+      local steps = {}
+      for i = 1, 15 do
+        table.insert(steps, { act = "A", q = 1000 + i, t = "Accept " .. i })
+      end
+      for i = 1, 15 do
+        table.insert(steps, { act = "C", q = 1000 + i, t = "Complete " .. i })
+      end
+      for i = 1, 15 do
+        table.insert(steps, { act = "T", q = 1000 + i, t = "Turnin " .. i })
+      end
+      local fixed = Comp:EnforceQuestLogBudget(steps, 5)
+      local maxActive = 0
+      local active = {}
+      local activeCnt = 0
+      for _, st in ipairs(fixed or {}) do
+        if st.act == "A" and st.q then
+          if not active[st.q] then active[st.q] = true; activeCnt = activeCnt + 1 end
+          if activeCnt > maxActive then maxActive = activeCnt end
+        elseif st.act == "T" and st.q then
+          if active[st.q] then active[st.q] = nil; activeCnt = activeCnt - 1 end
+        end
+      end
+      local budgetOk = (type(fixed) == "table" and #fixed == #steps and maxActive <= 5)
+
+      __TEST_OUT = table.concat({
+        tostring(mergeOk),
+        tostring(combatBlockedOk and outCombatOk),
+        tostring(debounceOk and flushedOk),
+        tostring(pruneOk),
+        tostring(fallbackOk),
+        tostring(budgetOk),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "true|true|true|true|true|true");
+
+  // #150, #151, #161: Guild, Gear, and Inventory Init.lua boot cleanly when C_Timer is nil (Vanilla 1.60.1)
+  const initRes = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/Init.lua",
+    ],
+    `
+      _G.C_Timer = nil
+      local okGuild, errGuild = pcall(dofile, "PluribusGuild/Init.lua")
+      local okGear, errGear = pcall(dofile, "PluribusGear/Init.lua")
+      local okInv, errInv = pcall(dofile, "PluribusInventory/Init.lua")
+      __TEST_OUT = table.concat({
+        tostring(okGuild),
+        tostring(okGear),
+        tostring(okInv),
+        tostring(errGuild or ""),
+        tostring(errGear or ""),
+        tostring(errInv or ""),
+      }, "|")
+    `
+  );
+  assert.equal(initRes.ok, true, initRes.error);
+  assert.equal(initRes.out, "true|true|true|||");
+});
+
+test("Issues #144-#146, #158-#159, #165: Inventory safety/sort perf, Codex Vanilla fallback, AtlasLoot pooling & GearJudge cache", () => {
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/Hive/HiveComms.lua",
+      "PluribusCore/UI/UIFramework.lua",
+      "PluribusInventory/Modules/HiveInventory.lua",
+      "PluribusLoot/Modules/HiveCodex.lua",
+      "PluribusLoot/Modules/HiveAtlasLootData.lua",
+      "PluribusLoot/Modules/HiveAtlasLoot.lua",
+      "PluribusGear/Modules/HiveGearJudge.lua",
+    ],
+    `
+      local Inv = _G.PluribusHiveInventory
+      local Codex = _G.PluribusCodex
+      local AL = _G.PluribusHiveAtlasLoot
+      local GJ = _G.PluribusGearAdvisor
+      local UI = _G.PluribusUIFramework
+
+      -- #144: SellGrayTrash aborts mid-loop when MerchantFrame closes
+      local merchantOpen = true
+      _G.MerchantFrame = { IsShown = function() return merchantOpen end }
+      _G.InCombatLockdown = function() return false end
+      local soldSlots = {}
+      _G.C_Container = {
+        GetContainerNumSlots = function(b) return b == 0 and 3 or 0 end,
+        GetContainerItemInfo = function(b, s)
+          if b == 0 and s >= 1 and s <= 3 then
+            return { itemID = 7100 + s, stackCount = 1, quality = 0, isLocked = false }
+          end
+          return nil
+        end,
+        UseContainerItem = function(b, s)
+          table.insert(soldSlots, s)
+          merchantOpen = false -- Merchant closes right after first item!
+        end,
+      }
+      local origGII = _G.PluribusUtils.GetItemInfo
+      _G.PluribusUtils.GetItemInfo = function(_, id)
+        if id == 7101 or id == 7102 or id == 7103 then
+          return "Gray Scrap", nil, 0, 1, 1, "Junk", "Junk", 20, "", 134400, 100
+        end
+        return origGII(_G.PluribusUtils, id)
+      end
+      Inv.bankOpen = false
+      local soldQty = Inv:SellGrayTrash(true)
+      local sellAbortOk = (soldQty == 1 and #soldSlots == 1)
+
+      -- #158: TryFastAutoLoot aborts in combat without calling LootSlot
+      local lootCalls = 0
+      _G.GetNumLootItems = function() return 2 end
+      _G.LootSlot = function() lootCalls = lootCalls + 1 end
+      _G.InCombatLockdown = function() return true end
+      local combatLooted = Inv:TryFastAutoLoot()
+      local autoLootGuardOk = (combatLooted == 0 and lootCalls == 0)
+      _G.InCombatLockdown = function() return false end
+
+      -- #145: SortPhysicalContainers pre-plans once and runs OnUpdate ticks without calling table.sort per tick
+      local bagState = {
+        [1] = { itemID = 8102, stackCount = 1, quality = 1, isLocked = false },
+        [2] = { itemID = 8101, stackCount = 1, quality = 4, isLocked = false },
+      }
+      _G.CursorHasItem = function() return false end
+      _G.ClearCursor = function() end
+      _G.C_Container = {
+        GetContainerNumSlots = function(b) return b == 0 and 2 or 0 end,
+        GetContainerItemInfo = function(b, s) return b == 0 and bagState[s] or nil end,
+        GetContainerItemID = function(b, s) return (b == 0 and bagState[s]) and bagState[s].itemID or nil end,
+        PickupContainerItem = function(b, s) end,
+      }
+      _G.PluribusUtils.GetItemInfo = function(_, id)
+        if id == 8101 then return "Epic Sword", nil, 4, 60, 60, "Weapon", "Sword", 1, "INVTYPE_WEAPON", 135274, 5000 end
+        if id == 8102 then return "Common Stone", nil, 1, 10, 1, "Trade Goods", "Stone", 20, "", 135232, 10 end
+        return origGII(_G.PluribusUtils, id)
+      end
+      local sortCalls = 0
+      local origTableSort = table.sort
+      table.sort = function(...)
+        sortCalls = sortCalls + 1
+        return origTableSort(...)
+      end
+      Inv:SortPhysicalContainers("bags")
+      local sortCallsAfterPlan = sortCalls
+      if Inv._physSortFrame and Inv._physSortFrame:GetScript("OnUpdate") then
+        local upd = Inv._physSortFrame:GetScript("OnUpdate")
+        upd(Inv._physSortFrame, 0.1)
+        upd(Inv._physSortFrame, 0.1)
+        upd(Inv._physSortFrame, 0.1)
+      end
+      local sortCallsDuringTicks = sortCalls - sortCallsAfterPlan
+      table.sort = origTableSort
+      local sortPerfOk = (sortCallsAfterPlan <= 1 and sortCallsDuringTicks == 0)
+
+      -- #146: HiveCodex finds keyring, bag, and equipped items on pure Vanilla 1.60.1 via GetContainerItemLink & GetInventoryItemLink
+      local savedCCont, savedCItem, savedGIC = _G.C_Container, _G.C_Item, _G.GetItemCount
+      local savedGCII, savedIEI, savedGIII = _G.GetContainerItemID, _G.IsEquippedItem, _G.GetInventoryItemID
+      local savedGCNS, savedGCIL, savedGIIL = _G.GetContainerNumSlots, _G.GetContainerItemLink, _G.GetInventoryItemLink
+      _G.C_Container = nil
+      _G.C_Item = nil
+      _G.GetItemCount = nil
+      _G.GetContainerItemID = nil
+      _G.IsEquippedItem = nil
+      _G.GetInventoryItemID = nil
+      _G.GetContainerNumSlots = function(b)
+        if b == -2 then return 4 end
+        if b == 0 then return 4 end
+        return 0
+      end
+      _G.GetContainerItemLink = function(b, s)
+        if b == -2 and s == 2 then return "|cff0070dd|Hitem:7146:0:0:0|h[The Scarlet Key]|h|r" end
+        if b == 0 and s == 3 then return "|cff0070dd|Hitem:12344:0:0:0|h[Seal of Ascension]|h|r" end
+        return nil
+      end
+      _G.GetInventoryItemLink = function(unit, slot)
+        if unit == "player" and slot == 2 then return "|cff0070dd|Hitem:16309:0:0:0|h[Drakefire Amulet]|h|r" end
+        return nil
+      end
+      Codex:InvalidateItemPresenceCache()
+      local hasKeyring = Codex:HasItemAnywhere(7146)
+      local hasBagKey = Codex:HasItemAnywhere(12344)
+      local hasEqKey = Codex:HasItemAnywhere(16309)
+      local hasMissing = Codex:HasItemAnywhere(999991)
+      local codexVanillaOk = (hasKeyring == true and hasBagKey == true and hasEqKey == true and hasMissing == false)
+      _G.C_Container, _G.C_Item, _G.GetItemCount = savedCCont, savedCItem, savedGIC
+      _G.GetContainerItemID, _G.IsEquippedItem, _G.GetInventoryItemID = savedGCII, savedIEI, savedGIII
+      _G.GetContainerNumSlots, _G.GetContainerItemLink, _G.GetInventoryItemLink = savedGCNS, savedGCIL, savedGIIL
+
+      -- #159: HiveAtlasLoot pools loot row frames across RefreshUI calls (0 new loot row frames on subsequent refreshes)
+      AL:CreateFrame()
+      AL.frame:Show()
+      AL.searchQuery = ""
+      AL.activeModule = "raids"
+      AL:RefreshUI()
+      local poolAfter1 = AL.frame.lootContent._plbLootRowPool and #AL.frame.lootContent._plbLootRowPool or 0
+      local firstRowRef = AL.frame.lootContent._plbLootRowPool and AL.frame.lootContent._plbLootRowPool[1]
+      local listRowCalls = 0
+      local origCreateListRow = UI.CreateListRow
+      UI.CreateListRow = function(self, ...)
+        listRowCalls = listRowCalls + 1
+        return origCreateListRow(self, ...)
+      end
+      AL:RefreshUI()
+      AL:RefreshUI()
+      UI.CreateListRow = origCreateListRow
+      local poolAfter3 = AL.frame.lootContent._plbLootRowPool and #AL.frame.lootContent._plbLootRowPool or 0
+      local sameRowRef = (AL.frame.lootContent._plbLootRowPool and AL.frame.lootContent._plbLootRowPool[1] == firstRowRef)
+      local atlasPoolOk = (poolAfter1 > 0 and poolAfter3 == poolAfter1 and listRowCalls == 0 and sameRowRef)
+
+      -- #165: GearJudge caches GetActiveProfile and invalidates cleanly on InvalidateGearCaches
+      local k1, p1 = GJ:GetActiveProfile()
+      local k2, p2 = GJ:GetActiveProfile()
+      local cachedSameRef = (k1 == k2 and p1 == p2)
+      GJ:InvalidateGearCaches(false)
+      local k3, p3 = GJ:GetActiveProfile()
+      local invalidatedNewRef = (k3 == k1 and p3 ~= p1)
+      local gearCacheOk = cachedSameRef and invalidatedNewRef
+
+      _G.PluribusUtils.GetItemInfo = origGII
+
+      __TEST_OUT = table.concat({
+        tostring(sellAbortOk),
+        tostring(autoLootGuardOk),
+        tostring(sortPerfOk),
+        tostring(codexVanillaOk),
+        tostring(atlasPoolOk),
+        tostring(gearCacheOk),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "true|true|true|true|true|true");
+});
+
+test("Issues #147-#149, #157, #160, #166: GRM single GetMember, Nav CompassHUD reuse, Forever nil price, DBM GetDB guards & Tooltips nil safety", () => {
+  // #157: HiveGRM must define GetMember exactly once (no shadowed duplicate)
+  const grmSrc = fs.readFileSync(path.join(REPO_ROOT, "PluribusGuild/Modules/HiveGRM.lua"), "utf8");
+  const getMemberMatches = grmSrc.match(/function\s+PluribusHiveGRM:GetMember\s*\(/g) || [];
+  assert.equal(getMemberMatches.length, 1, "Expected exactly 1 PluribusHiveGRM:GetMember definition");
+
+  const res = runWithAddonFiles(
+    [
+      "PluribusCore/Core/Constants.lua",
+      "PluribusCore/Core/Utilities.lua",
+      "PluribusCore/Hive/HiveComms.lua",
+      "PluribusCore/UI/UIFramework.lua",
+      "PluribusGuild/Modules/HiveGRM.lua",
+      "PluribusNavigation/Modules/HivePathfinder.lua",
+      "PluribusNavigation/Modules/HiveNavigation.lua",
+      "PluribusNavigation/Modules/HiveForever.lua",
+      "PluribusRaid/Modules/HiveDBM.lua",
+      "PluribusTooltips/Modules/HiveTooltips.lua",
+    ],
+    `
+      local GRM = _G.PluribusHiveGRM
+      local Nav = _G.PluribusNavigationUI
+      local PF = _G.PluribusHivePathfinder
+      local HF = _G.PluribusHiveForever
+      local DBM = _G.PluribusHiveDBM
+      local TT = _G.PluribusHiveTooltips
+
+      -- #157: GRM:GetMember handles nil/empty safely and triggers lazy ScanRoster when members is empty
+      local scanTriggered = false
+      local origScan = GRM.ScanRoster
+      GRM.ScanRoster = function(self, force)
+        scanTriggered = true
+        local gdb = self:GetGuildDB()
+        if gdb then gdb.members["alice"] = { name = "Alice", class = "PRIEST" } end
+        return true
+      end
+      local nilMem = GRM:GetMember(nil)
+      local emptyMem = GRM:GetMember("")
+      local aliceMem = GRM:GetMember("Alice")
+      GRM.ScanRoster = origScan
+      local grmOk = (nilMem == nil and emptyMem == nil and scanTriggered == true and aliceMem ~= nil and aliceMem.name == "Alice")
+
+      -- #147: CompassHUD OnUpdate reuses _transitWhisper table and skips redundant SetText calls on steady state
+      local hud = Nav:EnsureCompassHUD()
+      Nav.activeWaypoint = { name = "Ironforge", zone = "Ironforge", x = 50, y = 50 }
+      _G.GetRealZoneText = function() return "Stormwind City" end
+      local origGetLeg = PF.GetActiveLeg
+      PF.GetActiveLeg = function()
+        return { mode = "portal", zone = "Ironforge", x = 50, y = 50, label = "Portal: Ironforge", providerName = "Magebob" }
+      end
+      local onUpd = hud:GetScript("OnUpdate")
+      onUpd(hud, 0.1)
+      local wRef1 = hud._transitWhisper
+      local distSetCalls = 0
+      local routeSetCalls = 0
+      local origDistSet = hud.dist.SetText
+      local origRouteSet = hud.routeInfo.SetText
+      hud.dist.SetText = function(self, t) distSetCalls = distSetCalls + 1; return origDistSet(self, t) end
+      hud.routeInfo.SetText = function(self, t) routeSetCalls = routeSetCalls + 1; return origRouteSet(self, t) end
+      onUpd(hud, 0.1)
+      onUpd(hud, 0.1)
+      local wRef2 = hud._transitWhisper
+      hud.dist.SetText = origDistSet
+      hud.routeInfo.SetText = origRouteSet
+      PF.GetActiveLeg = origGetLeg
+      local navWhisperOk = (wRef1 ~= nil and wRef1 == wRef2 and wRef1.providerName == "Magebob" and distSetCalls == 0 and routeSetCalls == 0)
+
+      -- #166: HiveForever handles nil return from GetMarketUnitPrice without arithmetic crash
+      local origPrice = HF.GetMarketUnitPrice
+      HF.GetMarketUnitPrice = function() return nil end
+      local okStep, pCraft, pTotal = pcall(function()
+        return HF:EstimateStepCost({ crafts = 3, mats = { { id = 2770, qty = 2 } } })
+      end)
+      local okGph, gph = pcall(function()
+        return HF:EstimateBracketGPH({ itemIDs = { 2770, 2771 }, nodesPerHr = 40 })
+      end)
+      HF.GetMarketUnitPrice = origPrice
+      local foreverOk = (okStep and pCraft == 0 and pTotal == 0 and okGph and gph == 0)
+
+      -- #160: HiveDBM GetDB repairs non-table positions/prefs and MakeDraggableAnchor/TickBars survive minimal DB
+      local rootDB = _G.PluribusHive:GetDB()
+      rootDB.dbm = { positions = "corrupted", prefs = "corrupted" }
+      local cleanDBM = DBM:GetDB()
+      local dbmRepairOk = (type(cleanDBM.positions) == "table" and type(cleanDBM.prefs) == "table")
+      local origGetDB = DBM.GetDB
+      DBM.GetDB = function() return {} end
+      local okHud = pcall(function() DBM:EnsureHUD() end)
+      local okTick = pcall(function() DBM:TickBars(100) end)
+      DBM.GetDB = origGetDB
+      local dbmOk = dbmRepairOk and okHud and okTick
+
+      -- #148 & #149: HiveTooltips EnrichItemTooltip handles PluribusHive == nil, and _DoEnrichItemTooltip handles partial counts
+      local fakeTT = CreateFrame("GameTooltip", "PluribusTestItemTT", UIParent)
+      local addedLines = {}
+      fakeTT.AddDoubleLine = function(_, l, r) table.insert(addedLines, tostring(l) .. "=" .. tostring(r)) end
+      fakeTT.AddLine = function(_, l) table.insert(addedLines, tostring(l)) end
+      fakeTT.GetName = function() return "GameTooltip" end
+      fakeTT.NumLines = function() return 0 end
+      fakeTT.IsShown = function() return true end
+      fakeTT.Show = function() end
+      local savedHive = _G.PluribusHive
+      _G.PluribusHive = nil
+      local okNoHive = pcall(function() TT:EnrichItemTooltip(fakeTT, 2770, 1, nil) end)
+      _G.PluribusHive = savedHive
+
+      local savedInv = _G.PluribusHiveInventory
+      _G.PluribusHiveInventory = {
+        GetItemCounts = function()
+          -- Missing selfBags, alts, and guild arrays despite positive selfBank/totalAlts/totalGuild
+          return { selfBank = 3, totalAlts = 2, totalGuild = 5 }
+        end,
+      }
+      addedLines = {}
+      local okPartial = pcall(function()
+        TT:_DoEnrichItemTooltip(fakeTT, 2770, 1, nil, { showTooltipCounts = true, showTooltipPrices = false, showTooltipProfNeeds = false })
+      end)
+      _G.PluribusHiveInventory = savedInv
+      local joined = table.concat(addedLines, " | ")
+      local ttOk = okNoHive and okPartial and (joined:find("0 bag, 3 bank", 1, true) ~= nil) and (joined:find("Alts: 2", 1, true) ~= nil) and (joined:find("Guild: 5", 1, true) ~= nil)
+
+      __TEST_OUT = table.concat({
+        tostring(grmOk),
+        tostring(navWhisperOk),
+        tostring(foreverOk),
+        tostring(dbmOk),
+        tostring(ttOk),
+      }, "|")
+    `
+  );
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.out, "true|true|true|true|true");
+});
+
 
 
 

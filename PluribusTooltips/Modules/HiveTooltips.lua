@@ -903,7 +903,7 @@ function PluribusHiveTooltips:EnrichItemTooltip(tooltip, itemID, stackCount, ite
 	local ttState = GetTooltipState(tooltip)
 	if ttState.enriching then return end
 	if _G.PluribusGearAdvisor and _G.PluribusGearAdvisor._scanningTooltip then return end
-	local cfg = PluribusHive:GetConfig()
+	local cfg = (PluribusHive and PluribusHive.GetConfig and PluribusHive:GetConfig()) or {}
 	if cfg.showTooltips == false then return end
 
 	-- Fast O(1) duplicate guard via tooltipState (reset on OnTooltipCleared/OnHide)
@@ -930,32 +930,46 @@ function PluribusHiveTooltips:_DoEnrichItemTooltip(tooltip, itemID, stackCount, 
 	if cfg.showTooltipCounts and _G.PluribusHiveInventory then
 		local c = _G.PluribusHiveInventory:GetItemCounts(itemID)
 		if c then
-			local myTotal = (c.selfBags or 0) + (c.selfBank or 0)
+			local selfBags = tonumber(c.selfBags) or 0
+			local selfBank = tonumber(c.selfBank) or 0
+			local myTotal = selfBags + selfBank
 			local segs = {}
 			if myTotal > 0 then
-				if (c.selfBank or 0) > 0 then
-					table.insert(segs, string.format("You: %d (%d bag, %d bank)", myTotal, c.selfBags, c.selfBank))
+				if selfBank > 0 then
+					table.insert(segs, string.format("You: %d (%d bag, %d bank)", myTotal, selfBags, selfBank))
 				else
 					table.insert(segs, string.format("You: %d", myTotal))
 				end
 			end
 			local MAX_HOLDERS = 3
-			if (c.totalAlts or 0) > 0 then
+			local totalAlts = tonumber(c.totalAlts) or 0
+			local altsList = type(c.alts) == "table" and c.alts or {}
+			if totalAlts > 0 and #altsList > 0 then
 				local altNames = {}
-				for i, a in ipairs(c.alts) do
-					if i <= MAX_HOLDERS then table.insert(altNames, a.name .. "(" .. a.total .. ")") end
+				for i, a in ipairs(altsList) do
+					if i <= MAX_HOLDERS then
+						table.insert(altNames, tostring(a.name or "?") .. "(" .. tostring(tonumber(a.total) or 0) .. ")")
+					end
 				end
-				if #c.alts > MAX_HOLDERS then table.insert(altNames, "+" .. (#c.alts - MAX_HOLDERS) .. " more") end
+				if #altsList > MAX_HOLDERS then table.insert(altNames, "+" .. (#altsList - MAX_HOLDERS) .. " more") end
 				table.insert(segs, "Alts: " .. table.concat(altNames, ", "))
+			elseif totalAlts > 0 then
+				table.insert(segs, string.format("Alts: %d", totalAlts))
 			end
-			if (c.totalGuild or 0) > 0 then
+			local totalGuild = tonumber(c.totalGuild) or 0
+			local guildList = type(c.guild) == "table" and c.guild or {}
+			if totalGuild > 0 and #guildList > 0 then
 				local gNames = {}
-				for i, g in ipairs(c.guild) do
-					if i <= MAX_HOLDERS then table.insert(gNames, g.name .. "(" .. g.total .. ")") end
+				for i, g in ipairs(guildList) do
+					if i <= MAX_HOLDERS then
+						table.insert(gNames, tostring(g.name or "?") .. "(" .. tostring(tonumber(g.total) or 0) .. ")")
+					end
 				end
-				if #c.guild > MAX_HOLDERS then table.insert(gNames, "+" .. (#c.guild - MAX_HOLDERS) .. " more") end
-				local gHdr = (#c.guild > MAX_HOLDERS) and ("Guild(" .. c.totalGuild .. "): ") or "Guild: "
+				if #guildList > MAX_HOLDERS then table.insert(gNames, "+" .. (#guildList - MAX_HOLDERS) .. " more") end
+				local gHdr = (#guildList > MAX_HOLDERS) and ("Guild(" .. totalGuild .. "): ") or "Guild: "
 				table.insert(segs, gHdr .. table.concat(gNames, ", "))
+			elseif totalGuild > 0 then
+				table.insert(segs, string.format("Guild: %d", totalGuild))
 			end
 			if #segs > 0 then
 				table.insert(lines, {

@@ -176,7 +176,10 @@ end
 -- ============================================================================
 function PluribusHiveGRM:GetMember(name)
 	local gdb = self:GetGuildDB()
-	if not gdb or not name then return nil end
+	if not gdb or not name or name == "" then return nil end
+	if not next(gdb.members) and self.ScanRoster then
+		self:ScanRoster(true)
+	end
 	return gdb.members[NormKey(name)]
 end
 
@@ -1134,14 +1137,7 @@ end
 -- ============================================================================
 -- PUBLIC INTEGRATION API & ZERO-TYPING MEMBER PICKER FOR PLURIBUS SUITE
 -- ============================================================================
-function PluribusHiveGRM:GetMember(name)
-	local gdb = self:GetGuildDB()
-	if not gdb then return nil end
-	if not next(gdb.members) and self.ScanRoster then
-		self:ScanRoster(true)
-	end
-	return gdb.members[NormKey(name)]
-end
+-- (GetMember is defined above in the main/alt resolution section.)
 
 function PluribusHiveGRM:GetMemberSummary(name)
 	local m = self:GetMember(name)

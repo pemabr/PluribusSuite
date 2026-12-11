@@ -93,13 +93,14 @@ function PluribusHiveDBM:GetDB()
 	local root
 	if _G.PluribusHive and _G.PluribusHive.GetDB then
 		root = _G.PluribusHive:GetDB()
-	else
-		_G.PluribusDBMFallbackDB = _G.PluribusDBMFallbackDB or {}
+	end
+	if type(root) ~= "table" then
+		_G.PluribusDBMFallbackDB = type(_G.PluribusDBMFallbackDB) == "table" and _G.PluribusDBMFallbackDB or {}
 		root = _G.PluribusDBMFallbackDB
 	end
-	root.dbm = root.dbm or {}
+	if type(root.dbm) ~= "table" then root.dbm = {} end
 	local db = root.dbm
-	db.prefs = db.prefs or {}
+	if type(db.prefs) ~= "table" then db.prefs = {} end
 	if db.prefs.enabled == nil then db.prefs.enabled = true end
 	if db.prefs.specialWarnings == nil then db.prefs.specialWarnings = true end
 	if db.prefs.screenFlash == nil then db.prefs.screenFlash = true end
@@ -122,9 +123,9 @@ function PluribusHiveDBM:GetDB()
 	if db.prefs.skipRaidCinematics == nil then db.prefs.skipRaidCinematics = false end
 	if db.prefs.autoMarkBomb == nil then db.prefs.autoMarkBomb = true end
 
-	db.disabledBosses = db.disabledBosses or {}
-	db.records = db.records or {} -- [bossId] = { name, kills, wipes, bestTime }
-	db.positions = db.positions or {}
+	if type(db.disabledBosses) ~= "table" then db.disabledBosses = {} end
+	if type(db.records) ~= "table" then db.records = {} end -- [bossId] = { name, kills, wipes, bestTime }
+	if type(db.positions) ~= "table" then db.positions = {} end
 	return db
 end
 
@@ -558,11 +559,15 @@ local function MakeDraggableAnchor(frame, posKey, defaultPt, defaultX, defaultY)
 		if InCombatLockdown and InCombatLockdown() then return end
 		selfF:StopMovingOrSizing()
 		local db = PluribusHiveDBM:GetDB()
-		local pt, _, relPt, x, y = selfF:GetPoint(1)
-		db.positions[posKey] = { pt or defaultPt, relPt or defaultPt, math.floor(x or defaultX), math.floor(y or defaultY) }
+		if type(db) == "table" then
+			if type(db.positions) ~= "table" then db.positions = {} end
+			local pt, _, relPt, x, y = selfF:GetPoint(1)
+			db.positions[posKey] = { pt or defaultPt, relPt or defaultPt, math.floor(x or defaultX), math.floor(y or defaultY) }
+		end
 	end)
 	local db = PluribusHiveDBM:GetDB()
-	local saved = db.positions[posKey]
+	local positions = (type(db) == "table" and type(db.positions) == "table") and db.positions or nil
+	local saved = positions and positions[posKey]
 	frame:ClearAllPoints()
 	if type(saved) == "table" and saved[1] then
 		frame:SetPoint(saved[1], UIParent, saved[2] or defaultPt, saved[3] or defaultX, saved[4] or defaultY)
@@ -849,8 +854,9 @@ end
 function PluribusHiveDBM:TickBars(now)
 	now = now or (GetTime and GetTime() or 0)
 	local db = self:GetDB()
-	local emphSec = tonumber(db.prefs.emphasizeSec) or 5
-	local doEmph = (db.prefs.emphasizeHuge ~= false)
+	local prefs = (type(db) == "table" and type(db.prefs) == "table") and db.prefs or {}
+	local emphSec = tonumber(prefs.emphasizeSec) or 5
+	local doEmph = (prefs.emphasizeHuge ~= false)
 
 	-- Special Warning & Flash fade
 	local sw = self.hud.specialWarn
@@ -890,7 +896,7 @@ function PluribusHiveDBM:TickBars(now)
 			table.remove(self.timers, i)
 		else
 			-- Audio 5..4..3..2..1 countdown on emphasized/pull timers
-			if db.prefs.audioCountdown ~= false and (t.forceHuge or (doEmph and rem <= emphSec)) then
+			if prefs.audioCountdown ~= false and (t.forceHuge or (doEmph and rem <= emphSec)) then
 				local ceilSec = math.ceil(rem)
 				if ceilSec <= 5 and ceilSec >= 1 and ceilSec < (t.lastCountTick or 6) then
 					t.lastCountTick = ceilSec
@@ -909,7 +915,7 @@ function PluribusHiveDBM:TickBars(now)
 	PaintTimerPool(self.hud.hugeBars, hugeList, now)
 
 	-- Update Boss HP Bar if active
-	if self.activeBoss and self.hud.bossHP and db.prefs.showBossHP ~= false then
+	if self.activeBoss and self.hud.bossHP and prefs.showBossHP ~= false then
 		local elapsed = math.max(0, now - (self.bossStartTime or now))
 		self.hud.bossHP:SetValue(self.bossLastHP or 100)
 		self.hud.bossHP.leftFS:SetText(string.format("%s (%s)", self.activeBoss.name:sub(1, 22), FormatClock(elapsed)))

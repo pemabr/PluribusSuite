@@ -168,9 +168,18 @@ function PluribusHiveInventory:SellGrayTrash(silent)
 			bagsToScan[#bagsToScan + 1] = bag
 		end
 	end
+	local aborted = false
 	for _, bag in ipairs(bagsToScan) do
+		if aborted or (InCombatLockdown and InCombatLockdown()) or not (_G.MerchantFrame and _G.MerchantFrame:IsShown()) then
+			aborted = true
+			break
+		end
 		local slots = GetContainerSlots(bag)
 		for slot = 1, slots do
+			if (InCombatLockdown and InCombatLockdown()) or not (_G.MerchantFrame and _G.MerchantFrame:IsShown()) then
+				aborted = true
+				break
+			end
 			local itemID, count, _, quality, isLocked = GetContainerSlotItem(bag, slot)
 			if itemID and not isLocked then
 				local q = quality
@@ -181,6 +190,11 @@ function PluribusHiveInventory:SellGrayTrash(silent)
 					sellPrice = tonumber(infoSell) or 0
 				end
 				if self:IsSellableTrash(itemID, q, sellPrice) then
+					-- Re-verify merchant is still open immediately before UseContainerItem so items are never accidentally used/equipped
+					if (InCombatLockdown and InCombatLockdown()) or not (_G.MerchantFrame and _G.MerchantFrame:IsShown()) then
+						aborted = true
+						break
+					end
 					if C_Container and C_Container.UseContainerItem then
 						pcall(C_Container.UseContainerItem, bag, slot)
 					elseif UseContainerItem then
@@ -392,6 +406,23 @@ local function GetBagItemMaxStack(itemID)
 end
 
 -- Internal Classic-compatible stepped physical container sorter (supports Bags 0..4 and Bank -1, 5..11)
+local function ComparePhysicalSortEntries(a, b)
+	local aHas = a.itemID ~= nil
+	local bHas = b.itemID ~= nil
+	if aHas ~= bHas then return aHas end
+	if not aHas then
+		if a.bag ~= b.bag then return a.bag < b.bag end
+		return a.slot < b.slot
+	end
+	if a.catOrder ~= b.catOrder then return a.catOrder < b.catOrder end
+	if a.quality ~= b.quality then return a.quality > b.quality end
+	if a.name ~= b.name then return a.name < b.name end
+	if a.count ~= b.count then return a.count > b.count end
+	if a.itemID ~= b.itemID then return a.itemID < b.itemID end
+	if a.bag ~= b.bag then return a.bag < b.bag end
+	return a.slot < b.slot
+end
+
 function PluribusHiveInventory:SortPhysicalContainers(bagList, label, isBankSort)
 	local UI = _G.PluribusUIFramework
 	if InCombatLockdown and InCombatLockdown() then
@@ -413,11 +444,96 @@ function PluribusHiveInventory:SortPhysicalContainers(bagList, label, isBankSort
 		self:SetBagSortedView(true)
 	end
 
+	-- Snapshot regularSlots ONCE before starting the OnUpdate driver (avoids O(N*M) rebuilds every 0.06s tick)
+	local regularSlots = {}
+	for _, bag in ipairs(bagList or {}) do
+		local family = (bag == (BANK_CONTAINER or -1) or bag == 0) and 0 or GetBagFamilyType(bag)
+		if family == 0 then
+			local num = GetContainerSlots(bag)
+			for slot = 1, num do
+				local itemID, count, _, quality = GetContainerSlotItem(bag, slot)
+				local name, _, infoQ, _, _, itemType, _, maxStack, _, _, _, classID = nil, nil, nil, nil, nil, nil, nil, 1, nil, nil, nil, nil
+				if itemID then
+					name, _, infoQ, _, _, itemType, _, maxStack, _, _, _, classID = PluribusUtils:GetItemInfo(itemID)
+				end
+				local q = quality or infoQ or 1
+				regularSlots[#regularSlots + 1] = {
+					bag = bag,
+					slot = slot,
+					itemID = itemID,
+					count = tonumber(count) or 0,
+					maxStack = math.max(1, tonumber(maxStack) or GetBagItemMaxStack(itemID)),
+					quality = q,
+					name = tostring(name or (itemID and ("Item #" .. itemID) or "")):lower(),
+					catOrder = itemID and PluribusHiveInventory:GetItemSortOrder(itemID, q, itemType, classID) or 99,
+				}
+			end
+		end
+	end
+
+	-- Pre-plan partial stack merges (Phase 1) and target sorted order (Phase 2) once up front
+	local mergeMoves = {}
+	local simSlots = {}
+	local partialTargetById = {}
+	for i = 1, #regularSlots do
+		local src = regularSlots[i]
+		simSlots[i] = {
+			bag = src.bag, slot = src.slot, itemID = src.itemID, count = src.count,
+			maxStack = src.maxStack, quality = src.quality, name = src.name, catOrder = src.catOrder,
+		}
+		if src.itemID and src.maxStack > 1 and src.count < src.maxStack then
+			local tIdx = partialTargetById[src.itemID]
+			if tIdx and simSlots[tIdx] and simSlots[tIdx].count < simSlots[tIdx].maxStack then
+				mergeMoves[#mergeMoves + 1] = { srcIdx = i, dstIdx = tIdx }
+				local space = simSlots[tIdx].maxStack - simSlots[tIdx].count
+				local moved = math.min(space, simSlots[i].count)
+				simSlots[tIdx].count = simSlots[tIdx].count + moved
+				simSlots[i].count = simSlots[i].count - moved
+				if simSlots[i].count <= 0 then
+					simSlots[i].itemID = nil
+					simSlots[i].count = 0
+					simSlots[i].catOrder = 99
+					simSlots[i].name = ""
+				elseif simSlots[tIdx].count >= simSlots[tIdx].maxStack then
+					partialTargetById[src.itemID] = i
+				end
+			else
+				partialTargetById[src.itemID] = i
+			end
+		end
+	end
+
+	local desired = {}
+	for i = 1, #simSlots do
+		desired[i] = simSlots[i]
+	end
+	table.sort(desired, ComparePhysicalSortEntries)
+
+	-- Swap contents metadata between two regularSlots indices in-memory (keeps bag/slot coordinates fixed)
+	local function SwapSlotMeta(a, b)
+		a.itemID, b.itemID = b.itemID, a.itemID
+		a.count, b.count = b.count, a.count
+		a.maxStack, b.maxStack = b.maxStack, a.maxStack
+		a.quality, b.quality = b.quality, a.quality
+		a.name, b.name = b.name, a.name
+		a.catOrder, b.catOrder = b.catOrder, a.catOrder
+	end
+
+	local function IsSlotLocked(st)
+		if not st then return false end
+		local _, _, _, _, locked = GetContainerSlotItem(st.bag, st.slot)
+		return locked == true
+	end
+
 	self._bagSortRunning = true
 	self._bagSortTicks = 0
 	if not self._bagSortDriver then
 		self._bagSortDriver = CreateFrame("Frame")
 	end
+
+	local mergePtr = 1
+	local sortPtr = 1
+	local lastSlotA, lastSlotB = nil, nil
 
 	local function FinishSort(msg)
 		PluribusHiveInventory._bagSortRunning = false
@@ -448,95 +564,63 @@ function PluribusHiveInventory:SortPhysicalContainers(bagList, label, isBankSort
 		if CursorHasItem and CursorHasItem() then
 			return
 		end
-
-		local regularSlots = {}
-		for _, bag in ipairs(bagList or {}) do
-			local family = (bag == (BANK_CONTAINER or -1) or bag == 0) and 0 or GetBagFamilyType(bag)
-			if family == 0 then
-				local num = GetContainerSlots(bag)
-				for slot = 1, num do
-					local itemID, count, _, quality, isLocked = GetContainerSlotItem(bag, slot)
-					if isLocked then
-						return -- wait for previous move to unlock
-					end
-					local name, _, infoQ, _, _, itemType, _, maxStack, _, _, _, classID = nil, nil, nil, nil, nil, nil, nil, 1, nil, nil, nil, nil
-					if itemID then
-						name, _, infoQ, _, _, itemType, _, maxStack, _, _, _, classID = PluribusUtils:GetItemInfo(itemID)
-					end
-					local q = quality or infoQ or 1
-					table.insert(regularSlots, {
-						bag = bag,
-						slot = slot,
-						itemID = itemID,
-						count = tonumber(count) or 0,
-						maxStack = math.max(1, tonumber(maxStack) or GetBagItemMaxStack(itemID)),
-						quality = q,
-						name = tostring(name or (itemID and ("Item #" .. itemID) or "")):lower(),
-						catOrder = itemID and PluribusHiveInventory:GetItemSortOrder(itemID, q, itemType, classID) or 99,
-					})
-				end
-			end
+		-- Wait only on the 2 slots touched by the previous move (O(1) lock check)
+		if IsSlotLocked(lastSlotA) or IsSlotLocked(lastSlotB) then
+			return
 		end
 
-		-- Pass 1: Merge partial stacks of the same itemID
-		local partialById = {}
-		for i, st in ipairs(regularSlots) do
-			if st.itemID and st.maxStack > 1 and st.count < st.maxStack then
-				local targetIdx = partialById[st.itemID]
-				if targetIdx then
-					local dst = regularSlots[targetIdx]
-					PickupBagSlot(st.bag, st.slot)
-					PickupBagSlot(dst.bag, dst.slot)
-					if CursorHasItem and CursorHasItem() then
-						PickupBagSlot(st.bag, st.slot)
-						if CursorHasItem() and ClearCursor then
-							ClearCursor()
-						end
-					end
+		-- Phase 1: Execute pre-planned partial stack merges one per tick
+		while mergePtr <= #mergeMoves do
+			local mv = mergeMoves[mergePtr]
+			mergePtr = mergePtr + 1
+			local src = regularSlots[mv.srcIdx]
+			local dst = regularSlots[mv.dstIdx]
+			if src and dst and src.itemID and dst.itemID == src.itemID and dst.count < dst.maxStack then
+				if IsSlotLocked(src) or IsSlotLocked(dst) then
+					mergePtr = mergePtr - 1
 					return
-				else
-					partialById[st.itemID] = i
 				end
+				PickupBagSlot(src.bag, src.slot)
+				PickupBagSlot(dst.bag, dst.slot)
+				if CursorHasItem and CursorHasItem() then
+					PickupBagSlot(src.bag, src.slot)
+					if CursorHasItem() and ClearCursor then
+						ClearCursor()
+					end
+				end
+				local space = dst.maxStack - dst.count
+				local moved = math.min(space, src.count)
+				dst.count = dst.count + moved
+				src.count = src.count - moved
+				if src.count <= 0 then
+					src.itemID = nil
+					src.count = 0
+					src.catOrder = 99
+					src.name = ""
+				end
+				lastSlotA, lastSlotB = src, dst
+				return
 			end
 		end
 
-		-- Pass 2: Build target sorted order and perform 1 swap toward target order
-		local desired = {}
-		for i, st in ipairs(regularSlots) do
-			desired[i] = st
-		end
-		table.sort(desired, function(a, b)
-			local aHas = a.itemID ~= nil
-			local bHas = b.itemID ~= nil
-			if aHas ~= bHas then return aHas end
-			if not aHas then
-				if a.bag ~= b.bag then return a.bag < b.bag end
-				return a.slot < b.slot
-			end
-			if a.catOrder ~= b.catOrder then return a.catOrder < b.catOrder end
-			if a.quality ~= b.quality then return a.quality > b.quality end
-			if a.name ~= b.name then return a.name < b.name end
-			if a.count ~= b.count then return a.count > b.count end
-			if a.itemID ~= b.itemID then return a.itemID < b.itemID end
-			if a.bag ~= b.bag then return a.bag < b.bag end
-			return a.slot < b.slot
-		end)
-
-		for i = 1, #regularSlots do
+		-- Phase 2: Advance sortPtr through pre-computed desired order (1 swap per tick, zero re-sort!)
+		local nSlots = #regularSlots
+		while sortPtr <= nSlots do
+			local i = sortPtr
 			local cur = regularSlots[i]
 			local want = desired[i]
-			local sameItem = (cur.itemID == want.itemID and cur.count == want.count)
-			if not sameItem and want.itemID then
-				-- Find a slot j > i that currently holds want.itemID (and count)
+			sortPtr = sortPtr + 1
+			if want and want.itemID and not (cur.itemID == want.itemID and cur.count == want.count) then
 				local srcIdx = nil
-				for j = i + 1, #regularSlots do
-					if regularSlots[j].itemID == want.itemID and regularSlots[j].count == want.count then
+				for j = i + 1, nSlots do
+					local cand = regularSlots[j]
+					if cand.itemID == want.itemID and cand.count == want.count then
 						srcIdx = j
 						break
 					end
 				end
 				if not srcIdx then
-					for j = i + 1, #regularSlots do
+					for j = i + 1, nSlots do
 						if regularSlots[j].itemID == want.itemID then
 							srcIdx = j
 							break
@@ -545,6 +629,10 @@ function PluribusHiveInventory:SortPhysicalContainers(bagList, label, isBankSort
 				end
 				if srcIdx then
 					local src = regularSlots[srcIdx]
+					if IsSlotLocked(src) or IsSlotLocked(cur) then
+						sortPtr = i
+						return
+					end
 					PickupBagSlot(src.bag, src.slot)
 					PickupBagSlot(cur.bag, cur.slot)
 					if CursorHasItem and CursorHasItem() then
@@ -553,6 +641,8 @@ function PluribusHiveInventory:SortPhysicalContainers(bagList, label, isBankSort
 							ClearCursor()
 						end
 					end
+					SwapSlotMeta(src, cur)
+					lastSlotA, lastSlotB = src, cur
 					return
 				end
 			end
@@ -599,6 +689,7 @@ end
 -- Fast Auto-Loot helper (instantaneously loots all slots when WoW auto-loot is active)
 local lastFastLootAt = 0
 function PluribusHiveInventory:TryFastAutoLoot()
+	if InCombatLockdown and InCombatLockdown() then return 0 end
 	local cfg = PluribusHive and PluribusHive:GetConfig()
 	if cfg and cfg.fastAutoLoot == false then return 0 end
 	if not (GetNumLootItems and LootSlot) then return 0 end
@@ -616,6 +707,7 @@ function PluribusHiveInventory:TryFastAutoLoot()
 	if num <= 0 then return 0 end
 	local looted = 0
 	for i = num, 1, -1 do
+		if InCombatLockdown and InCombatLockdown() then break end
 		local ok = pcall(LootSlot, i)
 		if ok then looted = looted + 1 end
 	end

@@ -1469,6 +1469,18 @@ function PluribusNavigationUI:EnsureCompassHUD()
 
 	-- Live smart turn-by-turn compass bearing loop (uses HivePathfinder active leg, NOT straight-line!)
 	local accum = 0
+	local DEFAULT_COMPASS_COLOR = { 0.22, 0.88, 0.97 }
+	local transitWhisperBuf = { providerName = nil, mode = nil, destLabel = nil }
+	hud._transitWhisperBuf = transitWhisperBuf
+	local lastLegMode, lastLegLabel, lastLegZone, lastLegProvider, lastLegSynced, lastLegNum
+	local lastLegLine = nil
+	local lastEtaSec = nil
+	local lastEtaTxt = ""
+	local lastDistMode, lastDistYards, lastDistTX, lastDistTY, lastDistZone, lastDistEta
+	local lastDistText = nil
+	local lastCR, lastCG, lastCB = nil, nil, nil
+	local lastAngle = nil
+
 	hud:SetScript("OnUpdate", function(selfHud, elapsed)
 		accum = accum + (elapsed or 0)
 		if accum < 0.06 then return end
@@ -1485,11 +1497,15 @@ function PluribusNavigationUI:EnsureCompassHUD()
 
 		local targetX, targetY = wp.x or 50, wp.y or 50
 		local targetZone = wp.zone or curZone
-		local legLine = ""
-		local modeColor = { 0.22, 0.88, 0.97 }
+		local modeColor = DEFAULT_COMPASS_COLOR
 
 		-- Ask Smart Pathfinder for the next road/indoor/up/down/water/flight/ship/portal/summon/deathskip leg!
-		selfHud._transitWhisper = nil
+		local legMode = nil
+		local legLabel = nil
+		local legZone = nil
+		local legProvider = nil
+		local legSynced = nil
+		local legNum = nil
 		local pf = _G.PluribusHivePathfinder
 		if pf and pf.GetActiveLeg then
 			local leg = pf:GetActiveLeg(curZone, px, py)
@@ -1500,45 +1516,72 @@ function PluribusNavigationUI:EnsureCompassHUD()
 				if leg.zone and leg.zone ~= "" then
 					targetZone = leg.zone
 				end
-				local legMode = GetSegmentVisualMode(leg)
-				modeColor = GetRouteModeColor(legMode)
-				if legMode == "portal" then
-					local who = leg.providerName and (" · " .. tostring(leg.providerName)) or ""
-					legLine = "|cff60a5fa[" .. L("NAV_LEG_PORTAL") .. "]|r " .. tostring(leg.label or leg.zone) .. who
-					if leg.providerName then
-						selfHud._transitWhisper = { providerName = leg.providerName, mode = "portal", destLabel = leg.label or leg.zone }
-					end
-				elseif legMode == "summon" then
-					local who = leg.providerName and (" · " .. tostring(leg.providerName)) or ""
-					legLine = "|cffc084fc[" .. L("NAV_LEG_SUMMON") .. "]|r " .. tostring(leg.label or leg.zone) .. who
-					if leg.providerName then
-						selfHud._transitWhisper = { providerName = leg.providerName, mode = "summon", destLabel = leg.label or leg.zone }
-					end
-				elseif legMode == "flight" then
-					local syncTag = (leg.isSynced or leg.synced) and "Hive" or L("NAV_ESTIMATED")
-					local durTxt = leg.etaSec and string.format(" (%ds · %s)", math.floor(leg.etaSec), syncTag) or ""
-					legLine = "|cff38bdf8[" .. L("NAV_LEG_FLIGHT") .. "]|r -> " .. tostring(leg.label or leg.zone) .. durTxt
+				legMode = GetSegmentVisualMode(leg)
+				modeColor = GetRouteModeColor(legMode) or DEFAULT_COMPASS_COLOR
+				legLabel = leg.label
+				legZone = leg.zone
+				legProvider = leg.providerName
+				legSynced = (leg.isSynced or leg.synced) and true or false
+				if legMode == "flight" then
+					legNum = leg.etaSec and math.floor(leg.etaSec) or -1
 				elseif legMode == "boat" or legMode == "zeppelin" then
-					local waitTxt = ""
-					if leg.waitSec then
-						local syncTag = (leg.isSynced or leg.synced) and L("NAV_SYNCED") or L("NAV_ESTIMATED")
-						waitTxt = string.format(" (%ds · %s)", math.floor(leg.waitSec), syncTag)
-					end
-					legLine = "|cfffbbf24[" .. L(legMode == "boat" and "NAV_LEG_BOAT" or "NAV_LEG_ZEPPELIN") .. "]|r " .. tostring(leg.label or "") .. waitTxt
-				elseif legMode == "water" then
-					legLine = "|cff22d3ee[Schwimmen]|r -> " .. tostring(leg.label or leg.zone)
-				elseif legMode == "indoor" then
-					legLine = "|cfff97316[Drinnen]|r -> " .. tostring(leg.label or leg.zone)
-				elseif legMode == "up" then
-					legLine = "|cfffacc15[Hoch]|r -> " .. tostring(leg.label or leg.zone)
+					legNum = leg.waitSec and math.floor(leg.waitSec) or -1
 				elseif legMode == "down" then
-					local fallStr = (leg.fallDmgPct and leg.fallDmgPct > 0) and string.format(" (-%d%% HP)", math.floor(leg.fallDmgPct + 0.5)) or ""
-					legLine = "|cfff472b6[Runter" .. fallStr .. "]|r -> " .. tostring(leg.label or leg.zone)
-				elseif legMode == "deathskip" then
-					legLine = "|cfff87171[Deathskip]|r -> " .. tostring(leg.label or leg.zone)
+					legNum = (leg.fallDmgPct and leg.fallDmgPct > 0) and math.floor(leg.fallDmgPct + 0.5) or 0
 				else
-					legLine = "|cff4ade80[Laufen]|r -> " .. tostring(leg.label or leg.zone)
+					legNum = 0
 				end
+			end
+		end
+
+		if (legMode == "portal" or legMode == "summon") and legProvider then
+			transitWhisperBuf.providerName = legProvider
+			transitWhisperBuf.mode = legMode
+			transitWhisperBuf.destLabel = legLabel or legZone
+			selfHud._transitWhisper = transitWhisperBuf
+		else
+			selfHud._transitWhisper = nil
+		end
+
+		if legMode ~= lastLegMode or legLabel ~= lastLegLabel or legZone ~= lastLegZone
+			or legProvider ~= lastLegProvider or legSynced ~= lastLegSynced or legNum ~= lastLegNum then
+			lastLegMode, lastLegLabel, lastLegZone = legMode, legLabel, legZone
+			lastLegProvider, lastLegSynced, lastLegNum = legProvider, legSynced, legNum
+			local legLine = ""
+			if legMode == "portal" then
+				local who = legProvider and (" · " .. tostring(legProvider)) or ""
+				legLine = "|cff60a5fa[" .. L("NAV_LEG_PORTAL") .. "]|r " .. tostring(legLabel or legZone) .. who
+			elseif legMode == "summon" then
+				local who = legProvider and (" · " .. tostring(legProvider)) or ""
+				legLine = "|cffc084fc[" .. L("NAV_LEG_SUMMON") .. "]|r " .. tostring(legLabel or legZone) .. who
+			elseif legMode == "flight" then
+				local syncTag = legSynced and "Hive" or L("NAV_ESTIMATED")
+				local durTxt = (legNum and legNum >= 0) and string.format(" (%ds · %s)", legNum, syncTag) or ""
+				legLine = "|cff38bdf8[" .. L("NAV_LEG_FLIGHT") .. "]|r -> " .. tostring(legLabel or legZone) .. durTxt
+			elseif legMode == "boat" or legMode == "zeppelin" then
+				local waitTxt = ""
+				if legNum and legNum >= 0 then
+					local syncTag = legSynced and L("NAV_SYNCED") or L("NAV_ESTIMATED")
+					waitTxt = string.format(" (%ds · %s)", legNum, syncTag)
+				end
+				legLine = "|cfffbbf24[" .. L(legMode == "boat" and "NAV_LEG_BOAT" or "NAV_LEG_ZEPPELIN") .. "]|r " .. tostring(legLabel or "") .. waitTxt
+			elseif legMode == "water" then
+				legLine = "|cff22d3ee[Schwimmen]|r -> " .. tostring(legLabel or legZone)
+			elseif legMode == "indoor" then
+				legLine = "|cfff97316[Drinnen]|r -> " .. tostring(legLabel or legZone)
+			elseif legMode == "up" then
+				legLine = "|cfffacc15[Hoch]|r -> " .. tostring(legLabel or legZone)
+			elseif legMode == "down" then
+				local fallStr = (legNum and legNum > 0) and string.format(" (-%d%% HP)", legNum) or ""
+				legLine = "|cfff472b6[Runter" .. fallStr .. "]|r -> " .. tostring(legLabel or legZone)
+			elseif legMode == "deathskip" then
+				legLine = "|cfff87171[Deathskip]|r -> " .. tostring(legLabel or legZone)
+			elseif legMode ~= nil then
+				legLine = "|cff4ade80[Laufen]|r -> " .. tostring(legLabel or legZone)
+			end
+			if legLine ~= lastLegLine then
+				lastLegLine = legLine
+				selfHud.routeInfo:SetText(legLine)
 			end
 		end
 
@@ -1546,23 +1589,30 @@ function PluribusNavigationUI:EnsureCompassHUD()
 		local sameFinalZone = ZonesMatchCanonical(curZone, wp.zone)
 		local facing = (GetPlayerFacing and GetPlayerFacing()) or 0
 
-		local etaTxt = ""
 		local activeR = pf and pf.activeRoute
 		local totalSec = activeR and (activeR.totalEtaSec or activeR.totalSec)
-		if totalSec and totalSec > 0 then
-			local sec = math.floor(totalSec)
-			etaTxt = sec >= 60 and string.format(" · %dm%ds", math.floor(sec / 60), sec % 60) or string.format(" · %ds", sec)
+		local etaSec = (totalSec and totalSec > 0) and math.floor(totalSec) or 0
+		if etaSec ~= lastEtaSec then
+			lastEtaSec = etaSec
+			if etaSec > 0 then
+				lastEtaTxt = etaSec >= 60 and string.format(" · %dm%ds", math.floor(etaSec / 60), etaSec % 60) or string.format(" · %ds", etaSec)
+			else
+				lastEtaTxt = ""
+			end
 		end
 
 		local dx, dy = 0, 0
-		local distText = ""
 		local hasBearing = false
+		local distMode = 0
+		local distYards = 0
+		local roundedTX = math.floor((targetX or 0) * 10 + 0.5)
+		local roundedTY = math.floor((targetY or 0) * 10 + 0.5)
 
 		if sameLegZone then
 			dx = targetX - px
 			dy = targetY - py
 			hasBearing = true
-			local yards = (pf and pf.DistanceYards)
+			distYards = (pf and pf.DistanceYards)
 				and math.floor(pf:DistanceYards(curZone, px, py, targetX, targetY))
 				or math.floor(math.sqrt(dx * dx + dy * dy) * 28)
 			local finalYards = sameFinalZone
@@ -1570,9 +1620,9 @@ function PluribusNavigationUI:EnsureCompassHUD()
 					or (math.sqrt(((wp.x or 50) - px)^2 + ((wp.y or 50) - py)^2) * 28))
 				or 999999
 			if sameFinalZone and finalYards < 18 then
-				distText = "|cff4ade80" .. L("NAV_ARRIVED") .. "|r"
+				distMode = 1
 			else
-				distText = string.format("|cff4ade80~%d yds|r |cffcbd5e1(%.1f, %.1f)%s|r", yards, targetX, targetY, etaTxt)
+				distMode = 2
 			end
 		else
 			-- Cross-zone guard (Issue #9): NEVER subtract player's local coords from another zone's local coords!
@@ -1589,25 +1639,48 @@ function PluribusNavigationUI:EnsureCompassHUD()
 					dy = cty - cpy
 					hasBearing = true
 				end
-				distText = string.format("|cfffbbf24-> %s|r |cffcbd5e1(%.1f, %.1f)%s|r", tostring(targetZone), targetX, targetY, etaTxt)
+				distMode = 3
 			else
-				distText = string.format("|cfffbbf24-> %s|r |cff94a3b8(anderer Kontinent)%s|r", tostring(targetZone), etaTxt)
+				distMode = 4
+			end
+		end
+
+		if distMode ~= lastDistMode or distYards ~= lastDistYards or roundedTX ~= lastDistTX
+			or roundedTY ~= lastDistTY or targetZone ~= lastDistZone or etaSec ~= lastDistEta then
+			lastDistMode, lastDistYards, lastDistTX, lastDistTY, lastDistZone, lastDistEta =
+				distMode, distYards, roundedTX, roundedTY, targetZone, etaSec
+			local distText
+			if distMode == 1 then
+				distText = "|cff4ade80" .. L("NAV_ARRIVED") .. "|r"
+			elseif distMode == 2 then
+				distText = string.format("|cff4ade80~%d yds|r |cffcbd5e1(%.1f, %.1f)%s|r", distYards, targetX, targetY, lastEtaTxt)
+			elseif distMode == 3 then
+				distText = string.format("|cfffbbf24-> %s|r |cffcbd5e1(%.1f, %.1f)%s|r", tostring(targetZone), targetX, targetY, lastEtaTxt)
+			else
+				distText = string.format("|cfffbbf24-> %s|r |cff94a3b8(anderer Kontinent)%s|r", tostring(targetZone), lastEtaTxt)
+			end
+			if distText ~= lastDistText then
+				lastDistText = distText
+				selfHud.dist:SetText(distText)
 			end
 		end
 
 		local relAngle = hasBearing and (math.atan2(-dx, -dy) - facing) or 0
-		if selfHud.arrow.SetRotation then
-			pcall(selfHud.arrow.SetRotation, selfHud.arrow, relAngle)
+		if lastAngle == nil or math.abs(relAngle - lastAngle) > 0.002 then
+			lastAngle = relAngle
+			if selfHud.arrow.SetRotation then
+				pcall(selfHud.arrow.SetRotation, selfHud.arrow, relAngle)
+			end
+			if selfHud.arrowShadow and selfHud.arrowShadow.SetRotation then
+				pcall(selfHud.arrowShadow.SetRotation, selfHud.arrowShadow, relAngle)
+			end
 		end
-		if selfHud.arrowShadow and selfHud.arrowShadow.SetRotation then
-			pcall(selfHud.arrowShadow.SetRotation, selfHud.arrowShadow, relAngle)
+		if modeColor[1] ~= lastCR or modeColor[2] ~= lastCG or modeColor[3] ~= lastCB then
+			lastCR, lastCG, lastCB = modeColor[1], modeColor[2], modeColor[3]
+			if selfHud.arrow.SetVertexColor then
+				selfHud.arrow:SetVertexColor(lastCR, lastCG, lastCB, 1)
+			end
 		end
-		if selfHud.arrow.SetVertexColor then
-			selfHud.arrow:SetVertexColor(modeColor[1], modeColor[2], modeColor[3], 1)
-		end
-
-		selfHud.dist:SetText(distText)
-		selfHud.routeInfo:SetText(legLine)
 	end)
 
 	hud:Hide()

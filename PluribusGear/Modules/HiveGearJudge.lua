@@ -723,6 +723,17 @@ function PluribusGearAdvisor:GetActiveProfile(classOverride, specOverride)
 	local chosenSpec = specOverride or (not classOverride and gdb.specOverride[me])
 	local myLvl = (not classOverride and UnitLevel and UnitLevel("player")) or 60
 
+	local rev = self._gearRevision or 1
+	if self._activeProfileCacheRev ~= rev or type(self._activeProfileCache) ~= "table" then
+		self._activeProfileCache = {}
+		self._activeProfileCacheRev = rev
+	end
+	local cacheKey = tostring(cls) .. "|" .. tostring(chosenSpec or "") .. "|" .. tostring(myLvl) .. "|" .. (classOverride and "1" or "0")
+	local cached = self._activeProfileCache[cacheKey]
+	if cached then
+		return cached.baseKey, cached.profile
+	end
+
 	local talentInfo = (not classOverride) and self:GetLiveTalentDistribution(cls) or nil
 	local isAutoTalent = false
 
@@ -787,7 +798,7 @@ function PluribusGearAdvisor:GetActiveProfile(classOverride, specOverride)
 		for k, v in pairs(custom) do merged[k] = v end
 	end
 
-	return baseKey, {
+	local profile = {
 		label = baseProf.label,
 		caps = baseProf.caps,
 		preferSlowMH = baseProf.preferSlowMH,
@@ -796,6 +807,11 @@ function PluribusGearAdvisor:GetActiveProfile(classOverride, specOverride)
 		talentInfo = talentInfo,
 		isAutoTalent = isAutoTalent,
 	}
+	self._activeProfileCache[cacheKey] = {
+		baseKey = baseKey,
+		profile = profile,
+	}
+	return baseKey, profile
 end
 
 function PluribusGearAdvisor:AdjustCustomWeight(statKey, delta)
@@ -1107,6 +1123,8 @@ function PluribusGearAdvisor:InvalidateGearCaches(clearStats)
 	self._gearRevision = (self._gearRevision or 1) + 1
 	self._evalCache = {}
 	self._evalCtxRev = nil
+	self._activeProfileCache = {}
+	self._activeProfileCacheRev = nil
 	self._capTotalsCache = nil
 	self._capTotalsRev = 0
 	self._setCountsCache = nil

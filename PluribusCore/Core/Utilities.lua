@@ -63,7 +63,10 @@ function PluribusUtils:DeepCopy(obj)
 end
 
 function PluribusUtils:TableMerge(base, override)
-	local result = self:DeepCopy(base)
+	local result = type(base) == "table" and self:DeepCopy(base) or {}
+	if type(override) ~= "table" then
+		return result
+	end
 	for k, v in pairs(override) do
 		if type(v) == "table" and type(result[k]) == "table" then
 			result[k] = self:TableMerge(result[k], v)
@@ -611,9 +614,10 @@ function PluribusUtils:ScheduleFallbackRetries(frame, initFn, isInitializedFn)
 	end
 	if isDone() then return end
 	if frame and frame._plbRetryScheduled then return end
-	if frame then frame._plbRetryScheduled = true end
 
+	local inCombat = InCombatLockdown and InCombatLockdown()
 	if _G.PluribusCore and _G.PluribusCore.After then
+		if frame then frame._plbRetryScheduled = true end
 		_G.PluribusCore:After(0.5, function()
 			if not isDone() then initFn() end
 			if isDone() and frame and frame.UnregisterAllEvents then
@@ -627,19 +631,28 @@ function PluribusUtils:ScheduleFallbackRetries(frame, initFn, isInitializedFn)
 			end
 		end)
 	elseif frame and frame.SetScript then
+		-- Never mutate OnUpdate script via SetScript while in combat lockdown (prevents protected/secure taint)
+		if inCombat then
+			return
+		end
+		frame._plbRetryScheduled = true
 		local retryElapsed = 0
 		frame:SetScript("OnUpdate", function(selfFrame, elapsed)
 			retryElapsed = retryElapsed + (elapsed or 0)
 			if isDone() or retryElapsed >= 2.5 then
 				if not isDone() then initFn() end
-				selfFrame:SetScript("OnUpdate", nil)
+				if not (InCombatLockdown and InCombatLockdown()) then
+					selfFrame:SetScript("OnUpdate", nil)
+				end
 				if isDone() and selfFrame.UnregisterAllEvents then
 					selfFrame:UnregisterAllEvents()
 				end
 			elseif retryElapsed >= 0.5 then
 				initFn()
 				if isDone() then
-					selfFrame:SetScript("OnUpdate", nil)
+					if not (InCombatLockdown and InCombatLockdown()) then
+						selfFrame:SetScript("OnUpdate", nil)
+					end
 					if selfFrame.UnregisterAllEvents then
 						selfFrame:UnregisterAllEvents()
 					end

@@ -62,14 +62,47 @@ function PluribusHiveNetworkDB:SyncCachedStats()
 	stats.hasPluribusDB = _G.PluribusDB ~= nil
 	stats.hasWowheadDB = (_G.PluribusDB ~= nil or _G.WoWHeadDB ~= nil or _G.WowHeadDB ~= nil)
 	stats.hasGathererDB = (_G.GathererDB ~= nil or _G.GatherMate2 ~= nil)
+	self._statsDirty = false
 	return stats
+end
+
+function PluribusHiveNetworkDB:ScheduleSyncCachedStats()
+	if not self._countsInitialized then return end
+	self._statsDirty = true
+	if self._statsSyncPending then return end
+	local afterFn = (_G.PluribusCore and _G.PluribusCore.After) or (C_Timer and C_Timer.After)
+	if afterFn then
+		self._statsSyncPending = true
+		local function flush()
+			PluribusHiveNetworkDB._statsSyncPending = false
+			if PluribusHiveNetworkDB._statsDirty then
+				PluribusHiveNetworkDB:SyncCachedStats()
+			end
+		end
+		if _G.PluribusCore and _G.PluribusCore.After then
+			_G.PluribusCore:After(1.0, flush)
+		else
+			C_Timer.After(1.0, flush)
+		end
+	else
+		self:SyncCachedStats()
+	end
 end
 
 local VERSION_CHECK_INTERVAL = 900 -- 15 minutes periodic network update check
 local DBREQ_RESPONSE_COOLDOWN = 12 -- seconds per kind:id before re-broadcasting DBRES
+local DBREQ_CLEANUP_INTERVAL = 30 -- throttle recentReqResponses cleanup to at most once every 30s
+local DBREQ_CLEANUP_BATCH_CAP = 64 -- cap entries scanned per cleanup pass
 local DBVER_DELTA_COOLDOWN = 30 -- seconds between peer delta broadcasts
 local PENDING_REQUEST_TTL = 3600 -- 1 hour TTL for pendingRequests and missingQueue
 local MAX_QUEUE_ENTRIES = 500 -- hard cap to prevent unbounded memory growth
+
+-- Static file-scope comparator & reusable scratch table for PruneRequestQueues (Issue #156)
+local _pruneOrderScratch = {}
+local _pruneItemPool = {}
+local function ComparePruneEntries(a, b)
+	return a.ts < b.ts
+end
 
 function PluribusHiveNetworkDB:PruneRequestQueues(now, nowUnix)
 	now = now or (GetTime and GetTime()) or 0
@@ -84,14 +117,28 @@ function PluribusHiveNetworkDB:PruneRequestQueues(now, nowUnix)
 		end
 	end
 	if pendingCount > MAX_QUEUE_ENTRIES then
-		local order = {}
+		local nOrd = 0
 		for k, ts in pairs(self.pendingRequests) do
-			order[#order + 1] = { k = k, ts = ts }
+			nOrd = nOrd + 1
+			local rec = _pruneItemPool[nOrd]
+			if not rec then
+				rec = {}
+				_pruneItemPool[nOrd] = rec
+			end
+			rec.k = k
+			rec.ts = ts
+			_pruneOrderScratch[nOrd] = rec
 		end
-		table.sort(order, function(a, b) return a.ts < b.ts end)
-		local toDrop = #order - MAX_QUEUE_ENTRIES
+		for i = nOrd + 1, #_pruneOrderScratch do
+			_pruneOrderScratch[i] = nil
+		end
+		table.sort(_pruneOrderScratch, ComparePruneEntries)
+		local toDrop = nOrd - MAX_QUEUE_ENTRIES
 		for i = 1, toDrop do
-			self.pendingRequests[order[i].k] = nil
+			self.pendingRequests[_pruneOrderScratch[i].k] = nil
+		end
+		for i = 1, nOrd do
+			_pruneOrderScratch[i] = nil
 		end
 	end
 
@@ -107,22 +154,36 @@ function PluribusHiveNetworkDB:PruneRequestQueues(now, nowUnix)
 		end
 	end
 	if missingCount > MAX_QUEUE_ENTRIES then
-		local order = {}
+		local nOrd = 0
 		for k, entry in pairs(self.missingQueue) do
-			order[#order + 1] = { k = k, ts = (type(entry) == "table" and tonumber(entry.seenAt)) or 0 }
+			nOrd = nOrd + 1
+			local rec = _pruneItemPool[nOrd]
+			if not rec then
+				rec = {}
+				_pruneItemPool[nOrd] = rec
+			end
+			rec.k = k
+			rec.ts = (type(entry) == "table" and tonumber(entry.seenAt)) or 0
+			_pruneOrderScratch[nOrd] = rec
 		end
-		table.sort(order, function(a, b) return a.ts < b.ts end)
-		local toDrop = #order - MAX_QUEUE_ENTRIES
+		for i = nOrd + 1, #_pruneOrderScratch do
+			_pruneOrderScratch[i] = nil
+		end
+		table.sort(_pruneOrderScratch, ComparePruneEntries)
+		local toDrop = nOrd - MAX_QUEUE_ENTRIES
 		for i = 1, toDrop do
-			self.missingQueue[order[i].k] = nil
+			self.missingQueue[_pruneOrderScratch[i].k] = nil
 			removedMissing = removedMissing + 1
+		end
+		for i = 1, nOrd do
+			_pruneOrderScratch[i] = nil
 		end
 		missingCount = MAX_QUEUE_ENTRIES
 	end
 
 	if removedMissing > 0 and self._countsInitialized and self._counts then
 		self._counts.missing = missingCount
-		self:SyncCachedStats()
+		self:ScheduleSyncCachedStats()
 	end
 	self._lastQueuePrune = now
 end
@@ -440,12 +501,17 @@ function PluribusHiveNetworkDB:Initialize()
 
 		local entry = PluribusHiveNetworkDB:GetEntry(kind, id)
 		if entry then
-			if PluribusHiveNetworkDB._recentReqCount >= 200 then
+			local lastCleanup = PluribusHiveNetworkDB._lastRecentReqCleanup or -DBREQ_CLEANUP_INTERVAL
+			if (PluribusHiveNetworkDB._recentReqCount or 0) >= 200 and (now - lastCleanup) >= DBREQ_CLEANUP_INTERVAL then
+				PluribusHiveNetworkDB._lastRecentReqCleanup = now
+				local scanned = 0
 				for k, ts in pairs(PluribusHiveNetworkDB.recentReqResponses) do
+					scanned = scanned + 1
 					if (now - ts) >= DBREQ_RESPONSE_COOLDOWN then
 						PluribusHiveNetworkDB.recentReqResponses[k] = nil
-						PluribusHiveNetworkDB._recentReqCount = math.max(0, PluribusHiveNetworkDB._recentReqCount - 1)
+						PluribusHiveNetworkDB._recentReqCount = math.max(0, (PluribusHiveNetworkDB._recentReqCount or 0) - 1)
 					end
+					if scanned >= DBREQ_CLEANUP_BATCH_CAP then break end
 				end
 			end
 			if not PluribusHiveNetworkDB.recentReqResponses[reqKey] then
@@ -521,7 +587,7 @@ function PluribusHiveNetworkDB:Initialize()
 		PluribusHiveNetworkDB.missingQueue[mKey] = nil
 		PluribusHiveNetworkDB.dataRevision = (PluribusHiveNetworkDB.dataRevision or 1) + 1
 		if PluribusHiveNetworkDB._countsInitialized then
-			PluribusHiveNetworkDB:SyncCachedStats()
+			PluribusHiveNetworkDB:ScheduleSyncCachedStats()
 		end
 	end)
 

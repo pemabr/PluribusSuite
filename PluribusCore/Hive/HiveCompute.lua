@@ -46,6 +46,16 @@ function PluribusHiveCompute:GetComputeDB()
 	return db.compute
 end
 
+local ITEM_VALUE_FALLBACK = {
+	[13468] = 650000, [12363] = 550000, [12811] = 350000, [15417] = 180000,
+	[7080] = 160000,  [7082] = 180000,  [7076] = 85000,   [13466] = 28000,
+	[13463] = 18000,  [13465] = 22000,  [13464] = 12000,  [8846] = 14000,
+	[10620] = 9500,   [12365] = 4500,   [8170] = 6500,    [14047] = 3200,
+	[14256] = 26000,  [13422] = 18000,  [7067] = 35000,   [7068] = 42000,
+	[3858] = 5500,    [7912] = 4200,    [4338] = 2100,    [4304] = 3600,
+	[3818] = 7500,    [3821] = 6200,    [3355] = 4800,    [2772] = 3200,
+}
+
 function PluribusHiveCompute:GetItemValueCopper(itemID)
 	if _G.PluribusHiveAuction and _G.PluribusHiveAuction.GetPrice then
 		local p = _G.PluribusHiveAuction:GetPrice(itemID)
@@ -58,16 +68,7 @@ function PluribusHiveCompute:GetItemValueCopper(itemID)
 	if pr and ((pr.copper and pr.copper > 0) or (pr.buyout and pr.buyout > 0)) then
 		return pr.copper or pr.buyout
 	end
-	local FALLBACK = {
-		[13468] = 650000, [12363] = 550000, [12811] = 350000, [15417] = 180000,
-		[7080] = 160000,  [7082] = 180000,  [7076] = 85000,   [13466] = 28000,
-		[13463] = 18000,  [13465] = 22000,  [13464] = 12000,  [8846] = 14000,
-		[10620] = 9500,   [12365] = 4500,   [8170] = 6500,    [14047] = 3200,
-		[14256] = 26000,  [13422] = 18000,  [7067] = 35000,   [7068] = 42000,
-		[3858] = 5500,    [7912] = 4200,    [4338] = 2100,    [4304] = 3600,
-		[3818] = 7500,    [3821] = 6200,    [3355] = 4800,    [2772] = 3200,
-	}
-	return FALLBACK[itemID] or 4500
+	return ITEM_VALUE_FALLBACK[itemID] or 4500
 end
 
 local ITEM_FARM_ROUTES = {
@@ -364,6 +365,48 @@ function PluribusHiveCompute:EnforceQuestLogBudget(steps, maxActiveQuests)
 	local activeCount = 0
 	local out = {}
 
+	-- Pre-index upcoming Turn-in ("T") and Complete ("C") step positions by QuestID for O(N) flushing (Issue #163)
+	local turnInIndices = {}
+	local turnInPtr = {}
+	local completeIndices = {}
+	local completePtr = {}
+	for i = 1, n do
+		local st = steps[i]
+		local qid = tonumber(st.q)
+		if qid then
+			local act = tostring(st.act or "")
+			if act == "T" then
+				local list = turnInIndices[qid]
+				if not list then
+					list = {}
+					turnInIndices[qid] = list
+					turnInPtr[qid] = 1
+				end
+				list[#list + 1] = i
+			elseif act == "C" then
+				local list = completeIndices[qid]
+				if not list then
+					list = {}
+					completeIndices[qid] = list
+					completePtr[qid] = 1
+				end
+				list[#list + 1] = i
+			end
+		end
+	end
+
+	local function nextTurnInIndex(qid, afterIdx)
+		local list = turnInIndices[qid]
+		if not list then return nil end
+		local p = turnInPtr[qid] or 1
+		local len = #list
+		while p <= len and (list[p] <= afterIdx or consumed[list[p]]) do
+			p = p + 1
+		end
+		turnInPtr[qid] = p
+		return (p <= len) and list[p] or nil
+	end
+
 	local function removeActive(qid)
 		if not active[qid] then return end
 		active[qid] = nil
@@ -393,31 +436,38 @@ function PluribusHiveCompute:EnforceQuestLogBudget(steps, maxActiveQuests)
 				local guard = 0
 				while activeCount >= cap and guard < 64 do
 					guard = guard + 1
-					-- Prefer flushing the earliest upcoming turn-in for an active quest
+					-- Prefer flushing the earliest upcoming turn-in among active quests in O(|active|)
 					local flushTurnIdx = nil
-					for j = idx + 1, n do
-						if not consumed[j] then
-							local cand = steps[j]
-							local cQid = tonumber(cand.q)
-							if tostring(cand.act or "") == "T" and cQid and active[cQid] then
-								flushTurnIdx = j
-								break
-							end
+					local flushQid = nil
+					for oi = 1, #activeOrder do
+						local aq = activeOrder[oi]
+						local tIdx = nextTurnInIndex(aq, idx)
+						if tIdx and (not flushTurnIdx or tIdx < flushTurnIdx) then
+							flushTurnIdx = tIdx
+							flushQid = aq
 						end
 					end
-					if flushTurnIdx then
-						local flushQid = tonumber(steps[flushTurnIdx].q)
+					if flushTurnIdx and flushQid then
 						-- Pull any unconsumed Complete steps for this quest first so A -> C -> T stays valid
-						for j = idx + 1, flushTurnIdx - 1 do
-							if not consumed[j] then
-								local cand = steps[j]
-								if tonumber(cand.q) == flushQid and tostring(cand.act or "") == "C" then
-									consumed[j] = true
+						local cList = completeIndices[flushQid]
+						if cList then
+							local cp = completePtr[flushQid] or 1
+							local cLen = #cList
+							while cp <= cLen and cList[cp] <= idx do
+								cp = cp + 1
+							end
+							while cp <= cLen and cList[cp] < flushTurnIdx do
+								local cj = cList[cp]
+								cp = cp + 1
+								if not consumed[cj] then
+									local cand = steps[cj]
+									consumed[cj] = true
 									cand._plannedQL = activeCount
 									cand.ql = activeCount
 									table.insert(out, cand)
 								end
 							end
+							completePtr[flushQid] = cp
 						end
 						local tStep = steps[flushTurnIdx]
 						consumed[flushTurnIdx] = true

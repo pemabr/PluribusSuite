@@ -156,8 +156,8 @@ def _annotate_etas(steps: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return out
 
 
-MAX_ACTIVE_QUESTS = 40
-SAFE_HUB_FLUSH_QUESTS = 34
+MAX_ACTIVE_QUESTS = 20
+SAFE_HUB_FLUSH_QUESTS = 18
 
 # ==============================================================================
 # 1. STARTING ZONES (LEVEL 1-12, ALL 6 CLASSIC STARTING ZONES — FULL DETAILS)
