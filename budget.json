@@ -1,18 +1,22 @@
 {
   "version": 1,
   "pacificDay": "2026-12-11",
-  "updatedAt": "2026-12-11T12:00:35.719Z",
+  "updatedAt": "2026-12-11T13:01:36.752Z",
   "models": {
     "gemini-3.1-flash-lite": {
-      "requestsToday": 1,
-      "promptTokensToday": 25438,
-      "outputTokensToday": 411,
-      "thoughtTokensToday": 6800,
-      "totalTokensToday": 32649,
+      "requestsToday": 35,
+      "promptTokensToday": 1221103,
+      "outputTokensToday": 12407,
+      "thoughtTokensToday": 243834,
+      "totalTokensToday": 1477344,
       "recentCalls": [
         {
-          "ts": 1796990265644,
-          "tokens": 32649
+          "ts": 1796994071249,
+          "tokens": 62296
+        },
+        {
+          "ts": 1796994092311,
+          "tokens": 50236
         }
       ],
       "cooldownUntil": 0,
@@ -28,9 +32,9 @@
       "totalTokensToday": 0,
       "recentCalls": [],
       "cooldownUntil": 0,
-      "dailyExhausted": false,
+      "dailyExhausted": true,
       "observedDailyCap": 1,
-      "lastError": null
+      "lastError": "{\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: "
     }
   },
   "history": [
@@ -131,10 +135,10 @@
       }
     }
   ],
-  "runsToday": 1,
-  "auditRunsToday": 1,
+  "runsToday": 26,
+  "auditRunsToday": 26,
   "auditCursor": 21,
-  "auditSlotCursor": 30,
+  "auditSlotCursor": 21,
   "auditFileCursors": {
     "PluribusCore:bugs": 8,
     "PluribusDB:performance": 0,
@@ -144,10 +148,10 @@
     "PluribusHealer:enhancements": 0,
     "PluribusInventory:bugs": 0,
     "PluribusLoot:performance": 0,
-    "PluribusNavigation:enhancements": 2,
+    "PluribusNavigation:enhancements": 0,
     "PluribusRaid:bugs": 1,
     "PluribusTooltips:performance": 0,
-    "WholeSuite:enhancements": 3,
+    "WholeSuite:enhancements": 4,
     "PluribusCore:performance": 8,
     "PluribusDB:enhancements": 0,
     "PluribusEconomy:bugs": 1,
@@ -169,7 +173,9 @@
     "PluribusNavigation:performance": 2,
     "PluribusRaid:enhancements": 1,
     "PluribusDB:bugs": 2,
-    "PluribusGuild:bugs": 0
+    "PluribusGuild:bugs": 0,
+    "PluribusTooltips:bugs": 0,
+    "WholeSuite:performance": 1
   },
-  "lastAuditRunAt": "2026-12-11T12:00:35.715Z"
+  "lastAuditRunAt": "2026-12-11T13:01:36.748Z"
 }
