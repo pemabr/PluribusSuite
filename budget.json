@@ -1,31 +1,49 @@
 {
   "version": 1,
-  "pacificDay": "2026-12-11",
-  "updatedAt": "2026-12-11T18:39:33.659Z",
+  "pacificDay": "2026-12-13",
+  "updatedAt": "2026-12-14T03:54:35.412Z",
   "models": {
     "gemini-3.1-flash-lite": {
-      "requestsToday": 35,
-      "promptTokensToday": 1221103,
-      "outputTokensToday": 12407,
-      "thoughtTokensToday": 243834,
-      "totalTokensToday": 1477344,
-      "recentCalls": [],
+      "requestsToday": 37,
+      "promptTokensToday": 1247900,
+      "outputTokensToday": 13904,
+      "thoughtTokensToday": 260433,
+      "totalTokensToday": 1522237,
+      "recentCalls": [
+        {
+          "ts": 1797220426185,
+          "tokens": 45239
+        },
+        {
+          "ts": 1797220453061,
+          "tokens": 50501
+        },
+        {
+          "ts": 1797220471394,
+          "tokens": 49837
+        }
+      ],
       "cooldownUntil": 0,
-      "dailyExhausted": false,
+      "dailyExhausted": true,
       "observedDailyCap": null,
       "lastError": null
     },
     "gemini-4-hydrogen": {
-      "requestsToday": 0,
-      "promptTokensToday": 0,
-      "outputTokensToday": 0,
-      "thoughtTokensToday": 0,
-      "totalTokensToday": 0,
-      "recentCalls": [],
+      "requestsToday": 1,
+      "promptTokensToday": 35542,
+      "outputTokensToday": 478,
+      "thoughtTokensToday": 7717,
+      "totalTokensToday": 43737,
+      "recentCalls": [
+        {
+          "ts": 1797219082101,
+          "tokens": 43737
+        }
+      ],
       "cooldownUntil": 0,
       "dailyExhausted": true,
       "observedDailyCap": 1,
-      "lastError": "{\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: "
+      "lastError": null
     }
   },
   "history": [
@@ -124,16 +142,32 @@
           "observedDailyCap": 1
         }
       }
+    },
+    {
+      "pacificDay": "2026-12-11",
+      "auditRuns": 26,
+      "models": {
+        "gemini-3.1-flash-lite": {
+          "requests": 35,
+          "tokens": 1477344,
+          "observedDailyCap": null
+        },
+        "gemini-4-hydrogen": {
+          "requests": 0,
+          "tokens": 0,
+          "observedDailyCap": 1
+        }
+      }
     }
   ],
-  "runsToday": 27,
-  "auditRunsToday": 26,
+  "runsToday": 22,
+  "auditRunsToday": 22,
   "auditCursor": 21,
-  "auditSlotCursor": 21,
+  "auditSlotCursor": 14,
   "auditFileCursors": {
-    "PluribusCore:bugs": 8,
+    "PluribusCore:bugs": 10,
     "PluribusDB:performance": 0,
-    "PluribusEconomy:enhancements": 0,
+    "PluribusEconomy:enhancements": 1,
     "PluribusGear:bugs": 0,
     "PluribusGuild:performance": 0,
     "PluribusHealer:enhancements": 0,
@@ -142,8 +176,8 @@
     "PluribusNavigation:enhancements": 0,
     "PluribusRaid:bugs": 1,
     "PluribusTooltips:performance": 0,
-    "WholeSuite:enhancements": 4,
-    "PluribusCore:performance": 8,
+    "WholeSuite:enhancements": 5,
+    "PluribusCore:performance": 9,
     "PluribusDB:enhancements": 0,
     "PluribusEconomy:bugs": 1,
     "PluribusGear:performance": 0,
@@ -161,12 +195,12 @@
     "PluribusHealer:performance": 0,
     "PluribusInventory:enhancements": 0,
     "PluribusLoot:bugs": 0,
-    "PluribusNavigation:performance": 2,
+    "PluribusNavigation:performance": 0,
     "PluribusRaid:enhancements": 1,
     "PluribusDB:bugs": 2,
     "PluribusGuild:bugs": 0,
     "PluribusTooltips:bugs": 0,
     "WholeSuite:performance": 1
   },
-  "lastAuditRunAt": "2026-12-11T18:39:20.712Z"
+  "lastAuditRunAt": "2026-12-14T03:54:35.408Z"
 }
